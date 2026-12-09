@@ -66,6 +66,21 @@ A walkable 3D world (Godot 4.3, GL Compatibility renderer, GDScript, no external
 Run tests: `godot --headless --path godot --import --quit` then `godot --headless --path godot --script res://tests/run_tests.gd` (set `LG_TEST_SERVER=http://localhost:8080` with the server running to include live sync checks).
 Screenshots: `xvfb-run godot --path godot --rendering-driver opengl3 res://tests/visual/play.tscn` (writes to `$LG_SHOT_DIR`, default `/tmp/lg-shots/`).
 
+### Lessons beyond counting (Godot): Art Studio, Museum, Health Clinic
+Data-driven (`core/lessons.gd`), played by `core/lesson_model.gd`, drawn by `game/lesson_view.gd`. They reuse the same mastery rule (>=4 of last 5 unaided + one unaided apply mission; helped answers never count) and the same adaptivity (2 wrong -> 2 choices and easiest items; 3 unaided -> harder items; never the same item twice in a row).
+
+| Building | Skills (each: learn -> practise -> apply mission -> master) | Apply mission |
+|---|---|---|
+| Art Studio (open from start) | Red/blue/yellow; More colours; Mixing colours | Paint the house picture as asked (judged) |
+| Museum (needs "Counting to 3") | Long ago and today; Before and after | Tap everything from long ago / put a plant's life in order |
+| Health Clinic (needs "Red, blue and yellow") | Healthy food; Keeping clean; Sleep, water and play | Fill the lunchbox / wash-your-hands order / things that keep us healthy |
+
+- **Drawing and painting**: free drawing (finger/mouse, 11 colours, 3 brush sizes, undo/clear) and free painting of the house picture. "Save to my wall" stores a `creation` event (vector strokes / region fills, not a bitmap), which syncs like every other event and shows in the **My Art** frames at home (latest two; tap to view big). Creations are never marked or scored.
+- **Rewards**: one rosette per lesson skill on the home **Wonder Wall**, awarded only by demonstrated mastery with deterministic ids (no duplicates across devices).
+- Pictures are drawn in code (`game/pic.gd`), no image assets, so no new licences.
+- The web client still teaches counting only; it ignores lesson events safely (the Market Helper trophy is maths-only in both clients).
+- Not done for these lessons: spaced review (warm-ups) and parent-report rows; only the 8 skills above exist (no reading/phonics, shapes, science yet).
+
 ### Godot client: not yet verified / limitations
 - Never run on a real Android device; no Android/Web export done (no templates/SDK here). Performance and memory on low-end phones are unmeasured (draw calls reduced by static batching).
 - Touch input, TTS voice and audio output are untested on real hardware (headless/xvfb only).

@@ -15,3 +15,5 @@ Docs: [architecture & audit](docs/ARCHITECTURE.md) · [licence register](docs/LI
 
 ## Godot 3D client
 `godot/` holds the walkable 3D world (Godot 4.3). Open it with Godot, or see `docs/ARCHITECTURE.md` → "Godot 3D client" for tests, screenshots and the honest list of what is and isn't verified.
+
+**New in the Godot client:** Art Studio (colours, painting, free drawing), Museum (history) and Health Clinic - see `docs/ARCHITECTURE.md`.

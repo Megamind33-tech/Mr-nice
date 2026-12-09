@@ -30,7 +30,7 @@ for (const s of SKILLS) {
 }
 AWARD_DEFS.push(
   { id: 'trophy-market-helper', kind: 'trophy', room: 'gallery', title: 'Market Helper Trophy',
-    meaning: 'Filled a real shopping order correctly, with no help.', earned: (ctx) => ctx.attempts.some(a => a.context === 'apply' && a.correct && !(a.hints > 0)) },
+    meaning: 'Filled a real shopping order correctly, with no help.', earned: (ctx) => ctx.attempts.some(a => a.context === 'apply' && a.correct && !(a.hints > 0) && skillById(a.skillId)) },
   { id: 'trophy-brave-tryer', kind: 'trophy', room: 'gallery', title: 'Brave Tryer Trophy',
     meaning: 'Kept going after a tricky question and then got one right.',
     earned: (ctx) => { const p = ctx.attempts.filter(a => a.context === 'practise'); return p.some((a, i) => i > 0 && !p[i - 1].correct && a.correct); } },

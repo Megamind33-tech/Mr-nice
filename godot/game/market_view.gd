@@ -397,7 +397,7 @@ func _apply_screen(ep: int) -> void:
 	_stage.add_child(_basket)
 	var order := UI.panel()
 	order.position = Vector2(20, 100)
-	order.custom_minimum_size = Vector2(250, 0)
+	order.custom_minimum_size = Vector2(220, 0)
 	var v := UI.vbox(2)
 	order.add_child(v)
 	v.add_child(UI.label("The order", 26, UI.TEAL))
@@ -500,12 +500,11 @@ func _awards_panel(list: Array) -> Control:
 	var v := UI.vbox(4)
 	p.add_child(v)
 	v.add_child(UI.label("New for your home", 28, UI.TEAL))
-	for d in list:
-		v.add_child(UI.label(d["title"], 30))
-	p.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	p.offset_left = -600
-	p.offset_right = -24
-	p.offset_top = -170
+	for i in mini(list.size(), 4):
+		v.add_child(UI.label(list[i]["title"], 28))
+	if list.size() > 4:
+		v.add_child(UI.label("...and %d more at home!" % (list.size() - 4), 26, UI.TEAL))
+	p.position = Vector2(700, 232)
 	return p
 
 func _master_screen() -> void:
@@ -538,8 +537,8 @@ func _master_screen() -> void:
 		home.pressed.connect(func(): stop())
 		row.add_child(home)
 	_say(msg)
-	var info := UI.panel()
-	info.position = Vector2(20, 100)
+	var info := UI.panel(Vector2(620, 0))
+	info.position = Vector2(40, 232)
 	info.add_child(UI.label("%s — %s\n%d of the last %d answers were done all by yourself." % [sk["title"], "mastered" if st["mastered"] else "growing", st["recentIndependent"], Curriculum.WINDOW], 28))
 	hud.journey.add_child(info)
 	var aw := model.awards_to_show()

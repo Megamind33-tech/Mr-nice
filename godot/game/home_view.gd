@@ -121,6 +121,8 @@ func _build() -> void:
 	for d in furn:
 		_furniture(d, held, st["placements"])
 	_garden_pot(held)
+	_wonder_wall(held)
+	_art_frames(st["creations"])
 	# exit area interactable
 	var a := Area3D.new()
 	a.collision_layer = 4
@@ -167,7 +169,7 @@ func _cert(d: Dictionary, pos: Vector3, held: Dictionary) -> void:
 	B.box(_root, Vector3(1.12, 0.77, 0.09), Mats.get_mat("paper") if got else Mats.get_mat("ghost"), pos + Vector3(0, 0, 0.01))
 	if got:
 		var sk := Curriculum.skill(d["skillId"])
-		B.label(_root, "Certificate\n%s" % sk["title"], 0.0055, pos + Vector3(0, 0.05, 0.06), Color("2b2140"))
+		B.label(_root, "Certificate\n%s" % sk["title"], 0.0036, pos + Vector3(0, 0.05, 0.06), Color("2b2140"))
 		B.cyl(_root, 0.1, 0.1, 0.03, Mats.get_mat("gold"), pos + Vector3(0.38, -0.25, 0.06), Vector3(90, 0, 0), 16)
 	else:
 		_ghost_q(pos + Vector3(0, 0, 0.1))
@@ -223,7 +225,8 @@ func _pedestal(d: Dictionary, pos: Vector3, held: Dictionary) -> void:
 	else:
 		B.sphere(_root, 0.22, Mats.get_mat("ghost"), pos + Vector3(0, 1.25, 0), Vector3.ONE, 12)
 		_ghost_q(pos + Vector3(0, 1.3, 0.1))
-	B.label(_root, d["title"] if got else "Waiting to be earned", 0.0055, pos + Vector3(0, 0.55, 0.5), Color("fff1d0") if got else Color("cfc6b0"), 0, Vector3(-20, 0, 0))
+	if got:
+		B.label(_root, d["title"], 0.0042, pos + Vector3(0, 0.55, 0.5), Color("fff1d0"), 4, Vector3(-20, 0, 0))
 	_hit_area(d["id"], pos + Vector3(0, 1.0, 0), Vector3(1.1, 2.0, 1.1))
 
 func _polaroid(d: Dictionary, pos: Vector3, held: Dictionary, got: bool) -> void:
@@ -275,7 +278,7 @@ func _furniture(d: Dictionary, held: Dictionary, placements: Dictionary) -> void
 	else:
 		B.cyl(_root, 0.28, 0.28, 0.05, Mats.get_mat("ghost"), pos + Vector3(0, 0.03, 0), Vector3.ZERO, 16)
 		_ghost_q(pos + Vector3(0, 0.8, 0))
-		B.label(_root, "Tap to put back" if got else "Waiting to be earned", 0.005, pos + Vector3(0, 0.25, 0.6), Color("8a5a2b"), 0, Vector3(-60, 0, 0))
+		B.label(_root, "Tap to put back" if got else "?", 0.005, pos + Vector3(0, 0.25, 0.6), Color("8a5a2b"), 0, Vector3(-60, 0, 0))
 	var a := _hit_area(d["id"], pos + Vector3(0, 0.6, 0), Vector3(1.2 if d["art"] != "rug" else 3.0, 1.6, 1.2 if d["art"] != "rug" else 3.0))
 	a.set_meta("furniture", true)
 
@@ -296,9 +299,95 @@ func _garden_pot(held: Dictionary) -> void:
 	B.label(_root, "Garden", 0.006, pos + Vector3(0, 0.1, 0.6), Color("fff1d0"), 0, Vector3(-60, 0, 0))
 	_hit_area(d["id"], pos + Vector3(0, 0.8, 0), Vector3(1.0, 1.6, 1.0))
 
+# ---- Wonder Wall: one rosette per lesson skill (Art Studio / Museum / Clinic), earned by mastery only
+func _wonder_wall(held: Dictionary) -> void:
+	var dark := Mats.get_mat("wood_dark")
+	B.box(_root, Vector3(0.12, 2.5, 3.2), dark, Vector3(-6.9, 2.15, 3.2))
+	_plaque("Wonder Wall", Vector3(-6.95, 3.65, 3.2), 90, 0.007)
+	var cols := {"studio": "f58ab8", "museum": "e8c47a", "clinic": "6fcf97"}
+	var i := 0
+	for d in Awards.defs().filter(func(x): return x["kind"] == "badge"):
+		var z := 2.35 + (i % 3) * 0.85
+		var y := 1.35 + (i / 3) * 0.8
+		var pos := Vector3(-6.8, y, z)
+		var got := held.has(d["id"])
+		var b: String = Lessons.skill(d["skillId"])["building"]
+		var mat: Material = Mats.tinted("white", cols[b]) if got else Mats.get_mat("ghost")
+		B.cyl(_root, 0.27, 0.27, 0.06, mat, pos, Vector3(0, 0, 90), 20)
+		B.cyl(_root, 0.17, 0.17, 0.08, Mats.get_mat("white") if got else Mats.get_mat("ghost"), pos + Vector3(0.02, 0, 0), Vector3(0, 0, 90), 20)
+		B.box(_root, Vector3(0.05, 0.3, 0.12), mat, pos + Vector3(0, -0.36, -0.08), Vector3(0, 0, 12))
+		B.box(_root, Vector3(0.05, 0.3, 0.12), mat, pos + Vector3(0, -0.36, 0.08), Vector3(0, 0, -12))
+		if got:
+			B.label(_root, d["title"], 0.0028, pos + Vector3(0.1, -0.62, 0), Color("fff1d0"), 3, Vector3(0, 90, 0))
+		else:
+			_ghost_q(pos + Vector3(0.1, 0, 0), 90)
+		_hit_area(d["id"], pos, Vector3(0.5, 0.7, 0.7))
+		i += 1
+
+# ---- My Art: the child's own saved drawings and paintings (latest two) in frames
+func _art_frames(creations: Array) -> void:
+	_plaque("My Art", Vector3(6.95, 2.85, 3.5), -90, 0.007)
+	var latest := creations.slice(maxi(0, creations.size() - 2))
+	latest.reverse()
+	for i in 2:
+		var n := Node3D.new()
+		n.position = Vector3(6.93, 1.7, 2.85 + i * 1.25)
+		n.rotation_degrees.y = -90
+		_root.add_child(n)
+		B.box(n, Vector3(1.2, 0.98, 0.06), Mats.get_mat("wood_dark"), Vector3.ZERO)
+		if i < latest.size():
+			_thumb(latest[i], n)
+			var a := _hit_area("", n.position, Vector3(0.5, 1.0, 1.2))
+			a.remove_meta("award")
+			a.set_meta("creation", latest[i])
+		else:
+			B.box(n, Vector3(1.06, 0.84, 0.07), Mats.get_mat("paper"), Vector3(0, 0, 0.01))
+			_ghost_q(Vector3(0, 0, 0.1), 0)
+
+func _thumb(c: Dictionary, parent: Node3D) -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(400, 300)
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var art := ArtCanvas.from_creation(c)
+	art.size = Vector2(400, 300)
+	vp.add_child(art)
+	_root.add_child(vp)
+	var q := QuadMesh.new()
+	q.size = Vector2(1.08, 0.81)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_texture = vp.get_texture()
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	mi.material_override = mat
+	mi.position = Vector3(0, 0, 0.04)
+	mi.set_meta("no_batch", true)
+	parent.add_child(mi)
+
+func _view_creation(c: Dictionary) -> void:
+	UI.clear(hud.detail)
+	var dim := ColorRect.new()
+	dim.color = Color(0.17, 0.13, 0.25, 0.6)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	hud.detail.add_child(dim)
+	var art := ArtCanvas.from_creation(c)
+	art.custom_minimum_size = Vector2(720, 540)
+	art.size = Vector2(720, 540)
+	art.position = Vector2(280, 40)
+	hud.detail.add_child(art)
+	var close := UI.button("Close", "teal", Vector2(260, 80))
+	close.position = Vector2(510, 600)
+	close.pressed.connect(func(): UI.clear(hud.detail))
+	hud.detail.add_child(close)
+
 # ---------------------------------------------------------------- interaction
 ## Called by main when the child taps a home exhibit. Returns true if handled.
 func pick(body: Node) -> bool:
+	if body.has_meta("creation"):
+		_view_creation(body.get_meta("creation"))
+		Game.chime("ok")
+		return true
 	if not body.has_meta("award"):
 		return false
 	var id: String = body.get_meta("award")
@@ -308,7 +397,7 @@ func pick(body: Node) -> bool:
 	if got.is_empty():
 		var need := "Keep playing"
 		if d.has("skillId"):
-			need = "Master \"%s\"" % Curriculum.skill(d["skillId"])["title"]
+			need = "Master \"%s\"" % Lessons.title_of(d["skillId"])
 		elif d["rule"] == "tree":
 			need = "Master \"Counting to 10\""
 		hud.show_detail(d["title"], "%s — %s" % [need, d["meaning"].to_lower() if not d.has("skillId") else "to earn this."], "Not earned yet. You can do it!")

@@ -31,6 +31,7 @@ static func defs() -> Array:
 		"meaning": "Kept going after a tricky question and then got one right."})
 	_defs.append({"id": "trophy-good-memory", "kind": "trophy", "room": "gallery", "title": "Good Memory Trophy", "rule": "good_memory",
 		"meaning": "Came back after a few days and still remembered how to count."})
+	_defs.append_array(Lessons.award_defs())
 	_defs.append({"id": "garden-apple-tree", "kind": "garden", "room": "garden", "title": "Apple Tree Sapling", "art": "apple-tree", "slot": "garden", "rule": "tree",
 		"meaning": "Planted for counting all the way to 10."})
 	return _defs
@@ -46,7 +47,7 @@ static func _earned(d: Dictionary, attempts: Array) -> bool:
 		"mastered":
 			return Mastery.is_mastered(attempts, d["skillId"])
 		"apply_unaided":
-			return attempts.any(func(a): return a["context"] == "apply" and bool(a["correct"]) and not (int(a.get("hints", 0)) > 0))
+			return attempts.any(func(a): return a["context"] == "apply" and bool(a["correct"]) and not (int(a.get("hints", 0)) > 0) and Curriculum.index_of(a["skillId"]) >= 0)
 		"brave":
 			var p := attempts.filter(func(a): return a["context"] == "practise")
 			for i in range(1, p.size()):

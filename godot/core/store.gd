@@ -110,6 +110,12 @@ func grant_awards(cid: String) -> Array:
 		granted.append(a["awardId"])
 	return granted
 
+## Save a child's drawing ({kind:"drawing", strokes:[...]}) or painting ({kind:"painting", fills:{...}}).
+func save_creation(cid: String, creation: Dictionary) -> Dictionary:
+	var c := creation.duplicate()
+	c["type"] = "creation"
+	return record(cid, c)
+
 func pending_count(cid: String) -> int:
 	return db["pending"].get(cid, []).size()
 

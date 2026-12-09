@@ -7,7 +7,7 @@ func _init() -> void:
 func _run() -> void:
 	var total := 0
 	var fails := 0
-	for path in ["res://tests/test_parity.gd", "res://tests/test_store.gd", "res://tests/test_journey.gd"]:
+	for path in ["res://tests/test_parity.gd", "res://tests/test_store.gd", "res://tests/test_journey.gd", "res://tests/test_lessons.gd"]:
 		var t = load(path).new()
 		if path.ends_with("test_parity.gd"):
 			t.run()

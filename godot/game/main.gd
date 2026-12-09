@@ -7,6 +7,7 @@ var rig: CameraRig
 var companion: Companion
 var hud: Hud
 var market: MarketView
+var lesson: LessonView
 var home: HomeView
 var screens: Screens
 var mode := "profiles"
@@ -28,6 +29,8 @@ func _ready() -> void:
 	add_child(hud)
 	market = MarketView.new()
 	add_child(market)
+	lesson = LessonView.new()
+	add_child(lesson)
 	home = HomeView.new()
 	add_child(home)
 	screens = Screens.new()
@@ -37,6 +40,12 @@ func _ready() -> void:
 	market.rig = rig
 	market.companion = companion
 	market.hud = hud
+	lesson.town = town
+	lesson.player = player
+	lesson.rig = rig
+	lesson.companion = companion
+	lesson.hud = hud
+	lesson.finished.connect(_on_lesson_finished)
 	home.player = player
 	home.rig = rig
 	home.companion = companion
@@ -123,6 +132,16 @@ func _interact(id: String) -> void:
 					_start_market()
 				"home":
 					_enter_home()
+				"studio", "museum", "clinic":
+					var unlocked := false
+					for it in town.interactables:
+						if it["id"] == id:
+							unlocked = it["hint"] == ""
+							if not unlocked:
+								hud.say(it["hint"], "Pico", 7.0)
+								Game.speak(it["hint"])
+					if unlocked:
+						_start_lesson(id)
 				_:
 					for it in town.interactables:
 						if it["id"] == id:
@@ -136,6 +155,18 @@ func _start_market() -> void:
 	mode = "market"
 	hud.prompt.visible = false
 	market.start(JourneyModel.new(Game.store, Game.child_id))
+
+func _start_lesson(building: String) -> void:
+	mode = "lesson"
+	hud.prompt.visible = false
+	lesson.start(LessonModel.new(Game.store, Game.child_id, building))
+
+func _on_lesson_finished() -> void:
+	mode = "town"
+	var st := Game.state()
+	town.refresh(st["attempts"], st["awards"])
+	hud.say("Back in town! Your badges are on the Wonder Wall at home.", "Pico", 5.0)
+	Game.try_sync()
 
 func _on_market_finished() -> void:
 	mode = "town"
@@ -171,7 +202,7 @@ func _process(_d: float) -> void:
 		var best := ""
 		var bd := 3.2
 		for it in town.interactables:
-			if it["id"] in ["market", "home"]:
+			if it["id"] in ["market", "home", "studio", "museum", "clinic"]:
 				var d: float = Vector2(player.global_position.x, player.global_position.z).distance_to(Vector2(it["approach"].x, it["approach"].z))
 				if d < bd:
 					bd = d
@@ -179,7 +210,7 @@ func _process(_d: float) -> void:
 		_near_id = best
 		hud.prompt.visible = best != ""
 		if best != "":
-			hud.prompt.text = "Tap to go in" if best == "home" else "Tap to visit the market"
+			hud.prompt.text = {"home": "Tap to go in", "market": "Tap to visit the market", "studio": "Tap to visit the Art Studio", "museum": "Tap to visit the Museum", "clinic": "Tap to visit the Clinic"}[best]
 	# gentle rest reminder after the parent's chosen number of minutes (one nudge, never a lock-out)
 	if mode == "town" and not _rest_shown and Game.child_id != "":
 		var mins: int = Game.child().get("settings", {}).get("sessionMinutes", 10)
@@ -208,7 +239,7 @@ func _unhandled_input(e: InputEvent) -> void:
 					player.go_to(it["approach"], id)
 			return
 		if mode == "home":
-			if a.has_meta("award") and home.pick(a):
+			if (a.has_meta("award") or a.has_meta("creation")) and home.pick(a):
 				return
 			if a.has_meta("id") and a.get_meta("id") == "exit":
 				player.go_to(a.get_meta("approach"), "exit")

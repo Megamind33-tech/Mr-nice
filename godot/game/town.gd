@@ -170,7 +170,7 @@ func _flowers(parent: Node3D, rng: RandomNumberGenerator) -> void:
 const SPOTS := {
 	"market": Vector3(-10.5, 0, -7.5), "home": Vector3(11.5, 0, -8.5),
 	"clock-tower": Vector3(0, 0, -19), "bank": Vector3(-17, 0, 3), "workshop": Vector3(17.5, 0, 4),
-	"english": Vector3(-19, 0, 15), "science": Vector3(-7, 0, 22.5), "history": Vector3(7, 0, 22.5), "creative": Vector3(19, 0, 15),
+	"english": Vector3(-19, 0, 15), "science": Vector3(-7, 0, 22.5), "museum": Vector3(7, 0, 22.5), "studio": Vector3(19, 0, 15), "clinic": Vector3(-22.5, 0, -5.5),
 }
 
 func _near_building(p: Vector3, d: float) -> bool:
@@ -201,8 +201,10 @@ func refresh(attempts: Array, awards: Dictionary) -> void:
 				_build_bank(b)
 			"workshop":
 				_build_workshop(b)
-	for tid in ["english", "science", "history", "creative"]:
+	for tid in ["english", "science"]:
 		_build_gate(WorldRules.town(ws, tid))
+	for bid in Lessons.ORDER:
+		_build_lesson_building(Lessons.building_status(attempts, bid))
 
 func _spot_node(id: String, extra_yaw := 0.0) -> Node3D:
 	var n := Node3D.new()
@@ -333,7 +335,7 @@ func _build_market(ws: Array) -> void:
 	_marker(n, Vector3(0, 5.2, 2.9))
 	_add_interactable("market", "Fruit Market", n, Vector3(8, 4, 5), Vector3(0, 2, 1.2), Vector3(0, 0, 4.6), "")
 	var front := n.global_transform.basis.z
-	market_cam = {"pos": n.to_global(Vector3(0.0, 2.75, 5.0)), "look": n.to_global(Vector3(0, 1.45, 0.9)), "tray": tray}
+	market_cam = {"pos": n.to_global(Vector3(0.0, 2.35, 6.4)), "look": n.to_global(Vector3(0, 1.6, 0.4)), "tray": tray}
 
 # ---- The child's home ------------------------------------------------------------------
 func _build_home(awards: Dictionary) -> void:
@@ -422,6 +424,65 @@ func _build_workshop(b: Dictionary) -> void:
 	Batcher.bake(n)
 	_status_text(n, b, Vector3(0, 0.9, 3.15))
 	_add_interactable("workshop", "Workshop", n, Vector3(7, 4, 5), Vector3(0, 2, 1.5), Vector3(0, 0, 5.0), b["hint"])
+
+# ---- Art Studio / Museum / Health Clinic ------------------------------------------------------
+var _cams := {}
+
+## Camera used while a lesson is open: in front of the building looking at its door.
+func building_cam(id: String) -> Dictionary:
+	return _cams.get(id, {"pos": Vector3(0, 4, 12), "look": Vector3(0, 2, 0), "pico": Vector3(2, 2, 6)})
+
+func _build_lesson_building(b: Dictionary) -> void:
+	var id: String = b["id"]
+	var n := _spot_node(id)
+	match id:
+		"studio":
+			_house_box(n, 6.6, 3.2, 5.0, "plaster", "roof")
+			B.box(n, Vector3(6.4, 0.3, 4.8), Mats.tinted("plaster", "f7c8dc"), Vector3(0, 1.8, 0.05))
+			_door(n, 2.5, 1.3, 2.3)
+			_windows(n, [-2.3, 2.3], 2.52, 2.1)
+			_sign(n, "Art Studio", Vector3(0, 3.5, 2.75), 3.0, 0.012)
+			# painter's palette on the wall and an easel out front
+			B.cyl(n, 0.7, 0.7, 0.08, Mats.get_mat("wood"), Vector3(-2.3, 3.4, 2.58), Vector3(90, 0, 0), 24)
+			var dots := ["e03a3a", "f2c230", "3a6fe0", "3ea85a"]
+			for i in dots.size():
+				B.cyl(n, 0.12, 0.12, 0.1, Mats.tinted("white", dots[i]), Vector3(-2.3 + cos(i * 1.4 + 0.3) * 0.4, 3.4 + sin(i * 1.4 + 0.3) * 0.4, 2.66), Vector3(90, 0, 0), 10)
+			B.box(n, Vector3(0.08, 2.0, 0.08), Mats.get_mat("wood_dark"), Vector3(3.2, 1.0, 3.6), Vector3(8, 0, 10))
+			B.box(n, Vector3(0.08, 2.0, 0.08), Mats.get_mat("wood_dark"), Vector3(4.1, 1.0, 3.6), Vector3(8, 0, -10))
+			B.box(n, Vector3(1.2, 0.9, 0.06), Mats.get_mat("paper"), Vector3(3.65, 1.5, 3.55))
+			B.box(n, Vector3(0.5, 0.4, 0.07), Mats.tinted("white", "3a6fe0"), Vector3(3.5, 1.45, 3.59))
+			B.box(n, Vector3(0.4, 0.3, 0.07), Mats.tinted("white", "f2c230"), Vector3(3.85, 1.65, 3.6))
+			B.solid_box(n, Vector3(8.8, 3, 1.0), Vector3(1.2, 1, 3.6))
+		"museum":
+			B.box(n, Vector3(7.6, 0.4, 5.6), Mats.get_mat("stone"), Vector3(0, 0.2, 0))
+			B.box(n, Vector3(6.4, 3.8, 4.6), Mats.get_mat("plaster"), Vector3(0, 2.3, -0.2))
+			for x in [-2.4, -0.8, 0.8, 2.4]:
+				B.cyl(n, 0.22, 0.26, 3.4, Mats.get_mat("white"), Vector3(x, 2.1, 2.3), Vector3.ZERO, 14)
+			B.box(n, Vector3(6.8, 0.4, 1.3), Mats.get_mat("stone"), Vector3(0, 3.95, 2.0))
+			B.roof(n, 7.0, 3.0, 1.3, Mats.get_mat("stone"), Vector3(0, 4.15, 2.0)).rotation_degrees.y = 90
+			B.box(n, Vector3(1.5, 2.2, 0.15), Mats.get_mat("wood_dark"), Vector3(0, 1.5, 2.05))
+			B.cyl(n, 0.05, 0.05, 2.0, Mats.get_mat("wood"), Vector3(0, 6.1, 1.8), Vector3.ZERO, 6)
+			B.box(n, Vector3(0.9, 0.55, 0.04), Mats.get_mat("awning_red"), Vector3(0.5, 6.6, 1.8))
+			B.solid_box(n, Vector3(6.8, 5, 5.2), Vector3(0, 2.5, 0))
+			_sign(n, "Museum", Vector3(0, 4.55, 3.0), 2.6, 0.013)
+			# a few old things out front
+			B.cyl(n, 0.4, 0.4, 0.5, Mats.get_mat("stone"), Vector3(-3.3, 0.45, 3.4), Vector3.ZERO, 12)
+			B.cyl(n, 0.28, 0.28, 0.9, Mats.get_mat("copper"), Vector3(-3.3, 1.15, 3.4), Vector3.ZERO, 10)
+		_:
+			_house_box(n, 6.4, 3.2, 5.0, "plaster", "roof_blue")
+			B.box(n, Vector3(6.2, 3.0, 4.8), Mats.tinted("plaster", "eaf7f2"), Vector3(0, 1.7, 0.05))
+			_door(n, 2.5, 1.5, 2.3)
+			_windows(n, [-2.2, 2.2], 2.52, 2.1)
+			_sign(n, "Health Clinic", Vector3(0, 3.55, 2.75), 3.6, 0.012)
+			B.box(n, Vector3(0.9, 0.28, 0.1), Mats.tinted("white", "e03a3a"), Vector3(0, 4.35, 2.6))
+			B.box(n, Vector3(0.28, 0.9, 0.1), Mats.tinted("white", "e03a3a"), Vector3(0, 4.35, 2.6))
+	Batcher.bake(n)
+	var unlocked: bool = b["unlocked"]
+	if not unlocked:
+		_padlock(n, Vector3(0, 1.9, 3.2))
+		B.label(n, "Locked", 0.009, Vector3(0, 0.7, 3.4), Color("a1122a"))
+	_cams[id] = {"pos": n.to_global(Vector3(0, 3.4, 11.5)), "look": n.to_global(Vector3(0, 2.0, 0)), "pico": n.to_global(Vector3(3.4, 2.3, 5.5))}
+	_add_interactable(id, b["title"], n, Vector3(8, 5, 5.5), Vector3(0, 2.5, 1.5), Vector3(0, 0, 5.4), "" if unlocked else b["hint"])
 
 func _state_visuals(n: Node3D, b: Dictionary, pos: Vector3, w: float) -> void:
 	if not b["unlocked"]:

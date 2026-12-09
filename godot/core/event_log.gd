@@ -19,7 +19,7 @@ static func merge(a: Array, b: Array) -> Array:
 	return sort_events(by_id.values())
 
 static func derive(events: Array) -> Dictionary:
-	var s := {"identity": {}, "attempts": [], "awards": {}, "journeys": {}, "placements": {}}
+	var s := {"identity": {}, "attempts": [], "awards": {}, "journeys": {}, "placements": {}, "creations": []}
 	for e in sort_events(events):
 		match e["type"]:
 			"identity":
@@ -32,6 +32,10 @@ static func derive(events: Array) -> Dictionary:
 			"award":
 				if not s["awards"].has(e["awardId"]):
 					s["awards"][e["awardId"]] = {"ts": int(e["ts"]), "evidence": e.get("evidence", {})}
+			"creation":
+				# a child's own drawing/painting: kept forever, shown in a frame at home
+				s["creations"].append({"id": e["id"], "ts": int(e["ts"]), "kind": e.get("kind", "drawing"), "title": e.get("title", ""),
+					"strokes": e.get("strokes", []), "fills": e.get("fills", {})})
 			"place":
 				# null / "" = the child put it away ("" so Godot can tell "removed" from "never touched")
 				s["placements"][e["slot"]] = e["itemId"] if e.get("itemId", null) != null else ""
