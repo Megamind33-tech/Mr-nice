@@ -81,7 +81,10 @@ Data-driven (`core/lessons.gd`), played by `core/lesson_model.gd`, drawn by `gam
 - The web client still teaches counting only; it ignores lesson events safely (the Market Helper trophy is maths-only in both clients).
 - **Spaced review**: same schedule as counting (1/3/7/14/30 days, 3-question warm-up, pass = 2+ unaided). Opening a building with a due skill starts with a "Memory check"; answers are stored as `review` attempts. A slip resets the schedule gently and never removes mastery, badges or unlocks. The Fruit Market warm-up only ever picks counting skills.
 - **Parent report**: the Godot parent panel and the web parent report both list every lesson skill (status, answers, unaided count, mission done, memory-check state) grouped by building, plus the number of saved drawings/paintings. The web app only *reports* lessons (`web/js/lessons-report.js`, keep in sync with `godot/core/lessons.gd`); it does not teach them.
-- Not done: only the 8 skills above exist (no reading/phonics, shapes, science yet); the web client cannot play lessons or view saved artwork (it shows the count).
+- **Content pipeline** (`node content-src/build.mjs`): template-generated curriculum of 3,400+ levels across 8 buildings and 27 tracks (maths, shapes, time, letters, sounds, reading, rhymes, science, history, health, colours, music/art), written to `web/content/` and `godot/content/` (manifest, per-track JSON, Twemoji PNGs). Validator enforces unique ids, >=9 items/level, distinct distractors, existing images. Levels are generated from templates, not hand-authored.
+- Both clients play the same content: building -> track -> level, adaptive practice, challenge, spaced review, unit badges. Godot needs `godot --headless --path godot --import --quit` once before running (the `.import` files are gitignored).
+- Web finger-drawing pad saves a `creation` event and image locally.
+- Not verified: no physical Android phone was available. Finger drawing, TTS and performance are tested only via Chromium touch emulation (Pixel 5 profile) and headless measurements.
 
 ### Godot client: not yet verified / limitations
 - Never run on a real Android device; no Android/Web export done (no templates/SDK here). Performance and memory on low-end phones are unmeasured (draw calls reduced by static batching).
