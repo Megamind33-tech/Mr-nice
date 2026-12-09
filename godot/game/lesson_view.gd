@@ -179,6 +179,10 @@ func _show() -> void:
 			_learn_screen(sk)
 		"practise":
 			_practise_screen()
+		"review":
+			_practise_screen()
+		"review_done":
+			_review_done_screen()
 		"apply":
 			_apply_screen()
 		"master":
@@ -217,7 +221,10 @@ func _learn_screen(sk: Dictionary) -> void:
 
 func _practise_screen() -> void:
 	var q: Dictionary = model.q
-	_say(q["prompt"])
+	var lead := ""
+	if model.step == "review" and model.q_no == 0:
+		lead = "Memory check! Let's see what you remember. "
+	_say(lead + q["prompt"])
 	var c := _center_below_bubble()
 	var v := UI.vbox(18)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -539,6 +546,33 @@ func _art_screen(kind: String) -> void:
 		_canvas.clear_all()
 		title.text = "Saved! Look for it on the wall at home.")
 	hud.journey.add_child(save)
+
+func _review_done_screen() -> void:
+	var sk := Lessons.skill(model.rs)
+	var row := _bottom_row()
+	if model.review_passed():
+		_say("Wow, you remembered \"%s\"! Your brain is getting stronger." % sk["title"])
+		_celebrate()
+		Game.chime("win")
+	else:
+		_say("That one was a bit tricky today - that's okay! Let's practise \"%s\" together." % sk["title"])
+		var again := UI.button("Practise it again", "teal", Vector2(360, 90))
+		again.pressed.connect(func():
+			model.review_again()
+			_show())
+		row.add_child(again)
+	var cont := UI.button("Carry on" if model.review_passed() else "Not now", "teal" if model.review_passed() else "soft", Vector2(300, 90))
+	cont.pressed.connect(func():
+		model.after_review()
+		_show())
+	row.add_child(cont)
+	var aw := model.awards_to_show()
+	if not aw.is_empty():
+		var c := _center_below_bubble()
+		var v := UI.vbox(6)
+		c.add_child(v)
+		for a in aw:
+			v.add_child(UI.label(a["title"], 30, UI.INK, true))
 
 # ---- master
 func _master_screen() -> void:

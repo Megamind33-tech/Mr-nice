@@ -13,7 +13,7 @@ export function mergeEvents(a, b) {
 }
 
 export function deriveState(events) {
-  const s = { identity: null, attempts: [], awards: {}, journeys: {}, placements: {}, settings: {} };
+  const s = { identity: null, attempts: [], awards: {}, journeys: {}, placements: {}, settings: {}, creations: [] };
   for (const e of sortEvents(events)) {
     switch (e.type) {
       case 'identity': s.identity = { avatar: e.avatar, color: e.color }; break;
@@ -23,6 +23,7 @@ export function deriveState(events) {
         break;
       case 'journey': s.journeys[e.journeyId] = { skillId: e.skillId, step: e.step, ts: e.ts }; break;
       case 'award': if (!s.awards[e.awardId]) s.awards[e.awardId] = { ts: e.ts, evidence: e.evidence }; break;
+      case 'creation': s.creations.push({ id: e.id, ts: e.ts, kind: e.kind || 'drawing', title: e.title || '' }); break;
       case 'place': if (e.itemId) s.placements[e.slot] = e.itemId; else delete s.placements[e.slot]; break;
     }
   }

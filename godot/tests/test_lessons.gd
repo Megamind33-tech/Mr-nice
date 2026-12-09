@@ -222,3 +222,68 @@ func run(_tree: SceneTree) -> void:
 	var s3 := Store.new("user://test_l2.json", Callable(self, "_tick"))
 	eq(s3.state(cid)["creations"].size(), 2, "creations survive a restart")
 	eq(s3.state(cid)["awards"].size(), s2.state(cid)["awards"].size(), "awards survive a restart")
+
+	# ---- spaced review for lesson skills
+	const DAY := 86_400_000
+	var s5 := Store.new("user://test_l5.json", Callable(self, "_tick"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_l5.json"))
+	s5 = Store.new("user://test_l5.json", Callable(self, "_tick"))
+	var kid5 := s5.create_child("Rev", "bear", "#e8a33d")
+	var c5: String = kid5["id"]
+	var m5 := LessonModel.new(s5, c5, "studio", _rng_seeded(9), Callable(self, "_clock_now"))
+	m5.open()
+	m5.go_step("learn")
+	m5.go_step("practise")
+	while m5.step == "practise":
+		m5.answer(m5.q["answer"])
+	_solve_mission(m5)
+	ok(Mastery.is_mastered(s5.state(c5)["attempts"], "col-primary"), "setup: colours mastered")
+	var mastered_ts := _clock
+	var fresh := LessonModel.new(s5, c5, "studio", _rng_seeded(1), Callable(self, "_clock_now"))
+	fresh.open()
+	ok(fresh.step != "review", "no review the same day")
+	_clock = mastered_ts + 2 * DAY
+	var due: Array = Review.due_list(s5.state(c5)["attempts"], _clock, ["col-primary"])
+	eq(due.size(), 1, "mastered skill is due for review after a day (lesson ids)")
+	eq(Review.due_list(s5.state(c5)["attempts"], _clock).size(), 0, "the Fruit Market warm-up never picks lesson skills")
+	var rv := LessonModel.new(s5, c5, "studio", _rng_seeded(2), Callable(self, "_clock_now"))
+	rv.open()
+	eq(rv.step, "review", "returning after 2 days starts with a memory check")
+	eq(rv.rs, "col-primary", "review is about the mastered skill")
+	var n_before: int = s5.state(c5)["attempts"].size()
+	for i in 3:
+		var r := rv.answer(rv.q["answer"])
+		ok(r["correct"], "review answer accepted")
+	eq(rv.step, "review_done", "three questions then review_done")
+	ok(rv.review_passed(), "3 unaided answers pass the review")
+	eq(s5.state(c5)["attempts"].size(), n_before + 3, "review answers are stored as evidence")
+	ok(s5.state(c5)["attempts"].slice(n_before).all(func(a): return a["context"] == "review" and a["skillId"] == "col-primary"), "stored with context review")
+	eq(Review.state(s5.state(c5)["attempts"], "col-primary", _clock)["level"], 1, "passing moves the schedule up a level")
+	rv.after_review()
+	ok(rv.step != "review", "after the review the normal lesson continues")
+	var later := LessonModel.new(s5, c5, "studio", _rng_seeded(3), Callable(self, "_clock_now"))
+	later.open()
+	ok(later.step != "review", "not due again straight away (next check is days away)")
+	# a slip: wrong answers in the review never revoke mastery, badges or unlocks
+	_clock += 5 * DAY
+	var sl := LessonModel.new(s5, c5, "studio", _rng_seeded(4), Callable(self, "_clock_now"))
+	sl.open()
+	eq(sl.step, "review", "due again after the longer gap")
+	for i in 3:
+		sl.answer((sl.q["answer"] + 1) % sl.q["options"].size())
+		sl.answer(sl.q["answer"])
+	eq(sl.step, "review_done", "helped answers still finish the review")
+	ok(not sl.review_passed(), "helped answers do not pass the review")
+	var rs2: Dictionary = Review.state(s5.state(c5)["attempts"], "col-primary", _clock)
+	ok(rs2["slipped"] and rs2["level"] == 0, "a failed review resets the schedule gently")
+	ok(Mastery.is_mastered(s5.state(c5)["attempts"], "col-primary"), "a slip never revokes mastery")
+	ok(s5.state(c5)["awards"].has("badge-col-primary"), "a slip never revokes the badge")
+	ok(Lessons.building_status(s5.state(c5)["attempts"], "clinic")["unlocked"], "a slip never relocks a building")
+	# parent report rows
+	var line: String = Screens._skill_line(s5.state(c5)["attempts"], "col-primary", "Red, blue and yellow", _clock)
+	ok(line.contains("Mastered") and line.contains("memory check: needs a refresher"), "parent row shows mastery and the memory-check status: " + line)
+	var line2: String = Screens._skill_line(s5.state(c5)["attempts"], "health-body", "Sleep, water and play", _clock)
+	ok(line2.contains("Not started") and not line2.contains("memory check"), "unstarted skill row is plain")
+
+func _clock_now() -> int:
+	return _clock

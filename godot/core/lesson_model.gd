@@ -6,7 +6,11 @@ extends RefCounted
 var store: Store
 var cid: String
 var building: String
-var step := ""          # discover learn practise apply master done
+var step := ""          # discover learn practise apply master review review_done done
+var rs := ""            # skill under spaced review
+var q_no := 0           # review question number
+var right := 0          # review questions answered unaided
+var skip_review := false
 var skill_id := ""
 var q := {}             # current question (Lessons.make_question)
 var hints := 0
@@ -18,7 +22,8 @@ var new_awards: Array = []
 var _now: Callable
 var _rng: Callable
 
-func _init(s: Store, child_id: String, building_id: String, rng: Callable = Callable()) -> void:
+func _init(s: Store, child_id: String, building_id: String, rng: Callable = Callable(), now_fn: Callable = Callable()) -> void:
+	_now = now_fn
 	store = s
 	cid = child_id
 	building = building_id
@@ -30,11 +35,25 @@ func attempts() -> Array:
 func skill() -> Dictionary:
 	return Lessons.skill(skill_id)
 
+func now_ms() -> int:
+	return _now.call() if not _now.is_null() else int(Time.get_unix_time_from_system() * 1000.0)
+
 func open() -> void:
 	var st := store.state(cid)
 	new_awards = []
 	asked = 0
 	var sk := Lessons.current_skill(st["attempts"], building)
+	# spaced review first: a short, friendly warm-up on something mastered a while ago
+	var due := Review.due_list(st["attempts"], now_ms(), Lessons.building_skills(building).map(func(x): return x["id"]))
+	if not due.is_empty() and not skip_review:
+		step = "review"
+		rs = due[0]["skillId"]
+		skill_id = sk["id"] if not sk.is_empty() else Lessons.building_skills(building).back()["id"]
+		q_no = 0
+		right = 0
+		_new_question(rs)
+		return
+	skip_review = false
 	if sk.is_empty():
 		step = "done"
 		skill_id = Lessons.building_skills(building).back()["id"]
@@ -65,8 +84,8 @@ func _enter_step() -> void:
 		mission = Lessons.make_apply(skill(), _rng)
 		mission_hints = 0
 
-func _new_question() -> void:
-	q = Lessons.make_question(skill(), attempts(), _rng)
+func _new_question(sid: String = "") -> void:
+	q = Lessons.make_question(Lessons.skill(sid if sid != "" else skill_id), attempts(), _rng)
 	hints = 0
 	guided = false
 
@@ -80,6 +99,8 @@ func answer(idx: int) -> Dictionary:
 	var correct: bool = idx == int(q["answer"])
 	var shown: int = q["answer"]
 	asked += 1
+	if step == "review":
+		return _answer_review(idx, correct, shown)
 	new_awards.append_array(store.record_attempt(cid, {"skillId": skill_id, "context": "practise", "expected": q["answer"], "answer": idx,
 		"correct": correct, "hints": hints, "layout": q["key"]}))
 	if not correct:
@@ -90,6 +111,35 @@ func answer(idx: int) -> Dictionary:
 		return {"correct": true, "next": "apply", "answer": shown}
 	_new_question()
 	return {"correct": true, "next": "question", "answer": shown}
+
+func _answer_review(idx: int, correct: bool, shown: int) -> Dictionary:
+	new_awards.append_array(store.record_attempt(cid, {"skillId": rs, "context": "review", "expected": q["answer"], "answer": idx,
+		"correct": correct, "hints": hints, "layout": q["key"]}))
+	if not correct:
+		guide()
+		return {"correct": false, "next": "guide", "answer": shown}
+	if hints == 0:
+		right += 1
+	q_no += 1
+	if q_no >= Review.QUESTIONS:
+		step = "review_done"
+		return {"correct": true, "next": "review_done", "answer": shown}
+	_new_question(rs)
+	return {"correct": true, "next": "question", "answer": shown}
+
+func review_passed() -> bool:
+	return right >= Review.NEED_CORRECT
+
+## Not passed today: relearn it gently. A slip never takes away mastery, badges or unlocks.
+func review_again() -> void:
+	skip_review = true
+	skill_id = rs
+	new_awards = []
+	go_step("learn")
+
+func after_review() -> void:
+	skip_review = true
+	open()
 
 func mission_hint() -> void:
 	mission_hints = 1

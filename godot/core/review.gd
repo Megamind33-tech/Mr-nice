@@ -54,10 +54,13 @@ static func state(attempts: Array, skill_id: String, now: int = 0) -> Dictionary
 		due = int(s["ts"]) + INTERVAL_DAYS[mini(level, INTERVAL_DAYS.size() - 1)] * DAY_MS
 	return {"skillId": skill_id, "masteredAt": m, "level": level, "slipped": slipped, "dueAt": due, "due": now >= due, "fluent": level >= 2}
 
-static func due_list(attempts: Array, now: int) -> Array:
+## Counting skills by default (the Fruit Market warm-up); pass a list of skill ids for another building.
+static func due_list(attempts: Array, now: int, ids: Array = []) -> Array:
 	var out: Array = []
-	for s in Curriculum.SKILLS:
-		var r := state(attempts, s["id"], now)
+	if ids.is_empty():
+		ids = Curriculum.SKILLS.map(func(x): return x["id"])
+	for id in ids:
+		var r := state(attempts, id, now)
 		if not r.is_empty() and r["due"]:
 			out.append(r)
 	out.sort_custom(func(a, b): return a["dueAt"] < b["dueAt"])

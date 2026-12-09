@@ -7,6 +7,7 @@ import { SKILLS } from './curriculum.js';
 import { skillStatus, abilityEstimate } from './mastery.js';
 import { reviewState } from './review.js';
 import { AWARD_DEFS } from './awards.js';
+import { LESSON_BUILDINGS } from './lessons-report.js';
 import { setVoice } from './audio.js';
 
 let gate = null, msg = '', openChild = null;
@@ -38,10 +39,16 @@ function report(c) {
   const s = store.state(c.id);
   const rows = SKILLS.map(k => { const st = skillStatus(s.attempts, k.id);
     return `<tr><td><b>${esc(k.title)}</b></td><td><span class="pill ${st.state}">${st.state === 'new' ? 'Not started' : st.state === 'mastered' ? 'Mastered' : 'Developing'}</span></td><td>${st.attempts} answers, ${st.correct} right<br>${st.recentIndependent}/5 recent unaided${st.applyDone ? ' · shopping order done' : ''}${st.started ? `<br>Confidence: ${abilityEstimate(s.attempts, k.id) >= 0.75 ? 'strong' : abilityEstimate(s.attempts, k.id) >= 0.5 ? 'building' : 'needs support'}` : ''}${reviewLine(reviewState(s.attempts, k.id, Date.now()))}</td><td>${esc(advice(st))}</td></tr>`; }).join('');
+  const lessonRows = LESSON_BUILDINGS.map(b => {
+    const sts = b.skills.map(k => ({ k, st: skillStatus(s.attempts, k.id) }));
+    const done = sts.filter(x => x.st.mastered).length;
+    return `<tr class="sub"><td colspan="4"><b>${esc(b.title)}</b> — ${done} of ${b.skills.length} skills mastered</td></tr>` + sts.map(({ k, st }) =>
+      `<tr><td><b>${esc(k.title)}</b></td><td><span class="pill ${st.state}">${st.state === 'new' ? 'Not started' : st.state === 'mastered' ? 'Mastered' : 'Developing'}</span></td><td>${st.attempts} answers, ${st.correct} right<br>${st.recentIndependent}/5 recent unaided${st.applyDone ? ' · mission done' : ''}${reviewLine(reviewState(s.attempts, k.id, Date.now()))}</td><td>${st.state === 'developing' ? 'Ask your child about it at home - name colours, old and new things, or healthy choices together.' : ''}</td></tr>`).join('');
+  }).join('');
   const earned = AWARD_DEFS.filter(d => s.awards[d.id]);
   const last = s.attempts.length ? new Date(s.attempts[s.attempts.length - 1].ts).toLocaleString('en-GB') : 'never';
-  return `<table><tr><th>Skill</th><th>Status</th><th>Evidence</th><th>How to help</th></tr>${rows}</table>
-   <p><b>Achievements (${earned.length}):</b> ${earned.length ? earned.map(d => esc(d.title)).join(', ') : 'none yet'}</p><p><b>Last played:</b> ${last} · <b>Unsynced changes:</b> ${store.pendingCount(c.id)}</p>`;
+  return `<table><tr><th>Skill</th><th>Status</th><th>Evidence</th><th>How to help</th></tr>${rows}${lessonRows}</table>
+   <p><b>Achievements (${earned.length}):</b> ${earned.length ? earned.map(d => esc(d.title)).join(', ') : 'none yet'}</p><p><b>Drawings and paintings saved:</b> ${s.creations.length}</p><p><b>Last played:</b> ${last} · <b>Unsynced changes:</b> ${store.pendingCount(c.id)}</p>`;
 }
 
 views.parent = {

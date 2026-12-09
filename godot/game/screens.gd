@@ -249,6 +249,19 @@ func show_parent() -> void:
 	v.add_child(close)
 	hud.show_screen(_full_panel(sc, 1100))
 
+static func _skill_line(attempts: Array, id: String, title: String, now: int) -> String:
+	var ss := Mastery.skill_status(attempts, id)
+	var line := "%s: %s" % [title, {"mastered": "Mastered", "developing": "Developing", "new": "Not started"}[ss["state"]]]
+	if ss["started"]:
+		line += " · %d answers, %d right · %d/5 recent unaided" % [ss["attempts"], ss["correct"], ss["recentIndependent"]]
+		if ss["applyDone"]:
+			line += " · mission done"
+	var rv := Review.state(attempts, id, now)
+	if not rv.is_empty():
+		var how := "needs a refresher" if rv["slipped"] else ("remembered over time" if rv["fluent"] else ("remembered once" if int(rv["level"]) > 0 else "first check pending"))
+		line += " · memory check: %s, next %s" % [how, "due now" if rv["due"] else "on " + Time.get_date_string_from_unix_time(int(rv["dueAt"]) / 1000)]
+	return line
+
 func _child_card(c: Dictionary) -> Control:
 	var st: Dictionary = Game.store.state(c["id"])
 	var p := UI.panel()
@@ -256,15 +269,17 @@ func _child_card(c: Dictionary) -> Control:
 	var v := UI.vbox(6)
 	p.add_child(v)
 	v.add_child(UI.label("%s (age %s)" % [c["name"], c["ageBand"]], 34))
+	var now := int(Time.get_unix_time_from_system() * 1000.0)
+	v.add_child(UI.label("Maths Town", 28, UI.TEAL))
 	for s in Curriculum.SKILLS:
-		var ss := Mastery.skill_status(st["attempts"], s["id"])
-		var line := "%s: %s" % [s["title"], {"mastered": "Mastered", "developing": "Developing", "new": "Not started"}[ss["state"]]]
-		if ss["started"]:
-			line += " · %d answers, %d right · %d/5 recent unaided" % [ss["attempts"], ss["correct"], ss["recentIndependent"]]
-		var rv := Review.state(st["attempts"], s["id"], int(Time.get_unix_time_from_system() * 1000.0))
-		if not rv.is_empty():
-			line += " · memory check %s" % ("due now" if rv["due"] else "on " + Time.get_date_string_from_unix_time(int(rv["dueAt"]) / 1000))
-		v.add_child(UI.label(line, 24))
+		v.add_child(UI.label(_skill_line(st["attempts"], s["id"], s["title"], now), 24))
+	for bid in Lessons.ORDER:
+		var bs := Lessons.building_status(st["attempts"], bid)
+		v.add_child(UI.label("%s - %d of %d skills mastered%s" % [bs["title"], bs["mastered"], bs["total"], "" if bs["unlocked"] else " (not opened yet)"], 28, UI.TEAL))
+		for s in Lessons.building_skills(bid):
+			v.add_child(UI.label(_skill_line(st["attempts"], s["id"], s["title"], now), 24))
+	var art: Array = st["creations"]
+	v.add_child(UI.label("Drawings and paintings saved: %d" % art.size(), 24))
 	v.add_child(UI.label("Achievements: %d · Unsynced changes: %d" % [st["awards"].size(), Game.store.pending_count(c["id"])], 24))
 	var r := UI.hbox(12)
 	var vc := CheckBox.new()
