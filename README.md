@@ -12,3 +12,6 @@ NODE_PATH=$(npm root -g) node tests/e2e/journey.e2e.cjs   # optional browser E2E
 Children are added from **🔒 Grown-ups** (answer the gate sum). Sign in there to sync across devices; without an account progress stays on the device.
 
 Docs: [architecture & audit](docs/ARCHITECTURE.md) · [licence register](docs/LICENSES.md)
+
+## Godot 3D client
+`godot/` holds the walkable 3D world (Godot 4.3). Open it with Godot, or see `docs/ARCHITECTURE.md` → "Godot 3D client" for tests, screenshots and the honest list of what is and isn't verified.

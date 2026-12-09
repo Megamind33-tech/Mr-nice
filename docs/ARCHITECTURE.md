@@ -53,3 +53,21 @@ No ads, chat, purchases, leaderboards, streaks or timers pressuring the child. P
 - Only one activity type (counting) exists, so adaptivity is exercised on a narrow skill set; shapes, comparing, number recognition and adding are the next curriculum steps.
 - Not yet verified: performance/memory on real low-end Android, screen-reader audit, multi-device UI flow in browsers (sync is verified at API/store level), speech on real devices.
 - The ordinary "child makes a profile" path requires a parent (by design for 3–5).
+
+## Godot 3D client (`godot/`)
+
+A walkable 3D world (Godot 4.3, GL Compatibility renderer, GDScript, no external assets). The learning rules are a **port** of the JS engine (`core/*.gd` ↔ `web/js/*.js`) and are kept honest by golden-fixture parity tests: `scripts/gen_fixtures.mjs` simulates 140 children through the JS engine and the Godot tests assert identical results (~65k checks).
+
+- Town: plaza, Fruit Market, child's home, locked/scaffolded future towns (Bank, Workshop, Clock Tower) and four gates. Click-to-move, joystick, companion Pico.
+- Maths journey is played in 3D at the market (discover → learn → practise → apply → master → review).
+- Home interior: gallery, library, collection, memory wall, garden; unearned items shown as "?" ghosts; tap an item to see the evidence for how it was earned.
+- State is the same append-only event log as the web app; `core/sync_client.gd` talks to `server/server.js` (verified live with `LG_TEST_SERVER`).
+
+Run tests: `godot --headless --path godot --import --quit` then `godot --headless --path godot --script res://tests/run_tests.gd` (set `LG_TEST_SERVER=http://localhost:8080` with the server running to include live sync checks).
+Screenshots: `xvfb-run godot --path godot --rendering-driver opengl3 res://tests/visual/play.tscn` (writes to `$LG_SHOT_DIR`, default `/tmp/lg-shots/`).
+
+### Godot client: not yet verified / limitations
+- Never run on a real Android device; no Android/Web export done (no templates/SDK here). Performance and memory on low-end phones are unmeasured (draw calls reduced by static batching).
+- Touch input, TTS voice and audio output are untested on real hardware (headless/xvfb only).
+- Visuals are stylised procedural primitives, not artist-made assets; the "realistic simulation" target is not met. Only Maths Town / Fruit Market is built; other towns are locked placeholders.
+- Procedural cobble texture is generated at startup in GDScript; may be slow on low-end phones (bake to PNG).
