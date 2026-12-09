@@ -1,16 +1,14 @@
-# Gambling Guard
+# Little Genius
+*A world of discovery. A lifetime of learning.* An interactive learning universe for children aged 3–5.
 
-Voluntary, system-level gambling-site blocking for Windows and Android (iOS later).
-Enforcement runs in the OS network path, not in a browser extension.
+**What works today:** child profiles with a permanent home (achievement gallery, library, collection, memory wall, room & garden), the companion Pico, a connected world map with mastery-based unlocking, and one complete learning journey — **Mrs Marigold's Fruit Market** (counting 1→10: discover, learn, practise, shopping mission, mastery check) with an adaptive engine, parent area (account, child profiles, learning reports, settings, delete data), offline play and multi-device sync.
+**Not yet:** 3D visuals, other towns' content, recorded voices — see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-**Current state:** the shared rules engine (`core/rules-engine`) is built and unit-tested.
-The signed blocklist system (Milestone 2) and a bundled 100-domain gambling list are built and tested.
-The local filtering DNS resolver (`core/dns-filter`) and the service core (`apps/windows/service`) are built and tested on Linux.
-OS integration (redirecting system DNS, WFP bypass filters, Windows service host, Android VpnService) is **not implemented**.
-Nothing blocks traffic system-wide on any device yet.
+```bash
+npm start            # http://localhost:8080  (Node >= 20, no dependencies)
+npm test             # unit + store + server/sync tests
+NODE_PATH=$(npm root -g) node tests/e2e/journey.e2e.cjs   # optional browser E2E (Playwright)
+```
+Children are added from **🔒 Grown-ups** (answer the gate sum). Sign in there to sync across devices; without an account progress stays on the device.
 
-- Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Threat model: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md)
-- Build: [docs/BUILD.md](docs/BUILD.md) · Testing: [docs/TESTING.md](docs/TESTING.md)
-- Blocklists: [docs/BLOCKLISTS.md](docs/BLOCKLISTS.md)
-- Bypass matrix: [docs/BYPASS_TEST_MATRIX.md](docs/BYPASS_TEST_MATRIX.md)
+Docs: [architecture & audit](docs/ARCHITECTURE.md) · [licence register](docs/LICENSES.md)
