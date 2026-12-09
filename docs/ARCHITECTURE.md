@@ -29,6 +29,12 @@
 - **Mastery** = ≥4 of the last 5 practice answers correct *with no help* **and** one shopping mission completed *with no help*. Time spent, taps and helped answers never count.
 - **Adaptive**: 2 wrong in a row → smaller numbers + guided counting; 3 unaided right → numbers from the top of the range; no immediate repeats. After 10 questions without readiness the child is offered "watch Pico again".
 - **Never a dead end**: MASTER returns *next skill*, *complete* or *reinforce* (guided counting if errors are off-by-one, otherwise more practice). No failure screens; wrong answers get a gentle nudge and a "count together" step.
+- **Phase 4 additions**
+  - *Ability estimate* (`abilityEstimate`): smoothed 0–1 score per skill (unaided right = 1, helped right = ½, wrong = 0). Feeds difficulty and the parent's "confidence" label.
+  - *Two difficulty dimensions*: number size **and** layout. Counting starts in a tidy row; objects are **scattered** only after two unaided answers in a row, ability ≥ 0.7 and no off-by-one slip in the last 5. Any support episode returns to a tidy row.
+  - *Spaced review* (`review.js`): once a skill is mastered, a 3-question warm-up is due after 1, 3, 7, 14, 30 days. Pass (2 of 3 unaided) → longer interval; fail → back to 1 day plus a "practise it again" offer. Early or incomplete reviews don't move the schedule. **A slip never revokes mastery, certificates or unlocks** — it only triggers reinforcement. The warm-up runs at the start of a Fruit Market visit, once per visit.
+  - *Good Memory trophy*: awarded only for a genuinely passed review after the delay.
+  - Review attempts shape adaptive difficulty but are excluded from the mastery window.
 - Tracked: attempts, hints, misconceptions (off-by-one vs other), mastered skills, readiness (`currentSkill`).
 
 ## World & home
@@ -43,5 +49,7 @@ No ads, chat, purchases, leaderboards, streaks or timers pressuring the child. P
 - Narration uses device TTS (quality varies; no recorded voice). Chimes are synthesised.
 - Only maths counting (1–10) is built. Other towns are structure only.
 - Server stores JSON on disk (fine for dev; use a real database/Appwrite for production). No email verification or password reset. The arithmetic gate is a deterrent, not security; a parent session token is kept in the device's localStorage.
+- Review timing uses the device clock; a wrong clock can make reviews come early/late (early reviews are ignored by design). Intervals are sensible defaults from spaced-repetition practice, **not yet tuned on real children's data**.
+- Only one activity type (counting) exists, so adaptivity is exercised on a narrow skill set; shapes, comparing, number recognition and adding are the next curriculum steps.
 - Not yet verified: performance/memory on real low-end Android, screen-reader audit, multi-device UI flow in browsers (sync is verified at API/store level), speech on real devices.
 - The ordinary "child makes a profile" path requires a parent (by design for 3–5).

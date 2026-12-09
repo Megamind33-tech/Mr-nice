@@ -19,7 +19,7 @@ export function deriveState(events) {
       case 'identity': s.identity = { avatar: e.avatar, color: e.color }; break;
       case 'attempt':
         s.attempts.push({ id: e.id, ts: e.ts, skillId: e.skillId, context: e.context, expected: e.expected,
-          answer: e.answer, correct: !!e.correct, hints: e.hints || 0 });
+          answer: e.answer, correct: !!e.correct, hints: e.hints || 0, layout: e.layout });
         break;
       case 'journey': s.journeys[e.journeyId] = { skillId: e.skillId, step: e.step, ts: e.ts }; break;
       case 'award': if (!s.awards[e.awardId]) s.awards[e.awardId] = { ts: e.ts, evidence: e.evidence }; break;

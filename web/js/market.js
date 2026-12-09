@@ -6,6 +6,7 @@ import { speak, chime, confetti } from './audio.js';
 import { skillById, MASTERY } from './curriculum.js';
 import { skillStatus, currentSkill, chooseActivity, makeOrder, masterOutcome, trailingWrongs } from './mastery.js';
 import { awardById } from './awards.js';
+import { reviewsDue, REVIEW } from './review.js';
 
 const JID = 'fruit-market';
 let J = null; // journey session (in-memory only; durable facts live in the event log)
@@ -16,6 +17,12 @@ function setStep(step, skillId) { store.record(S.childId, { type: 'journey', jou
 actions.openMarket = () => {
   const st = cstate(); const skill = currentSkill(st.attempts);
   J = { hints: 0, asked: 0, newAwards: [], started: Date.now() };
+  const due = reviewsDue(st.attempts, Date.now());
+  if (due.length && !actions._skipReview) {            // retention first: a short warm-up on an older skill
+    J.step = 'review'; J.rs = due[0].skillId; J.skillId = skill ? skill.id : 'count-1-10'; J.q = 0; J.right = 0; J.slips = 0;
+    J.hints = 0; J.act = chooseActivity(skillById(J.rs), st.attempts); return go('market');
+  }
+  actions._skipReview = false;
   if (!skill) { J.step = 'done'; J.skillId = 'count-1-10'; return go('market'); }
   const saved = st.journeys[JID];
   J.skillId = skill.id;
@@ -30,6 +37,25 @@ function enterStep() {
 }
 const fruitBtn = (f, i, extra = '') => `<button class="fruit ${extra}" data-act="countTap" data-i="${i}" aria-label="${f}">${use(f)}<span class="num"></span></button>`;
 const rowFruit = (fruit, n, extra = '') => Array.from({ length: n }, (_, i) => fruitBtn(fruit, i, extra)).join('');
+// Scattered layout: jittered grid cells (never overlapping), stable for a given question.
+function scatterFruit(fruit, n, seed, extra = '') {
+  const cols = 5, rows = 2, cells = Array.from({ length: cols * rows }, (_, i) => i);
+  let r = seed * 9301 % 233280 || 7; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+  for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+  return Array.from({ length: n }, (_, i) => { const c = cells[i], x = (c % cols) * 20 + rnd() * 5, y = Math.floor(c / cols) * 46 + rnd() * 6;
+    return fruitBtn(fruit, i, extra).replace('class="fruit', `style="left:${x}%;top:${y}%" class="fruit`); }).join('');
+}
+const fruitsHtml = (a, fruit, extra) => a.layout === 'scatter'
+  ? `<div class="fruits scatter" id="fr">${scatterFruit(fruit, a.count, J.asked * 7 + a.count, extra)}</div>`
+  : `<div class="fruits" id="fr">${rowFruit(fruit, a.count, extra)}</div>`;
+const questionHtml = (header) => {
+  const a = J.act, fr = J.fruit ||= FRUITS[Math.floor(Math.random() * 4)];
+  return `<div class="scene">${top(header)}${stageHtml('pico', J.say || 'How many are there?')}
+        <div class="shop"><div class="awning"></div>${fruitsHtml(a, fr, J.guided ? 'guide' : '')}</div>
+        <div class="hint" id="hint">${J.guided ? 'Tap each one to count it.' : ''}</div>
+        <div class="options">${a.options.map(n => `<button class="opt" data-act="answer" data-n="${n}" aria-label="${n}">${n}</button>`).join('')}</div>
+        <div class="row">${J.guided ? '' : `<button class="btn soft small" data-act="guide">👆 Count with me</button>`}${J.step === 'practise' && J.asked >= 10 && !J.offered ? `<button class="btn soft small" data-act="rewatch">👀 Watch Pico again</button>` : ''}</div></div>`;
+};
 
 function stageHtml(who, text) {
   return `<div class="stage"><svg class="char bob" viewBox="${who === 'pico' ? '0 0 120 130' : '0 0 130 130'}" aria-label="${who === 'pico' ? 'Pico the star-owl' : 'Mrs Marigold'}"><use href="#${who}"/></svg><div class="bubble" id="say">${esc(text)}</div></div>`;
@@ -52,14 +78,9 @@ views.market = {
         <div class="shop"><div class="awning"></div><div class="fruits" id="fr">${rowFruit(J.demoFruit ||= FRUITS[0], J.demoN = Math.min(sk.max, 3 + (skillById(J.skillId).max > 3 ? 2 : 0)))}</div></div>
         <div class="hint" id="hint"></div>
         <div class="row"><button class="btn soft" data-act="demo">▶ Watch again</button><button class="btn teal" data-act="step" data-s="practise">My turn! ➜</button></div></div>`;
-      case 'practise': {
-        const a = J.act;
-        return `<div class="scene">${top(stars())}${stageHtml('pico', J.say || 'How many are there?')}
-        <div class="shop"><div class="awning"></div><div class="fruits" id="fr">${rowFruit(J.fruit ||= FRUITS[Math.floor(Math.random() * 4)], a.count, J.guided ? 'guide' : '')}</div></div>
-        <div class="hint" id="hint">${J.guided ? 'Tap each one to count it.' : ''}</div>
-        <div class="options">${a.options.map(n => `<button class="opt" data-act="answer" data-n="${n}" aria-label="${n}">${n}</button>`).join('')}</div>
-        <div class="row">${J.guided ? '' : `<button class="btn soft small" data-act="guide">👆 Count with me</button>`}${J.asked >= 10 && !J.offered ? `<button class="btn soft small" data-act="rewatch">👀 Watch Pico again</button>` : ''}</div></div>`;
-      }
+      case 'practise': return questionHtml(stars());
+      case 'review': return questionHtml(`<span class="pill developing">Warm-up ${J.q + 1} of ${REVIEW.questions}</span>`);
+      case 'reviewDone': return reviewDoneHtml();
       case 'apply': {
         const o = J.order;
         return `<div class="scene">${top()}${stageHtml('marigold', J.say || `Please fill my basket for the customer!`)}
@@ -77,7 +98,8 @@ views.market = {
   after() {
     if (J.step === 'learn') later(() => actions.demo(), 700);
     if (J.step === 'practise' && !J.say) say(J.act.support ? 'Let’s try a smaller one. How many?' : 'How many are there?');
-    if (J.step === 'practise') J.said = true;
+    if (J.step === 'review' && !J.say) say(J.q === 0 ? `Let’s warm up! Do you remember counting ${J.act.count > 3 ? 'bigger groups' : 'small groups'}?` : 'How many are there?');
+    if (J.step === 'reviewDone') speak(document.querySelector('#say')?.textContent || '');
     if (J.step === 'discover') speak('Oh dear! So many fruits and I can’t count them all. Can you help me?');
     if (J.step === 'apply') speak(J.order.map(x => `${x.n} ${plural(x.fruit, x.n)}`).join(' and ') + ', please!');
   },
@@ -111,12 +133,20 @@ actions.guide = () => { J.guided = true; J.hints = 1; render(); };
 // ---- practise ----------------------------------------------------------------
 actions.answer = (d, el) => {
   if (J.locked) return;
-  const n = Number(d.n), a = J.act, correct = n === a.count;
+  const n = Number(d.n), a = J.act, correct = n === a.count, review = J.step === 'review';
   J.asked++;
-  const granted = store.recordAttempt(S.childId, { skillId: J.skillId, context: 'practise', expected: a.count, answer: n, correct, hints: J.hints });
+  const granted = store.recordAttempt(S.childId, { skillId: review ? J.rs : J.skillId, context: review ? 'review' : 'practise', expected: a.count, answer: n, correct, hints: J.hints, layout: a.layout });
   J.newAwards.push(...granted);
   if (correct) {
     J.locked = true; el.classList.add('right'); chime('ok'); say(`Yes! ${a.count}!`);
+    if (review) {
+      if (J.hints === 0) J.right++;
+      return later(() => {
+        if (++J.q >= REVIEW.questions) { J.step = 'reviewDone'; J.say = ''; return go('market'); }
+        J.hints = 0; J.guided = false; J.say = ''; J.locked = false; J.fruit = FRUITS[Math.floor(Math.random() * 4)];
+        J.act = chooseActivity(skillById(J.rs), cstate().attempts); render();
+      }, 1200);
+    }
     later(() => {
       const st = skillStatus(cstate().attempts, J.skillId);
       if (st.practiceReady) { setStep('apply', J.skillId); J.say = ''; return enterStep(); }
@@ -180,3 +210,14 @@ views.market.after = function () {
 };
 actions.toWorld = () => go('world');
 actions.toHome = () => go('home', { room: 'gallery' });
+
+function reviewDoneHtml() {
+  const ok = J.right >= REVIEW.needCorrect, sk = skillById(J.rs);
+  const msg = ok ? `Wow, you remembered ${sk.title.toLowerCase()}! Your brain is getting stronger.` : `That one was a bit tricky today — that’s okay! Let’s practise ${sk.title.toLowerCase()} together.`;
+  const granted = [...new Set(J.newAwards)].map(awardById).filter(Boolean);
+  return `<div class="scene">${top()}${stageHtml('pico', msg)}
+    ${granted.length ? `<div class="card"><h3 style="margin-top:0">New for your home</h3>${granted.map(a => `<p><b>${esc(a.title)}</b><br><small>${esc(a.meaning)}</small></p>`).join('')}</div>` : ''}
+    <div class="row">${ok ? '' : `<button class="btn teal" data-act="reviewAgain">Practise it again 💪</button>`}<button class="btn ${ok ? 'teal' : 'soft'}" data-act="afterReview">${ok ? 'On to the market ➜' : 'Not now'}</button></div></div>`;
+}
+actions.afterReview = () => { actions._skipReview = true; actions.openMarket(); };
+actions.reviewAgain = () => { const rs = J.rs; actions._skipReview = true; J.skillId = rs; setStep('learn', rs); J.say = ''; J.newAwards = []; enterStep(); };

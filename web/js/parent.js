@@ -4,7 +4,8 @@ import { store, S, views, actions, go, esc, $, enterChild } from './ctx.js';
 import { httpClient } from './store.js';
 import { AVATARS, COLORS, avatarSvg } from './art.js';
 import { SKILLS } from './curriculum.js';
-import { skillStatus } from './mastery.js';
+import { skillStatus, abilityEstimate } from './mastery.js';
+import { reviewState } from './review.js';
 import { AWARD_DEFS } from './awards.js';
 import { setVoice } from './audio.js';
 
@@ -32,10 +33,11 @@ const advice = (st) => st.misconceptions.offByOne >= 2
   ? 'Often one number away — your child may be skipping or double-counting an object. Try touching each object once while counting together.'
   : st.misconceptions.other >= 2 ? 'Some answers are far from the target. Try smaller groups first and count together out loud.' : '';
 
+const reviewLine = (r) => !r ? '' : `<br>Memory check: ${r.slipped ? 'needs a refresher' : r.fluent ? 'remembered over time ✔' : r.level ? 'remembered once ✔' : 'first check pending'} · next ${r.due ? 'due now' : 'on ' + new Date(r.dueAt).toLocaleDateString('en-GB')}`;
 function report(c) {
   const s = store.state(c.id);
   const rows = SKILLS.map(k => { const st = skillStatus(s.attempts, k.id);
-    return `<tr><td><b>${esc(k.title)}</b></td><td><span class="pill ${st.state}">${st.state === 'new' ? 'Not started' : st.state === 'mastered' ? 'Mastered' : 'Developing'}</span></td><td>${st.attempts} answers, ${st.correct} right<br>${st.recentIndependent}/5 recent unaided${st.applyDone ? ' · shopping order done' : ''}</td><td>${esc(advice(st))}</td></tr>`; }).join('');
+    return `<tr><td><b>${esc(k.title)}</b></td><td><span class="pill ${st.state}">${st.state === 'new' ? 'Not started' : st.state === 'mastered' ? 'Mastered' : 'Developing'}</span></td><td>${st.attempts} answers, ${st.correct} right<br>${st.recentIndependent}/5 recent unaided${st.applyDone ? ' · shopping order done' : ''}${st.started ? `<br>Confidence: ${abilityEstimate(s.attempts, k.id) >= 0.75 ? 'strong' : abilityEstimate(s.attempts, k.id) >= 0.5 ? 'building' : 'needs support'}` : ''}${reviewLine(reviewState(s.attempts, k.id, Date.now()))}</td><td>${esc(advice(st))}</td></tr>`; }).join('');
   const earned = AWARD_DEFS.filter(d => s.awards[d.id]);
   const last = s.attempts.length ? new Date(s.attempts[s.attempts.length - 1].ts).toLocaleString('en-GB') : 'never';
   return `<table><tr><th>Skill</th><th>Status</th><th>Evidence</th><th>How to help</th></tr>${rows}</table>

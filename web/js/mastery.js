@@ -52,8 +52,18 @@ export function currentSkill(attempts) {
  *  - 3 right unaided   -> STRETCH: numbers at the top of the skill's range
  *  - otherwise         -> full range, avoiding an immediate repeat
  */
+/** Smoothed ability 0..1 (exponential average): unaided right=1, helped right=.5, wrong=0. */
+export function abilityEstimate(attempts, skillId) {
+  let v = 0.5;
+  for (const a of attempts) {
+    if (a.skillId !== skillId || (a.context !== 'practise' && a.context !== 'review')) continue;
+    v = 0.7 * v + 0.3 * (a.correct ? ((a.hints || 0) === 0 ? 1 : 0.5) : 0);
+  }
+  return v;
+}
+
 export function chooseActivity(skill, attempts, rng = Math.random) {
-  const practice = attempts.filter(a => a.skillId === skill.id && a.context === 'practise');
+  const practice = attempts.filter(a => a.skillId === skill.id && (a.context === 'practise' || a.context === 'review'));
   const last3 = practice.slice(-3);
   const support = trailingWrongs(practice) >= 2;
   const stretch = !support && last3.length === 3 && last3.every(independent);
@@ -67,7 +77,13 @@ export function chooseActivity(skill, attempts, rng = Math.random) {
   for (let n = lo; n <= top; n++) if (n !== lastCount) pool.push(n);
   if (!pool.length) pool.push(lo);
   const count = pool[Math.floor(rng() * pool.length)];
-  return { skillId: skill.id, count, options: makeOptions(count, hi, rng), support, stretch };
+  // Second difficulty dimension: tidy ROW (easy to count systematically) vs SCATTERED.
+  // Scattered only after steady unaided success and no recent off-by-one slips; support always returns to a row.
+  const ability = abilityEstimate(attempts, skill.id);
+  const recentOffByOne = practice.slice(-5).filter(a => !a.correct && Math.abs(a.answer - a.expected) === 1).length;
+  const steady = practice.slice(-2).length === 2 && practice.slice(-2).every(independent);
+  const layout = !support && skill.max >= 5 && steady && ability >= 0.7 && recentOffByOne === 0 ? 'scatter' : 'row';
+  return { skillId: skill.id, count, options: makeOptions(count, hi, rng), support, stretch, layout, ability };
 }
 
 export function makeOptions(count, hi, rng = Math.random) {

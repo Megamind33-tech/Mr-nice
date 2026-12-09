@@ -106,3 +106,6 @@ table{border-collapse:collapse;width:100%}th,td{padding:8px 10px;border-bottom:1
 .confetti i{position:absolute;top:-20px;width:12px;height:18px;border-radius:3px;animation:fall 2.4s ease-in forwards}
 @keyframes fall{to{transform:translateY(105vh) rotate(540deg);opacity:.9}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.fruits.scatter{position:relative;display:block;height:min(240px,52vw)}
+.fruits.scatter .fruit{position:absolute;width:clamp(56px,12vw,84px);height:clamp(56px,12vw,84px)}

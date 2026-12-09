@@ -4,3 +4,12 @@ export const masterSkill = (skillId, n = 5) => [
   ...Array.from({ length: n }, () => att(skillId, true)),
   { ...att(skillId, true), context: 'apply' },
 ];
+export const DAYMS = 86_400_000;
+/** Build a timeline: an attempt list with timestamps. */
+export const at = (ts, a) => ({ ...a, ts });
+export function masteredAtTs(skillId, t0) {
+  return masterSkill(skillId).map((a, i) => at(t0 + i * 1000, a));
+}
+export function reviewSession(skillId, t, results) { // results: [true,false,true]
+  return results.map((ok, i) => at(t + i * 5000, { ...att(skillId, ok), context: 'review' }));
+}

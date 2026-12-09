@@ -3,6 +3,7 @@
 // device) so a sync merge can never create duplicates.
 import { SKILLS, skillById } from './curriculum.js';
 import { skillStatus } from './mastery.js';
+import { reviewState } from './review.js';
 
 const REWARDS = {
   'count-1-3':  { collectible: ['Wooden Apple', 'wooden-apple'],  furniture: ['Reading Stool', 'stool', 'seat'],     memory: 'I counted to 3 at Mrs Marigold’s market!' },
@@ -33,6 +34,9 @@ AWARD_DEFS.push(
   { id: 'trophy-brave-tryer', kind: 'trophy', room: 'gallery', title: 'Brave Tryer Trophy',
     meaning: 'Kept going after a tricky question and then got one right.',
     earned: (ctx) => { const p = ctx.attempts.filter(a => a.context === 'practise'); return p.some((a, i) => i > 0 && !p[i - 1].correct && a.correct); } },
+  { id: 'trophy-good-memory', kind: 'trophy', room: 'gallery', title: 'Good Memory Trophy',
+    meaning: 'Came back after a few days and still remembered how to count.',
+    earned: (ctx) => SKILLS.some(k => (reviewState(ctx.attempts, k.id, 0)?.level ?? 0) >= 1) },
   { id: 'garden-apple-tree', kind: 'garden', room: 'garden', title: 'Apple Tree Sapling', art: 'apple-tree', slot: 'garden',
     meaning: 'Planted for counting all the way to 10.', earned: (ctx) => ctx.status('count-1-10').mastered },
 );
