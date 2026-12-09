@@ -93,12 +93,12 @@ test('world unlocking is driven by demonstrated mastery only', () => {
   assert.equal(find(w, 'maths').unlocked, true);
   assert.equal(find(w, 'maths').buildings[0].playable, true);
   assert.equal(find(w, 'english').unlocked, false);
-  assert.match(find(w, 'english').hint, /Counting to 5/);
+  assert.match(find(w, 'english').hint, /Counting to 3/);
   // lots of unaided-less activity does not unlock
-  const noisy = Array.from({ length: 50 }, () => att('count-1-5', true, { hints: 2 }));
+  const noisy = Array.from({ length: 50 }, () => att('count-1-3', true, { hints: 2 }));
   assert.equal(find(worldStatus({ attempts: noisy }), 'english').unlocked, false);
-  w = worldStatus({ attempts: [...masterSkill('count-1-3'), ...masterSkill('count-1-5')] });
+  w = worldStatus({ attempts: masterSkill('count-1-3') });
   assert.equal(find(w, 'english').unlocked, true);
-  assert.equal(find(w, 'science').unlocked, false);
-  assert.equal(find(w, 'english').buildings[0].playable, false, 'unlocked but unbuilt is honest');
+  assert.equal(find(w, 'english').buildings[0].playable, false, 'unlocked but no content loaded is honest');
+  assert.equal(find(w, 'maths').buildings.find(b => b.id === 'clocktower').unlocked, false, 'clock tower needs counting to 5');
 });

@@ -4,6 +4,8 @@ import { store, S, views, actions, go, showDetail, esc, child, cstate } from './
 import { use, awardArt, avatarSvg } from './art.js';
 import { AWARD_DEFS, awardById } from './awards.js';
 import { skillById } from './curriculum.js';
+import { manifest, UNIT } from './content.js';
+import { artKey } from './draw.js';
 
 const ROOMS = [
   ['gallery', '🏆 Achievement Gallery', ['certificate', 'trophy']],
@@ -12,9 +14,11 @@ const ROOMS = [
   ['memory', '🖼️ Memory Wall', ['memory']],
   ['personal', '🛋️ My Space', ['furniture']],
   ['garden', '🌳 Garden', ['garden']],
+  ['badges', '⭐ Badges', ['unit']],
+  ['art', '🖼️ My Art', []],
 ];
 const date = (ts) => new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-const need = (d) => d.skillId ? `Master “${skillById(d.skillId).title}”` : d.meaning;
+const need = (d) => d.kind === 'unit' ? d.meaning : d.skillId ? `Master “${skillById(d.skillId).title}”` : d.meaning;
 
 function exhibit(def, st) {
   const got = st.awards[def.id];
@@ -43,6 +47,13 @@ views.home = {
         const got = st.awards[d.id], on = st.placements[d.slot] === d.id;
         return `<button class="exhibit ${got ? '' : 'empty'}" data-act="${got ? 'place' : 'award'}" data-id="${d.id}"><div class="pic">${use('frame')}${awardArt(d)}</div><span>${got ? esc(d.title) + (on ? ' ✔' : '') : 'Waiting to be earned'}</span></button>`;
       }).join('')}</div>`;
+    } else if (room === 'badges') {
+      // Hundreds of badges are possible, so only EARNED ones are shown, grouped by track, plus the next goal.
+      const m = manifest(), earned = defs.filter(d => st.awards[d.id]);
+      body = !m ? '<p class="sub">Open the map once while online to load the lessons.</p>' : `<p class="sub" style="text-align:center">${earned.length} badge${earned.length === 1 ? '' : 's'} earned — one for every ${UNIT} levels you master.</p>` +
+        m.tracks.filter(t => earned.some(d => d.trackId === t.id)).map(t => `<h3>${esc(t.title)}</h3><div class="shelf">${earned.filter(d => d.trackId === t.id).map(d => `<button class="exhibit" data-act="award" data-id="${d.id}"><div class="pic">${use('frame')}<span class="trophy in">🏅</span></div><span>${esc(d.title)}</span></button>`).join('')}</div>`).join('') || '<p class="sub" style="text-align:center">Master 10 levels in any lesson to earn your first badge!</p>';
+    } else if (room === 'art') {
+      body = st.creations.length ? `<div class="shelf">${st.creations.map(c => { const img = localStorage.getItem(artKey(c.id)); return `<div class="exhibit"><div class="pic">${use('frame')}${img ? `<img class="artimg" src="${img}" alt="${esc(c.title)}">` : '<span class="in">🖼️</span>'}</div><span>${esc(c.title)}</span></div>`; }).join('')}</div>` : '<p class="sub" style="text-align:center">Draw something in the Art Studio and keep it here.</p>';
     } else body = `<div class="shelf">${defs.map(d => exhibit(d, st)).join('')}</div>`;
     return `<div class="scene"><div class="topbar"><button class="btn soft small" data-act="toWorld">← Map</button>
       <span style="display:flex;align-items:center;gap:10px;font-weight:900;font-size:1.3rem">${avatarSvg(st.identity?.avatar, st.identity?.color, 56)} ${esc(c.name)}’s Home</span></div>

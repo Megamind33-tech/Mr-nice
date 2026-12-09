@@ -1,5 +1,8 @@
 import { store, S, views, actions, go, render, later, $, esc, child, cstate, enterChild, showDetail } from './ctx.js';
-import './market.js'; import './home.js';
+import './market.js'; import './home.js'; import './levels.js'; import './draw.js';
+import { loadManifest, manifest, unitAwardDefs } from './content.js';
+import { registerAwardDefs } from './awards.js';
+const BICON = { bank: '🏦', workshop: '🔧', clocktower: '🕰️', library: '📚', garden: '🌱', clinic: '🏥', museum: '🏛️', studio: '🎨' };
 import { autoSync } from './parent.js';
 import { avatarSvg, use } from './art.js';
 import { worldStatus } from './world.js';
@@ -26,7 +29,7 @@ views.world = {
       <div class="stage"><svg class="char bob" viewBox="0 0 120 130"><use href="#pico"/></svg><div class="bubble">Hi ${esc(c.name)}! Where shall we explore?</div></div>
       <div class="map">${towns.map(t => `<section class="town ${t.unlocked ? '' : 'locked'}"><h3>${esc(t.title)}</h3><p class="sub">${esc(t.unlocked ? t.blurb : t.hint)}</p>
         ${t.buildings.map(b => b.playable
-          ? `<button class="bld play" data-act="openMarket">🍎 ${esc(b.title)}</button>`
+          ? (b.id === 'fruit-market' ? `<button class="bld play" data-act="openMarket">🍎 ${esc(b.title)}</button>` : `<button class="bld play" data-act="openBuilding" data-b="${b.id}">${BICON[b.id] || '⭐'} ${esc(b.title)}</button>`)
           : `<div class="bld">${t.unlocked ? (b.unlocked ? '🏗️' : '🔒') : '🔒'} <span>${esc(b.title)}<small>${esc(b.hint || 'Coming soon')}</small></span></div>`).join('')}</section>`).join('')}</div></div>`;
   },
   after() { autoSync().then(ok => { if (ok && S.screen === 'world') { /* progress from other devices may have arrived */ const n = JSON.stringify(cstate().awards); if (n !== S._w) { S._w = n; render(); } } }); },
@@ -46,5 +49,6 @@ const stopBreakTimer = () => { clearInterval(breakTimer); breakTimer = null; };
 
 window.addEventListener('online', () => autoSync());
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-window.__lg = { store, S, go }; // test/debug handle (no secrets)
-go('profiles');
+window.__lg = { store, S, go, content: () => manifest() }; // test/debug handle (no secrets)
+// Generated lessons are optional: if the manifest cannot load (first visit offline), the Fruit Market still works.
+loadManifest().then(m => registerAwardDefs(unitAwardDefs(m))).catch(() => {}).finally(() => go('profiles'));

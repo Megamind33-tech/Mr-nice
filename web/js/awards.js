@@ -4,6 +4,7 @@
 import { SKILLS, skillById } from './curriculum.js';
 import { skillStatus } from './mastery.js';
 import { reviewState } from './review.js';
+import { levelStatuses, trackOf } from './content.js';
 
 const REWARDS = {
   'count-1-3':  { collectible: ['Wooden Apple', 'wooden-apple'],  furniture: ['Reading Stool', 'stool', 'seat'],     memory: 'I counted to 3 at Mrs Marigold’s market!' },
@@ -41,6 +42,9 @@ AWARD_DEFS.push(
     meaning: 'Planted for counting all the way to 10.', earned: (ctx) => ctx.status('count-1-10').mastered },
 );
 
+/** Extra definitions (generated-content unit badges) are registered once the content manifest is known. */
+export function registerAwardDefs(defs) { const have = new Set(AWARD_DEFS.map(d => d.id)); for (const d of defs) if (!have.has(d.id)) AWARD_DEFS.push(d); }
+
 export const awardById = (id) => AWARD_DEFS.find(a => a.id === id);
 
 /** Awards newly earned given the current state. Returns events-ready objects with evidence. */
@@ -49,12 +53,14 @@ export function newAwards(state) {
   const ctx = {
     attempts: state.attempts,
     status: (id) => cache.get(id) || (cache.set(id, skillStatus(state.attempts, id)), cache.get(id)),
+    trackMastered: (tid) => { levels ||= levelStatuses(state.attempts); let n = 0; for (const [id, s] of levels) if (s.mastered && trackOf(id) === tid) n++; return n; },
   };
+  let levels = null;
   const out = [];
   for (const def of AWARD_DEFS) {
     if (state.awards[def.id]) continue;
     if (!def.earned(ctx)) continue;
-    const evidence = def.skillId
+    const evidence = def.evidence ? def.evidence(ctx) : def.skillId
       ? (({ attempts, correct, recentIndependent, hintsUsed }) => ({ skillId: def.skillId, attempts, correct, recentIndependent, hintsUsed }))(ctx.status(def.skillId))
       : { attempts: state.attempts.length };
     out.push({ awardId: def.id, evidence });
