@@ -42,7 +42,7 @@ static func def_by_id(id: String) -> Dictionary:
 			return d
 	return {}
 
-static func _earned(d: Dictionary, attempts: Array) -> bool:
+static func _earned(d: Dictionary, attempts: Array, counts: Dictionary = {}) -> bool:
 	match d["rule"]:
 		"mastered":
 			return Mastery.is_mastered(attempts, d["skillId"])
@@ -62,16 +62,21 @@ static func _earned(d: Dictionary, attempts: Array) -> bool:
 			return false
 		"tree":
 			return Mastery.is_mastered(attempts, "count-1-10")
+		"unit":
+			return int(counts.get(d["trackId"], 0)) >= int(d["n"]) * Lessons.UNIT
 	return false
 
 ## Awards newly earned. `held` is a Dictionary keyed by award id.
 static func new_awards(attempts: Array, held: Dictionary) -> Array:
 	var out: Array = []
+	var counts := Lessons.mastered_counts(attempts)
 	for d in defs():
-		if held.has(d["id"]) or not _earned(d, attempts):
+		if held.has(d["id"]) or not _earned(d, attempts, counts):
 			continue
 		var ev: Dictionary
-		if d.has("skillId"):
+		if d["rule"] == "unit":
+			ev = {"trackId": d["trackId"], "mastered": int(counts.get(d["trackId"], 0))}
+		elif d.has("skillId"):
 			var st := Mastery.skill_status(attempts, d["skillId"])
 			ev = {"skillId": d["skillId"], "attempts": st["attempts"], "correct": st["correct"], "recentIndependent": st["recentIndependent"], "hintsUsed": st["hintsUsed"]}
 		else:

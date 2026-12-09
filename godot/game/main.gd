@@ -132,7 +132,7 @@ func _interact(id: String) -> void:
 					_start_market()
 				"home":
 					_enter_home()
-				"studio", "museum", "clinic":
+				"studio", "museum", "clinic", "bank", "workshop", "clocktower", "library", "garden":
 					var unlocked := false
 					for it in town.interactables:
 						if it["id"] == id:

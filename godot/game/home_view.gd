@@ -299,30 +299,34 @@ func _garden_pot(held: Dictionary) -> void:
 	B.label(_root, "Garden", 0.006, pos + Vector3(0, 0.1, 0.6), Color("fff1d0"), 0, Vector3(-60, 0, 0))
 	_hit_area(d["id"], pos + Vector3(0, 0.8, 0), Vector3(1.0, 1.6, 1.0))
 
-# ---- Wonder Wall: one rosette per lesson skill (Art Studio / Museum / Clinic), earned by mastery only
+# ---- Wonder Wall: the 9 most recent unit badges (one per 10 mastered levels in a track) + a running count.
 func _wonder_wall(held: Dictionary) -> void:
 	var dark := Mats.get_mat("wood_dark")
 	B.box(_root, Vector3(0.12, 2.5, 3.2), dark, Vector3(-6.9, 2.15, 3.2))
 	_plaque("Wonder Wall", Vector3(-6.95, 3.65, 3.2), 90, 0.007)
-	var cols := {"studio": "f58ab8", "museum": "e8c47a", "clinic": "6fcf97"}
-	var i := 0
-	for d in Awards.defs().filter(func(x): return x["kind"] == "badge"):
+	var cols := {"bank": "6fb3f2", "workshop": "f2a65a", "clocktower": "c9a0e8", "library": "e8c47a", "garden": "6fcf97", "studio": "f58ab8", "museum": "d9b38c", "clinic": "7fd6c8"}
+	var earned: Array = []
+	for d in Awards.defs():
+		if d["kind"] == "badge" and held.has(d["id"]):
+			earned.append(d)
+	earned.sort_custom(func(x, y): return int(held[x["id"]].get("ts", 0)) < int(held[y["id"]].get("ts", 0)))
+	var shown := earned.slice(maxi(0, earned.size() - 9))
+	B.label(_root, ("%d badge" % earned.size()) + ("" if earned.size() == 1 else "s"), 0.0045, Vector3(-6.82, 0.88, 3.2), Color("fff1d0"), 3, Vector3(0, 90, 0))
+	for i in 9:
 		var z := 2.35 + (i % 3) * 0.85
 		var y := 1.35 + (i / 3) * 0.8
 		var pos := Vector3(-6.8, y, z)
-		var got := held.has(d["id"])
-		var b: String = Lessons.skill(d["skillId"])["building"]
-		var mat: Material = Mats.tinted("white", cols[b]) if got else Mats.get_mat("ghost")
+		var got := i < shown.size()
+		var mat: Material = Mats.tinted("white", cols.get(shown[i]["building"], "e8c47a")) if got else Mats.get_mat("ghost")
 		B.cyl(_root, 0.27, 0.27, 0.06, mat, pos, Vector3(0, 0, 90), 20)
 		B.cyl(_root, 0.17, 0.17, 0.08, Mats.get_mat("white") if got else Mats.get_mat("ghost"), pos + Vector3(0.02, 0, 0), Vector3(0, 0, 90), 20)
 		B.box(_root, Vector3(0.05, 0.3, 0.12), mat, pos + Vector3(0, -0.36, -0.08), Vector3(0, 0, 12))
 		B.box(_root, Vector3(0.05, 0.3, 0.12), mat, pos + Vector3(0, -0.36, 0.08), Vector3(0, 0, -12))
 		if got:
-			B.label(_root, d["title"], 0.0028, pos + Vector3(0.1, -0.62, 0), Color("fff1d0"), 3, Vector3(0, 90, 0))
+			B.label(_root, shown[i]["title"], 0.0028, pos + Vector3(0.1, -0.62, 0), Color("fff1d0"), 3, Vector3(0, 90, 0))
+			_hit_area(shown[i]["id"], pos, Vector3(0.5, 0.7, 0.7))
 		else:
 			_ghost_q(pos + Vector3(0.1, 0, 0), 90)
-		_hit_area(d["id"], pos, Vector3(0.5, 0.7, 0.7))
-		i += 1
 
 # ---- My Art: the child's own saved drawings and paintings (latest two) in frames
 func _art_frames(creations: Array) -> void:
@@ -398,6 +402,8 @@ func pick(body: Node) -> bool:
 		var need := "Keep playing"
 		if d.has("skillId"):
 			need = "Master \"%s\"" % Lessons.title_of(d["skillId"])
+		elif d.get("rule", "") == "unit":
+			need = "Master %d levels of \"%s\"" % [int(d["n"]) * Lessons.UNIT, Content.track_meta(d["trackId"]).get("title", "")]
 		elif d["rule"] == "tree":
 			need = "Master \"Counting to 10\""
 		hud.show_detail(d["title"], "%s — %s" % [need, d["meaning"].to_lower() if not d.has("skillId") else "to earn this."], "Not earned yet. You can do it!")

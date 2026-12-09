@@ -22,7 +22,7 @@ var _canvas: ArtCanvas
 var _palette: Dictionary = {} # colour id -> Button
 
 func _guide() -> String:
-	return Lessons.BUILDINGS[model.building]["guide"]
+	return Lessons.building(model.building)["guide"]
 
 func start(m: LessonModel) -> void:
 	model = m
@@ -69,13 +69,17 @@ func _chrome(with_stars := true) -> void:
 	b.position = Vector2(20, 16)
 	b.pressed.connect(func(): stop())
 	hud.journey.add_child(b)
+	var tp := UI.button("Topics", "soft", Vector2(150, 64))
+	tp.position = Vector2(190, 16)
+	tp.pressed.connect(func(): _topics_screen())
+	hud.journey.add_child(tp)
 	if model.building == "studio":
 		var d := UI.button("Draw", "soft", Vector2(120, 64))
-		d.position = Vector2(190, 16)
+		d.position = Vector2(360, 16)
 		d.pressed.connect(func(): _art_screen("drawing"))
 		hud.journey.add_child(d)
 		var p := UI.button("Paint", "soft", Vector2(120, 64))
-		p.position = Vector2(340, 16)
+		p.position = Vector2(500, 16)
 		p.pressed.connect(func(): _art_screen("painting"))
 		hud.journey.add_child(p)
 	if with_stars:
@@ -106,10 +110,19 @@ func _bottom_row() -> HBoxContainer:
 	hud.journey.add_child(h)
 	return h
 
+## Longest text among options shown together (so they all use the same font size).
+func _fit_text(opts: Array) -> String:
+	var best := ""
+	for o in opts:
+		if o["k"] == "text" and str(o["id"]).length() > best.length():
+			best = str(o["id"])
+	return best
+
 ## A tappable card showing a swatch or picture (optionally with a caption under it).
-func _card(opt: Dictionary, px: float, caption := "") -> Button:
+func _card(opt: Dictionary, px: float, caption := "", fit := "") -> Button:
 	var b := UI.button("", "soft", Vector2(px + 36, px + 36 + (46 if caption != "" else 0)))
 	var pic := Pic.make(opt["k"], opt["id"], px)
+	pic.fit_text = fit
 	pic.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	pic.offset_left = 18
 	pic.offset_right = -18
@@ -125,6 +138,22 @@ func _card(opt: Dictionary, px: float, caption := "") -> Button:
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(l)
 	return b
+
+## A row (or two) of pictures: shrinks to fit when a question shows many things (e.g. 17 apples).
+func _show_row(show: Array, max_px: float) -> Control:
+	var n := show.size()
+	var per := mini(n, 10)
+	var px := clampf(1000.0 / maxf(per, 1) - 16.0, 40.0, max_px)
+	var g := GridContainer.new()
+	g.columns = per
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 6)
+	var fit := _fit_text(show)
+	for o in show:
+		var pc := Pic.make(o["k"], o["id"], px)
+		pc.fit_text = fit
+		g.add_child(pc)
+	return g
 
 func _pulse(node: Control) -> void:
 	node.pivot_offset = node.size / 2.0
@@ -168,7 +197,7 @@ func _show() -> void:
 	var sk := model.skill()
 	match model.step:
 		"discover":
-			_say(Lessons.BUILDINGS[model.building]["intro"])
+			_say(Lessons.building(model.building)["intro"])
 			var row := _bottom_row()
 			var go := UI.button("Let's go!", "teal", Vector2(300, 90))
 			go.pressed.connect(func():
@@ -188,7 +217,7 @@ func _show() -> void:
 		"master":
 			_master_screen()
 		"done":
-			_say("You have learned everything here! Come back any time - or paint something lovely." if model.building == "studio" else "You have learned everything here! Come back any time and I'll ask a few things to help you remember.")
+			_say("You finished this topic! Tap Topics to pick another one - or paint something lovely." if model.building == "studio" else "You finished this topic! Tap Topics to pick another one.")
 			var row := _bottom_row()
 			var home := UI.button("Back to town", "teal", Vector2(300, 90))
 			home.pressed.connect(func(): stop())
@@ -200,14 +229,16 @@ func _learn_screen(sk: Dictionary) -> void:
 	var h := UI.hbox(26)
 	c.add_child(h)
 	var labels: Array = sk["learn"].get("labels", [])
-	for i in sk["learn"]["show"].size():
+	var n_show: int = sk["learn"]["show"].size()
+	var lpx := clampf(1100.0 / maxf(n_show, 1) - 60.0, 70.0, 170.0)
+	for i in n_show:
 		var o: Dictionary = sk["learn"]["show"][i]
-		var cap: String = labels[i] if i < labels.size() else Lessons.option_name(o)
-		var card := _card(o, 170, cap)
+		var cap: String = labels[i] if i < labels.size() else ""
+		var card := _card(o, lpx, cap)
 		card.pressed.connect(func():
 			_pulse(card)
 			Game.chime("tap")
-			Game.speak(cap))
+			Game.speak(cap if cap != "" else Lessons.option_name(o)))
 		h.add_child(card)
 	var row := _bottom_row()
 	var again := UI.button("Hear it again", "soft", Vector2(280, 80))
@@ -230,19 +261,15 @@ func _practise_screen() -> void:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	c.add_child(v)
 	if not q["show"].is_empty():
-		var sh := UI.hbox(16)
-		sh.alignment = BoxContainer.ALIGNMENT_CENTER
-		for i in q["show"].size():
-			if i > 0:
-				sh.add_child(UI.label("+", 60, UI.INK, true))
-			sh.add_child(Pic.make(q["show"][i]["k"], q["show"][i]["id"], 110))
-		v.add_child(sh)
+		var wrap := CenterContainer.new()
+		wrap.add_child(_show_row(q["show"], 110))
+		v.add_child(wrap)
 	var h := UI.hbox(26)
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(h)
 	for i in q["options"].size():
 		var o: Dictionary = q["options"][i]
-		var card := _card(o, 170)
+		var card := _card(o, 170, "", _fit_text(q["options"]))
 		card.pressed.connect(func(): _on_answer(i, card))
 		h.add_child(card)
 		_cards[i] = card
@@ -285,8 +312,77 @@ func _apply_screen() -> void:
 			_pick_screen(m)
 		"order":
 			_order_screen(m)
+		"challenge":
+			_challenge_screen(m)
 		_:
 			_paint_screen(m)
+
+## One harder question, answered unaided. Reuses the practice card layout.
+func _challenge_screen(m: Dictionary) -> void:
+	var q: Dictionary = m["q"]
+	_say("Challenge time! " + q["prompt"])
+	var c := _center_below_bubble()
+	var v := UI.vbox(18)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.add_child(v)
+	if not q["show"].is_empty():
+		var wrap := CenterContainer.new()
+		wrap.add_child(_show_row(q["show"], 110))
+		v.add_child(wrap)
+	var h := UI.hbox(26)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(h)
+	for i in q["options"].size():
+		var card := _card(q["options"][i], 170, "", _fit_text(q["options"]))
+		card.pressed.connect(func():
+			if _locked:
+				return
+			var r := model.submit_challenge(i)
+			if r["correct"]:
+				card.add_theme_stylebox_override("normal", UI.style(Color("bfe8c8")))
+			else:
+				_shake(card)
+				card.disabled = true
+				card.get_node("pic").set_dim(true)
+			_mission_done(r))
+		h.add_child(card)
+	var row := _bottom_row()
+	var rep := UI.button("Hear it again", "soft", Vector2(280, 76))
+	rep.pressed.connect(func(): Game.speak(q["prompt"]))
+	row.add_child(rep)
+
+## Topics: choose which track (letters, shapes, animals...) to play in this building.
+func _topics_screen() -> void:
+	UI.clear(hud.journey)
+	_epoch += 1
+	var shade := ColorRect.new()
+	shade.color = Color(0.17, 0.13, 0.25, 0.55)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud.journey.add_child(shade)
+	var back := UI.button("← Back", "soft", Vector2(150, 64))
+	back.position = Vector2(20, 16)
+	back.pressed.connect(func(): _show())
+	hud.journey.add_child(back)
+	var sc := ScrollContainer.new()
+	sc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sc.offset_left = 120
+	sc.offset_right = -120
+	sc.offset_top = 230
+	sc.offset_bottom = -30
+	hud.journey.add_child(sc)
+	var v := UI.vbox(12)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	v.add_child(UI.label("What shall we learn?", 40, Color.WHITE, true))
+	var cur := model.current_track()
+	for t in Lessons.track_progress(model.attempts(), model.building):
+		var b := UI.button("%s%s\n%s · %d of %d levels mastered" % ["► " if t["id"] == cur else "", t["title"], t["blurb"], t["mastered"], t["levels"]], "soft", Vector2(900, 110))
+		b.pressed.connect(func():
+			model.skip_review = false
+			model.set_track(t["id"])
+			model.open()
+			_show())
+		v.add_child(b)
 
 func _mission_done(r: Dictionary) -> void:
 	var ep := _epoch

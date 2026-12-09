@@ -12,6 +12,7 @@ var q_no := 0           # review question number
 var right := 0          # review questions answered unaided
 var skip_review := false
 var skill_id := ""
+var track := ""          # topic (track) being played; "" = continue where the child left off
 var q := {}             # current question (Lessons.make_question)
 var hints := 0
 var asked := 0
@@ -38,17 +39,24 @@ func skill() -> Dictionary:
 func now_ms() -> int:
 	return _now.call() if not _now.is_null() else int(Time.get_unix_time_from_system() * 1000.0)
 
+## Choose a topic (track) to play in this building; call open() afterwards.
+func set_track(t: String) -> void:
+	track = t
+
+func current_track() -> String:
+	return track if track != "" else Lessons.default_track(attempts(), building)
+
 func open() -> void:
 	var st := store.state(cid)
 	new_awards = []
 	asked = 0
-	var sk := Lessons.current_skill(st["attempts"], building)
+	var sk := Lessons.current_skill(st["attempts"], building, track)
 	# spaced review first: a short, friendly warm-up on something mastered a while ago
-	var due := Review.due_list(st["attempts"], now_ms(), Lessons.building_skills(building).map(func(x): return x["id"]))
+	var due := Lessons.due_reviews(st["attempts"], building, now_ms())
 	if not due.is_empty() and not skip_review:
 		step = "review"
 		rs = due[0]["skillId"]
-		skill_id = sk["id"] if not sk.is_empty() else Lessons.building_skills(building).back()["id"]
+		skill_id = sk["id"] if not sk.is_empty() else rs
 		q_no = 0
 		right = 0
 		_new_question(rs)
@@ -56,7 +64,6 @@ func open() -> void:
 	skip_review = false
 	if sk.is_empty():
 		step = "done"
-		skill_id = Lessons.building_skills(building).back()["id"]
 		return
 	skill_id = sk["id"]
 	var saved = st["journeys"].get(building)
@@ -81,7 +88,7 @@ func _enter_step() -> void:
 	if step == "practise":
 		_new_question()
 	elif step == "apply":
-		mission = Lessons.make_apply(skill(), _rng)
+		mission = Lessons.make_apply(skill(), _rng, attempts())
 		mission_hints = 0
 
 func _new_question(sid: String = "") -> void:
@@ -153,6 +160,18 @@ func _finish_mission(expected: int, got: int, correct: bool) -> Dictionary:
 	mission_hints = 1   # a second try is allowed, but it is now a helped attempt
 	return {"correct": false}
 
+## challenge: one harder question, answered by tapping option `idx`. Unaided and right = mastery evidence.
+func submit_challenge(idx: int) -> Dictionary:
+	var qq: Dictionary = mission["q"]
+	var ok := idx == int(qq["answer"])
+	new_awards.append_array(store.record_attempt(cid, {"skillId": skill_id, "context": "apply", "expected": qq["answer"], "answer": idx,
+		"correct": ok, "hints": mission_hints, "layout": qq["key"]}))
+	if ok:
+		go_step("master")
+		return {"correct": true}
+	mission_hints = 1
+	return {"correct": false}
+
 ## pick mission: `selected` is an Array of pic ids the child tapped.
 func submit_pick(selected: Array) -> Dictionary:
 	var good: Array = mission["good"]
@@ -183,13 +202,15 @@ func mission_message(correct: bool) -> String:
 			return "Nearly! Let's look again. I'll help you."
 		"order":
 			return "Nearly! Let's try the order again. I'll help you."
+		"challenge":
+			return "Nearly! Have another look - you can do it."
 		_:
 			return "Nearly! Look at the colours again. I'll help you."
 
 func master_outcome() -> Dictionary:
 	var st := Mastery.skill_status(attempts(), skill_id)
 	if st["mastered"]:
-		var nxt := Lessons.current_skill(attempts(), building)
+		var nxt := Lessons.current_skill(attempts(), building, track)
 		return {"result": "next-skill" if not nxt.is_empty() else "complete", "next": nxt.get("id", null), "status": st}
 	return {"result": "reinforce", "next": null, "status": st}
 
@@ -203,7 +224,7 @@ func awards_to_show() -> Array:
 	return out
 
 func next_skill() -> void:
-	var sk := Lessons.current_skill(attempts(), building)
+	var sk := Lessons.current_skill(attempts(), building, track)
 	if sk.is_empty():
 		step = "done"
 		return

@@ -169,8 +169,8 @@ func _flowers(parent: Node3D, rng: RandomNumberGenerator) -> void:
 
 const SPOTS := {
 	"market": Vector3(-10.5, 0, -7.5), "home": Vector3(11.5, 0, -8.5),
-	"clock-tower": Vector3(0, 0, -19), "bank": Vector3(-17, 0, 3), "workshop": Vector3(17.5, 0, 4),
-	"english": Vector3(-19, 0, 15), "science": Vector3(-7, 0, 22.5), "museum": Vector3(7, 0, 22.5), "studio": Vector3(19, 0, 15), "clinic": Vector3(-22.5, 0, -5.5),
+	"clocktower": Vector3(0, 0, -19), "bank": Vector3(-17, 0, 3), "workshop": Vector3(17.5, 0, 4),
+	"library": Vector3(-19, 0, 15), "garden": Vector3(-7, 0, 22.5), "museum": Vector3(7, 0, 22.5), "studio": Vector3(19, 0, 15), "clinic": Vector3(-22.5, 0, -5.5),
 }
 
 func _near_building(p: Vector3, d: float) -> bool:
@@ -192,19 +192,17 @@ func refresh(attempts: Array, awards: Dictionary) -> void:
 	var ws := WorldRules.status(attempts)
 	_build_market(ws)
 	_build_home(awards)
-	var maths := WorldRules.town(ws, "maths")
-	for b in maths["buildings"]:
-		match b["id"]:
-			"clock-tower":
-				_build_tower(b)
-			"bank":
-				_build_bank(b)
-			"workshop":
-				_build_workshop(b)
-	for tid in ["english", "science"]:
-		_build_gate(WorldRules.town(ws, tid))
 	for bid in Lessons.ORDER:
-		_build_lesson_building(Lessons.building_status(attempts, bid))
+		var bs := Lessons.building_status(attempts, bid)
+		match bid:
+			"clocktower":
+				_build_tower(bs)
+			"bank":
+				_build_bank(bs)
+			"workshop":
+				_build_workshop(bs)
+			_:
+				_build_lesson_building(bs)
 
 func _spot_node(id: String, extra_yaw := 0.0) -> Node3D:
 	var n := Node3D.new()
@@ -275,8 +273,8 @@ func _scaffold(parent: Node3D, w: float, h: float, z: float) -> void:
 	B.box(parent, Vector3(0.1, h, 0.1), wood, Vector3(0, h / 2.0, z), Vector3(0, 0, 0))
 
 func _status_text(parent: Node3D, b: Dictionary, pos: Vector3) -> void:
-	var t := "Locked" if not b["unlocked"] else "Coming soon"
-	B.label(parent, t, 0.008, pos, Color("a1122a") if not b["unlocked"] else Color("14625f"), 0)
+	if not b["unlocked"]:
+		B.label(parent, "Locked", 0.008, pos, Color("a1122a"), 0)
 
 # ---- Fruit market (the playable building) ------------------------------------------------
 func _build_market(ws: Array) -> void:
@@ -374,7 +372,7 @@ func _build_home(awards: Dictionary) -> void:
 
 # ---- Other Maths Town buildings (locked / under construction) -------------------------------
 func _build_tower(b: Dictionary) -> void:
-	var n := _spot_node("clock-tower")
+	var n := _spot_node("clocktower")
 	B.box(n, Vector3(5.0, 0.4, 5.0), Mats.get_mat("stone"), Vector3(0, 0.2, 0))
 	B.box(n, Vector3(3.6, 9.0, 3.6), Mats.get_mat("stone"), Vector3(0, 4.9, 0))
 	B.box(n, Vector3(4.2, 0.5, 4.2), Mats.get_mat("stone"), Vector3(0, 9.6, 0))
@@ -392,7 +390,8 @@ func _build_tower(b: Dictionary) -> void:
 	_state_visuals(n, b, Vector3(0, 1.0, 2.1), 2.0)
 	Batcher.bake(n)
 	_status_text(n, b, Vector3(0, 2.0, 2.0))
-	_add_interactable("clock-tower", "Clock Tower", n, Vector3(5, 6, 4), Vector3(0, 3, 1.5), Vector3(0, 0, 4.8), b["hint"])
+	_cams["clocktower"] = {"pos": n.to_global(Vector3(0, 4.5, 13.5)), "look": n.to_global(Vector3(0, 4.5, 0)), "pico": n.to_global(Vector3(3.4, 2.3, 5.5))}
+	_add_interactable("clocktower", "Clock Tower", n, Vector3(5, 6, 4), Vector3(0, 3, 1.5), Vector3(0, 0, 4.8), b["hint"])
 
 func _build_bank(b: Dictionary) -> void:
 	var n := _spot_node("bank")
@@ -405,10 +404,11 @@ func _build_bank(b: Dictionary) -> void:
 	B.roof(n, 7.4, 5.2, 1.6, Mats.get_mat("roof_blue"), Vector3(0, 4.0, -0.2))
 	B.box(n, Vector3(1.4, 2.2, 0.15), Mats.get_mat("wood_dark"), Vector3(0, 1.5, 2.05))
 	B.solid_box(n, Vector3(6.6, 5, 5.2), Vector3(0, 2.5, 0))
-	_sign(n, "Bank & Money Exchange", Vector3(0, 4.35, 3.0), 4.6, 0.0075)
+	_sign(n, "Number Bank", Vector3(0, 4.35, 3.0), 3.2, 0.011)
 	_state_visuals(n, b, Vector3(0, 1.0, 2.5), 2.6)
 	Batcher.bake(n)
 	_status_text(n, b, Vector3(0, 0.9, 2.65))
+	_cams["bank"] = {"pos": n.to_global(Vector3(0, 3.4, 11.5)), "look": n.to_global(Vector3(0, 2.0, 0)), "pico": n.to_global(Vector3(3.4, 2.3, 5.5))}
 	_add_interactable("bank", "Bank", n, Vector3(7, 5, 5), Vector3(0, 2.5, 1.5), Vector3(0, 0, 5.2), b["hint"])
 
 func _build_workshop(b: Dictionary) -> void:
@@ -416,13 +416,14 @@ func _build_workshop(b: Dictionary) -> void:
 	_house_box(n, 6.4, 3.2, 5.0, "wood", "roof_blue")
 	_door(n, 2.5, 2.0, 2.3)
 	_windows(n, [-2.2, 2.2], 2.52, 2.0)
-	_sign(n, "Measurement Workshop", Vector3(0, 3.1, 2.75), 4.2, 0.01)
+	_sign(n, "Shape Workshop", Vector3(0, 3.1, 2.75), 3.6, 0.011)
 	B.box(n, Vector3(3.0, 0.1, 0.1), Mats.get_mat("gold"), Vector3(0, 0.6, 3.3))
 	for i in 7:
 		B.box(n, Vector3(0.03, 0.12 if i % 2 == 0 else 0.07, 0.04), Mats.get_mat("black"), Vector3(-1.4 + i * 0.47, 0.54, 3.3))
 	_state_visuals(n, b, Vector3(0, 1.0, 3.0), 2.4)
 	Batcher.bake(n)
 	_status_text(n, b, Vector3(0, 0.9, 3.15))
+	_cams["workshop"] = {"pos": n.to_global(Vector3(0, 3.4, 11.5)), "look": n.to_global(Vector3(0, 2.0, 0)), "pico": n.to_global(Vector3(3.4, 2.3, 5.5))}
 	_add_interactable("workshop", "Workshop", n, Vector3(7, 4, 5), Vector3(0, 2, 1.5), Vector3(0, 0, 5.0), b["hint"])
 
 # ---- Art Studio / Museum / Health Clinic ------------------------------------------------------
@@ -464,16 +465,36 @@ func _build_lesson_building(b: Dictionary) -> void:
 			B.cyl(n, 0.05, 0.05, 2.0, Mats.get_mat("wood"), Vector3(0, 6.1, 1.8), Vector3.ZERO, 6)
 			B.box(n, Vector3(0.9, 0.55, 0.04), Mats.get_mat("awning_red"), Vector3(0.5, 6.6, 1.8))
 			B.solid_box(n, Vector3(6.8, 5, 5.2), Vector3(0, 2.5, 0))
-			_sign(n, "Museum", Vector3(0, 4.55, 3.0), 2.6, 0.013)
+			_sign(n, "Time Museum", Vector3(0, 4.55, 3.0), 3.0, 0.012)
 			# a few old things out front
 			B.cyl(n, 0.4, 0.4, 0.5, Mats.get_mat("stone"), Vector3(-3.3, 0.45, 3.4), Vector3.ZERO, 12)
 			B.cyl(n, 0.28, 0.28, 0.9, Mats.get_mat("copper"), Vector3(-3.3, 1.15, 3.4), Vector3.ZERO, 10)
+		"library":
+			_house_box(n, 7.0, 3.6, 5.2, "plaster", "roof")
+			B.box(n, Vector3(6.8, 3.4, 5.0), Mats.tinted("plaster", "f3e3c3"), Vector3(0, 1.9, 0.05))
+			_door(n, 2.6, 1.5, 2.4)
+			_windows(n, [-2.4, 2.4], 2.62, 2.1)
+			_sign(n, "Story Library", Vector3(0, 3.7, 2.85), 3.4, 0.012)
+			for i in 5:   # a row of book spines in the big window
+				B.box(n, Vector3(0.18, 0.7, 0.1), Mats.tinted("white", ["e03a3a", "3a6fe0", "f2c230", "3ea85a", "8a4fc4"][i]), Vector3(-2.7 + i * 0.22, 2.0, 2.72))
+		"garden":
+			B.box(n, Vector3(8.0, 0.2, 5.0), Mats.get_mat("grass"), Vector3(0, 0.1, 0))
+			B.box(n, Vector3(7.0, 0.1, 0.12), Mats.get_mat("wood"), Vector3(0, 1.1, 2.4))
+			for x in [-3.4, 3.4]:
+				B.cyl(n, 0.1, 0.1, 3.0, Mats.get_mat("wood"), Vector3(x, 1.5, 2.4), Vector3.ZERO, 8)
+			B.box(n, Vector3(7.4, 0.12, 2.6), Mats.get_mat("glass"), Vector3(0, 3.1, 1.2), Vector3(18, 0, 0))
+			B.box(n, Vector3(7.0, 2.6, 0.2), Mats.get_mat("wood"), Vector3(0, 1.4, -2.3))
+			for i in 6:
+				B.sphere(n, 0.32, Mats.get_mat("leaf2"), Vector3(-3.0 + i * 1.2, 0.5, 0.8 + (i % 2) * 0.8), Vector3(1, 0.9, 1), 10)
+				B.cyl(n, 0.03, 0.03, 0.5, Mats.get_mat("trunk"), Vector3(-3.0 + i * 1.2, 0.3, 0.8 + (i % 2) * 0.8), Vector3.ZERO, 5)
+			_sign(n, "Science Garden", Vector3(0, 3.7, 2.5), 3.6, 0.012)
+			B.solid_box(n, Vector3(8.0, 3, 1.0), Vector3(0, 1.5, 2.0))
 		_:
 			_house_box(n, 6.4, 3.2, 5.0, "plaster", "roof_blue")
 			B.box(n, Vector3(6.2, 3.0, 4.8), Mats.tinted("plaster", "eaf7f2"), Vector3(0, 1.7, 0.05))
 			_door(n, 2.5, 1.5, 2.3)
 			_windows(n, [-2.2, 2.2], 2.52, 2.1)
-			_sign(n, "Health Clinic", Vector3(0, 3.55, 2.75), 3.6, 0.012)
+			_sign(n, "Healthy Clinic", Vector3(0, 3.55, 2.75), 3.6, 0.012)
 			B.box(n, Vector3(0.9, 0.28, 0.1), Mats.tinted("white", "e03a3a"), Vector3(0, 4.35, 2.6))
 			B.box(n, Vector3(0.28, 0.9, 0.1), Mats.tinted("white", "e03a3a"), Vector3(0, 4.35, 2.6))
 	Batcher.bake(n)
@@ -488,8 +509,7 @@ func _state_visuals(n: Node3D, b: Dictionary, pos: Vector3, w: float) -> void:
 	if not b["unlocked"]:
 		_padlock(n, pos + Vector3(0, 0.9, 0.2))
 		B.box(n, Vector3(w, 0.07, 0.07), Mats.get_mat("black"), pos + Vector3(0, 0.5, 0.2))
-	else:
-		_scaffold(n, w, 3.4, pos.z + 0.4)
+	# unlocked: open for learning (no scaffolding, no "coming soon")
 
 func _build_gate(t: Dictionary) -> void:
 	var id: String = t["id"]

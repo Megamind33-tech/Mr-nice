@@ -275,9 +275,15 @@ func _child_card(c: Dictionary) -> Control:
 		v.add_child(UI.label(_skill_line(st["attempts"], s["id"], s["title"], now), 24))
 	for bid in Lessons.ORDER:
 		var bs := Lessons.building_status(st["attempts"], bid)
-		v.add_child(UI.label("%s - %d of %d skills mastered%s" % [bs["title"], bs["mastered"], bs["total"], "" if bs["unlocked"] else " (not opened yet)"], 28, UI.TEAL))
-		for s in Lessons.building_skills(bid):
-			v.add_child(UI.label(_skill_line(st["attempts"], s["id"], s["title"], now), 24))
+		v.add_child(UI.label("%s - %d of %d levels mastered%s" % [bs["title"], bs["mastered"], bs["total"], "" if bs["unlocked"] else " (not opened yet)"], 28, UI.TEAL))
+		for tp in Lessons.track_progress(st["attempts"], bid):
+			var extra := ""
+			if tp["support"] > 0:
+				extra = " · %d need a little more help" % tp["support"]
+			v.add_child(UI.label("%s: %d of %d levels mastered · %d tried · %d badges%s" % [tp["title"], tp["mastered"], tp["levels"], tp["started"], tp["mastered"] / Lessons.UNIT, extra], 24))
+		var due := Lessons.due_reviews(st["attempts"], bid, now)
+		if not due.is_empty():
+			v.add_child(UI.label("%d mastered level%s due a memory warm-up" % [due.size(), "" if due.size() == 1 else "s"], 24))
 	var art: Array = st["creations"]
 	v.add_child(UI.label("Drawings and paintings saved: %d" % art.size(), 24))
 	v.add_child(UI.label("Achievements: %d · Unsynced changes: %d" % [st["awards"].size(), Game.store.pending_count(c["id"])], 24))

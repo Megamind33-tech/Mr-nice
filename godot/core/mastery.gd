@@ -17,8 +17,21 @@ static func trailing_wrongs(list: Array) -> int:
 static func _last(list: Array, n: int) -> Array:
 	return list.slice(maxi(0, list.size() - n))
 
+## Attempts grouped by skill id in ONE pass: lets callers evaluate thousands of levels cheaply.
+static func group_by_skill(attempts: Array) -> Dictionary:
+	var g := {}
+	for a in attempts:
+		var id: String = a["skillId"]
+		if not g.has(id):
+			g[id] = []
+		g[id].append(a)
+	return g
+
 static func skill_status(attempts: Array, skill_id: String) -> Dictionary:
-	var mine := attempts.filter(func(a): return a["skillId"] == skill_id)
+	return skill_status_list(attempts.filter(func(a): return a["skillId"] == skill_id), skill_id)
+
+## Same as skill_status, for a list that already holds only this skill's attempts.
+static func skill_status_list(mine: Array, skill_id: String) -> Dictionary:
 	var practice := mine.filter(func(a): return a["context"] == "practise")
 	var recent := _last(practice, Curriculum.WINDOW)
 	var recent_ind := recent.filter(func(a): return independent(a)).size()

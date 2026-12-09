@@ -7,6 +7,7 @@ const OUT := Color("2b2140")
 var kind := "pic"
 var pic_id := ""
 var dim := false
+var fit_text := ""   # text: size by the longest label shown together so a row of choices uses one font size
 
 static func make(k: String, id: String, px: float) -> Pic:
 	var p := Pic.new()
@@ -53,11 +54,114 @@ func _ell(cx: float, cy: float, rx: float, ry: float, col: Color, outline := tru
 func _line(a: Vector2, b: Vector2, col: Color, w: float) -> void:
 	draw_line(_pt(a.x, a.y), _pt(b.x, b.y), col, maxf(2.0, w * _s), true)
 
+static var _tex := {}
+
+## Twemoji artwork (CC-BY 4.0): imported texture when the project has been imported, else read the PNG directly.
+static func emoji_texture(hex: String) -> Texture2D:
+	if _tex.has(hex):
+		return _tex[hex]
+	var path := "res://content/emoji/%s.png" % hex
+	var t: Texture2D = null
+	if ResourceLoader.exists(path):
+		t = ResourceLoader.load(path) as Texture2D
+	if t == null:
+		var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+		if img != null:
+			t = ImageTexture.create_from_image(img)
+	_tex[hex] = t
+	return t
+
+func _shape(id: String) -> void:
+	var p := id.split(":")
+	var col := Color(Lessons.COLORS.get(p[1], "3a6fe0")) if p.size() > 1 else Color("3a6fe0")
+	match p[0]:
+		"circle", "sphere":
+			_ell(0.5, 0.5, 0.42, 0.42, col)
+			if p[0] == "sphere":
+				_ell(0.38, 0.36, 0.12, 0.09, Color(1, 1, 1, 0.5), false)
+		"square":
+			_rect(0.12, 0.12, 0.76, 0.76, col)
+		"rectangle":
+			_rect(0.06, 0.26, 0.88, 0.48, col)
+		"triangle":
+			_poly([[0.5, 0.1], [0.92, 0.88], [0.08, 0.88]], col)
+		"oval":
+			_ell(0.5, 0.5, 0.44, 0.28, col)
+		"diamond":
+			_poly([[0.5, 0.06], [0.92, 0.5], [0.5, 0.94], [0.08, 0.5]], col)
+		"star":
+			var pts: Array = []
+			for i in 10:
+				var a := -PI / 2.0 + i * PI / 5.0
+				var r := 0.46 if i % 2 == 0 else 0.2
+				pts.append([0.5 + r * cos(a), 0.54 + r * sin(a)])
+			_poly(pts, col)
+		"heart":
+			var pts2: Array = []
+			for i in 40:
+				var t := i * TAU / 40.0
+				pts2.append([0.5 + 0.034 * 16.0 * pow(sin(t), 3), 0.46 - 0.034 * (13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t))])
+			_poly(pts2, col)
+		"pentagon", "hexagon":
+			var n := 5 if p[0] == "pentagon" else 6
+			var pts3: Array = []
+			for i in n:
+				var a2 := -PI / 2.0 + i * TAU / n
+				pts3.append([0.5 + 0.44 * cos(a2), 0.5 + 0.44 * sin(a2)])
+			_poly(pts3, col)
+		"cube":
+			_poly([[0.5, 0.08], [0.9, 0.28], [0.5, 0.48], [0.1, 0.28]], col.lightened(0.3))
+			_poly([[0.1, 0.28], [0.5, 0.48], [0.5, 0.92], [0.1, 0.72]], col)
+			_poly([[0.9, 0.28], [0.5, 0.48], [0.5, 0.92], [0.9, 0.72]], col.darkened(0.25))
+		"cylinder":
+			_rect(0.16, 0.26, 0.68, 0.48, col)
+			_ell(0.5, 0.74, 0.34, 0.14, col)
+			_ell(0.5, 0.26, 0.34, 0.14, col.lightened(0.3))
+		"cone":
+			_poly([[0.5, 0.08], [0.88, 0.76], [0.12, 0.76]], col)
+			_ell(0.5, 0.76, 0.38, 0.14, col.darkened(0.2))
+		_:
+			_rect(0.14, 0.14, 0.72, 0.72, Color("dddddd"))
+
+func _clock(id: String) -> void:
+	var h := float(id.get_slice(":", 0))
+	var m := float(id.get_slice(":", 1))
+	_ell(0.5, 0.5, 0.46, 0.46, Color("fffdf4"))
+	for i in 12:
+		var a := (i + 1) * PI / 6.0 - PI / 2.0
+		var c := Vector2(0.5, 0.5) + Vector2(cos(a), sin(a)) * 0.36
+		_ell(c.x, c.y, 0.025 if i % 3 != 2 else 0.04, 0.025 if i % 3 != 2 else 0.04, OUT, false)
+	var ha := (fmod(h, 12.0) + m / 60.0) * TAU / 12.0 - PI / 2.0
+	var ma := m * TAU / 60.0 - PI / 2.0
+	_line(Vector2(0.5, 0.5), Vector2(0.5, 0.5) + Vector2(cos(ha), sin(ha)) * 0.22, OUT, 0.045)
+	_line(Vector2(0.5, 0.5), Vector2(0.5, 0.5) + Vector2(cos(ma), sin(ma)) * 0.34, OUT, 0.03)
+	_ell(0.5, 0.5, 0.035, 0.035, Color("d7263d"), false)
+
 func _draw() -> void:
 	var side := minf(size.x, size.y)
 	_s = side
 	_o = Vector2((size.x - side) / 2.0, (size.y - side) / 2.0)
-	if kind == "swatch":
+	if kind == "emoji":
+		var t := emoji_texture(pic_id)
+		if t != null:
+			draw_texture_rect(t, Rect2(_o + Vector2(0.04, 0.04) * side, Vector2(0.92, 0.92) * side), false)
+		else:
+			_ell(0.5, 0.5, 0.4, 0.4, Color("eeeeee"))
+	elif kind == "text":
+		var font := ThemeDB.fallback_font
+		var ref := fit_text if fit_text != "" else pic_id
+		var fl := ref.length()
+		var fs := int(side * (0.62 if fl <= 2 else (0.42 if fl <= 4 else (0.27 if fl <= 8 else 0.2))))
+		var w := font.get_string_size(ref, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
+		if w > size.x * 0.96:
+			fs = int(fs * size.x * 0.96 / w)
+		var sz := font.get_string_size(pic_id, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
+		draw_string(font, Vector2((size.x - sz.x) / 2.0, size.y / 2.0 + font.get_ascent(fs) / 2.0 - font.get_descent(fs) / 2.0), pic_id, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, OUT)
+	elif kind == "shape":
+		_shape(pic_id)
+	elif kind == "clock":
+		_clock(pic_id)
+	elif kind == "swatch":
 		var col := Color(Lessons.COLORS.get(pic_id, "ffffff"))
 		_rect(0.06, 0.06, 0.88, 0.88, col)
 		if pic_id == "white":
