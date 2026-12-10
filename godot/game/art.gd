@@ -12,7 +12,7 @@ static func parts(asset: String) -> Array:
 	if _cache.has(asset):
 		return _cache[asset]
 	var out: Array = []
-	var path := "res://art/%s.glb" % asset
+	var path := ("res://%s.glb" % asset) if "/" in asset else ("res://art/%s.glb" % asset)
 	var scene: Node = null
 	# Exported builds (APK) only contain the imported scene, not the raw .glb.
 	if ResourceLoader.exists(path):

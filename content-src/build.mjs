@@ -8,15 +8,17 @@ import { maths } from './maths.mjs';
 import { english } from './english.mjs';
 import { science } from './science.mjs';
 import { social } from './social.mjs';
+import { handmade } from './handmade.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
 maths(); english(); science(); social();
+const handCount = handmade();
 
 const errors = [];
 const err = (m) => { if (errors.length < 40) errors.push(m); };
 const seenIds = new Set(), seenFp = new Map(), usedEmoji = new Set();
-const trackOut = []; let dropped = 0;
+const trackOut = []; let dropped = 0, similar = 0;
 const BAND_NAME = ['Nursery (3)', 'Pre-K (4)', 'Kindergarten (5)'];
 
 const visCheck = (v, ctx) => {
@@ -29,7 +31,16 @@ for (const T of tracks) {
   // order by step (stable), group siblings
   // drop levels whose questions are identical to an earlier one (different distractors only is not "different")
   const fpOf = (l) => crypto.createHash('sha1').update(JSON.stringify(l.items.map(i => [i.p, i.a, i.s || []]).sort())).digest('hex');
-  const uniq = []; for (const l of T.levels) { const f = fpOf(l); if (seenFp.has(f)) { dropped++; continue; } seenFp.set(f, T.id); uniq.push(l); }
+  const uniq0 = []; for (const l of T.levels) { const f = fpOf(l); if (seenFp.has(f)) { dropped++; continue; } seenFp.set(f, T.id); uniq0.push(l); }
+  // drop generated levels that mostly repeat an earlier level of this track: if 60% or more of a level's
+  // questions (prompt + answer + pictures) already appeared in one kept level, it adds nothing new
+  const qset = (l) => new Set(l.items.map(i => i.p + '|' + i.a + '|' + (i.s || []).join(',')));
+  const kept = [], uniq = [];
+  for (const l of uniq0) {
+    const s = qset(l);
+    if (!l.hand && kept.some(k => { let n = 0; for (const x of s) if (k.has(x)) n++; return n / s.size >= 0.6; })) { similar++; continue; }
+    kept.push(s); uniq.push(l);
+  }
   const lv = uniq.map((l, i) => ({ ...l, _i: i })).sort((a, b) => a.step - b.step || a._i - b._i);
   const steps = [...new Set(lv.map(l => l.step))];
   const firstOf = new Map();
@@ -53,7 +64,7 @@ for (const T of tracks) {
       [it.a, ...it.w, ...(it.s || [])].forEach(v => visCheck(v, ctx));
     });
     (l.learn.show || []).forEach(v => visCheck(v, `${id} learn`));
-    return { id, pre, step: si, band: Math.max(0, Math.min(2, l.band | 0)), title: l.title, obj: l.objective, learn: l.learn, items: l.items };
+    return { id, pre, step: si, band: Math.max(0, Math.min(2, l.band | 0)), title: l.title, ...(l.hand ? { hand: true } : {}), obj: l.objective, learn: l.learn, items: l.items };
   });
   trackOut.push({ id: T.id, building: T.building, title: T.title, blurb: T.blurb, badge: T.badge, levels });
 }
@@ -61,7 +72,7 @@ for (const T of tracks) {
 const total = trackOut.reduce((s, t) => s + t.levels.length, 0);
 const byBand = [0, 1, 2].map(b => trackOut.reduce((s, t) => s + t.levels.filter(l => l.band === b).length, 0));
 const questions = trackOut.reduce((s, t) => s + t.levels.reduce((a, l) => a + l.items.length, 0), 0);
-if (total < 3000) err(`only ${total} levels (need >= 3000)`);
+if (total < 2000) err(`only ${total} levels (need >= 2000)`);
 if (errors.length) { console.error('CONTENT INVALID:\n' + errors.join('\n')); process.exit(1); }
 
 const manifest = {
@@ -77,6 +88,8 @@ for (const dest of ['godot/content', 'web/content']) {
   fs.mkdirSync(path.join(d, 'tracks'), { recursive: true }); fs.mkdirSync(path.join(d, 'emoji'), { recursive: true });
   fs.writeFileSync(path.join(d, 'manifest.json'), JSON.stringify(manifest));
   for (const t of trackOut) fs.writeFileSync(path.join(d, 'tracks', t.id + '.json'), JSON.stringify(t));
-  for (const hex of usedEmoji) fs.copyFileSync(path.join(here, '_emoji', hex + '.png'), path.join(d, 'emoji', hex + '.png'));
+  // own art (rendered from the project's Blender models into _art/) replaces the Twemoji picture with the same code
+  for (const hex of usedEmoji) { const own = path.join(here, '_art', hex + '.png'); fs.copyFileSync(fs.existsSync(own) ? own : path.join(here, '_emoji', hex + '.png'), path.join(d, 'emoji', hex + '.png')); }
 }
-console.log(`OK: ${total} levels (${dropped} exact-duplicate levels dropped), ${questions} questions, ${trackOut.length} tracks, ${usedEmoji.size} emoji, per band ${byBand.join('/')}`);
+const ownArt = [...usedEmoji].filter(h => fs.existsSync(path.join(here, '_art', h + '.png'))).length;
+console.log(`OK: own art ${ownArt}/${usedEmoji.size} pictures; ${total} levels (${handCount} hand-written; ${dropped} exact duplicates and ${similar} near-repeats dropped), ${questions} questions, ${trackOut.length} tracks, ${usedEmoji.size} emoji, per band ${byBand.join('/')}`);

@@ -1,5 +1,5 @@
 extends TestBase
-## Generated curriculum (3,000+ levels) + the lesson engine over it, plus saved creations and spaced review.
+## Curriculum (2,000+ distinct levels, hand-written ones included) + the lesson engine over it, plus saved creations and spaced review.
 
 var _clock := 1_950_000_000_000
 const DAY := 86_400_000
@@ -48,7 +48,7 @@ func run(_tree: SceneTree) -> void:
 	# ---- the curriculum itself
 	var man := Content.manifest()
 	ok(Content.available(), "content is present (run content-src/build.mjs)")
-	ok(int(man["levels"]) >= 3000, "at least 3,000 levels (got %d)" % int(man["levels"]))
+	ok(int(man["levels"]) >= 2000, "at least 2,000 distinct levels (got %d)" % int(man["levels"]))
 	for need in ["letters", "sounds", "reading", "shapes", "solids", "animals", "plants", "weather", "colours", "history", "health", "numerals", "adding", "time"]:
 		ok(not Content.track_meta(need).is_empty(), "track exists: " + need)
 	eq(Lessons.ORDER.size(), 8, "eight lesson buildings")
@@ -197,7 +197,7 @@ func run(_tree: SceneTree) -> void:
 	var unit_events := s2.events(c2).filter(func(e): return e["type"] == "award" and str(e["awardId"]).begins_with("unit-"))
 	eq(unit_events.size(), 1, "exactly one award event")
 	ok(unit_events[0]["id"] == "award:%s:unit-colours-1" % c2, "award id is deterministic (merges across devices)")
-	ok(Awards.defs().filter(func(d): return d.get("rule", "") == "unit").size() > 300, "hundreds of unit badges exist to earn")
+	ok(Awards.defs().filter(func(d): return d.get("rule", "") == "unit").size() > 150, "over 150 unit badges exist to earn")
 	var t_fast := Time.get_ticks_msec()
 	for i in 20:
 		Awards.new_awards(s2.state(c2)["attempts"], s2.state(c2)["awards"])

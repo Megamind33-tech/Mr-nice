@@ -3,3 +3,4 @@ data/
 *.log
 .scratch/
 dist/
+__pycache__/

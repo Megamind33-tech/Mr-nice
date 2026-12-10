@@ -19,9 +19,10 @@ const rng = (() => { let a = 12345; return () => { a = (a * 1664525 + 1013904223
 const att = (id, ctx, correct, extra = {}) => ({ id: 'a' + seq++, ts: 1000 + seq, skillId: id, context: ctx, expected: 'x', answer: correct ? 'x' : 'y', correct, hints: 0, ...extra });
 
 test('curriculum has thousands of levels across every subject and age band', () => {
-  assert.ok(M.levels >= 3000, `levels ${M.levels}`);
+  assert.ok(M.levels >= 2000, `levels ${M.levels}`);
+  assert.ok(ALL.filter(l => l.hand).length >= 80, `hand-written ${ALL.filter(l => l.hand).length}`);
   assert.equal(ALL.length, M.levels);
-  assert.ok(M.questions >= 30000);
+  assert.ok(M.questions >= 20000);
   for (const b of [0, 1, 2]) assert.ok(M.perBand[b] >= 500, `band ${b} has ${M.perBand[b]}`);
   for (const t of ['letters', 'sounds', 'reading', 'shapes', 'solids', 'animals', 'plants', 'weather', 'colours', 'history', 'health', 'numerals', 'adding', 'time']) assert.ok(TRACK[t], 'track ' + t);
   for (const b of ['bank', 'workshop', 'clocktower', 'library', 'garden', 'museum', 'studio', 'clinic']) assert.ok(M.buildings[b]?.tracks.length, 'building ' + b);

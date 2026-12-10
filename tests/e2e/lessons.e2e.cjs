@@ -17,7 +17,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await p.reload(); await p.waitForSelector('.kid'); await p.tap('.kid'); await p.waitForSelector('.map');
   const playable = await p.$$eval('.bld.play', e => e.map(x => x.textContent.trim())); console.log('playable buildings:', playable.join(' | '));
   ok(playable.length >= 9, 'at least 9 buildings are playable (got ' + playable.length + ')');
-  const total = await p.evaluate(() => window.__lg.content().levels); ok(total >= 3000, `manifest reports ${total} levels`);
+  const total = await p.evaluate(() => window.__lg.content().levels); ok(total >= 2000, `manifest reports ${total} levels`);
   // ---- play Story Library > Letters, first level, to mastery
   await p.tap('[data-b=library]'); await p.waitForSelector('.trk'); await p.screenshot({ path: OUT + 'l1-building.png' });
   await p.tap('[data-t=letters]'); await p.waitForSelector('.lvcard'); await p.screenshot({ path: OUT + 'l2-track.png' });

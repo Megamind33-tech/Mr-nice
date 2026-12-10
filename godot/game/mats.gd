@@ -332,6 +332,11 @@ static func _make(id: String) -> StandardMaterial3D:
 			var m := _col("f28c28", 0.5)
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			return m
+	# colour-named materials used by the picture models (art-src/blender/build_icons.py)
+	if id.begins_with("c_"):
+		return _col(id.substr(2, 6), 0.6)
+	if id.begins_with("g_"):
+		return _fruit(id.substr(2, 6))
 	return _col("ff00ff")
 
 static func _fruit(hex: String) -> StandardMaterial3D:
