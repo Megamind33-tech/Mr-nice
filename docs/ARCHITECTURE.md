@@ -91,3 +91,8 @@ Data-driven (`core/lessons.gd`), played by `core/lesson_model.gd`, drawn by `gam
 - Touch input, TTS voice and audio output are untested on real hardware (headless/xvfb only).
 - Visuals are stylised procedural primitives, not artist-made assets; the "realistic simulation" target is not met. Only Maths Town / Fruit Market is built; other towns are locked placeholders.
 - Procedural cobble texture is generated at startup in GDScript; may be slow on low-end phones (bake to PNG).
+
+## Android build (verified to build, NOT verified on a device)
+- `godot/export_presets.cfg` has an arm64-v8a + x86_64 debug preset (min SDK 21). Prereqs: Godot 4.3 Android export templates, JDK 17, Android SDK (platform 34, build-tools 34.0.0, NDK 23.2.8568313), a debug keystore in Godot editor settings.
+- `godot --headless --path godot --import --quit && godot --headless --path godot --export-debug Android lg.apk` produced a signed ~50 MB APK (`apksigner verify` OK; package `app.littlegenius.game`, all 3,429 levels bundled).
+- No KVM/emulator and no phone here, so the APK was never installed or launched. Finger drawing, TTS and real-device frame rate remain unverified. Desktop proxy: loading all 3,429 levels takes ~0.26 s, ~105 MB static memory (headless).
