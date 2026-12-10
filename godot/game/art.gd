@@ -78,23 +78,68 @@ static func place(parent: Node, asset: String, pos := Vector3.ZERO, yaw := 0.0, 
 		root.add_child(mi)
 	return root
 
-## Places an animated asset: one pivot Node3D per glTF node ("body", "legs_a", "wing_l", ...),
+static var _rig_cache := {}   # asset -> {pivot: [ArrayMesh, Transform3D]}
+static var _vc_mat: StandardMaterial3D
+
+## Merges every surface under one glTF node into a single mesh whose vertex colours carry
+## the material colour times the baked AO: one draw call per moving part, one shared material.
+static func _rig_meshes(asset: String) -> Dictionary:
+	if _rig_cache.has(asset):
+		return _rig_cache[asset]
+	var tools := {}
+	var xfs := {}
+	for p in parts(asset):
+		var pivot: String = p[3]
+		if not tools.has(pivot):
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			tools[pivot] = st
+			xfs[pivot] = p[2]
+		var base: Color = Mats.get_mat(p[1]).albedo_color
+		var arrays: Array = (p[0] as ArrayMesh).surface_get_arrays(0)
+		var cols = arrays[Mesh.ARRAY_COLOR]
+		var n: int = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var out := PackedColorArray()
+		out.resize(n)
+		for i in n:
+			var ao: float = cols[i].r if cols != null and cols.size() == n else 1.0
+			out[i] = Color(base.r * ao, base.g * ao, base.b * ao, 1.0)
+		arrays[Mesh.ARRAY_COLOR] = out
+		var tmp := ArrayMesh.new()
+		tmp.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		(tools[pivot] as SurfaceTool).append_from(tmp, 0, Transform3D.IDENTITY)
+	var res := {}
+	for k in tools:
+		res[k] = [(tools[k] as SurfaceTool).commit(), xfs[k]]
+	_rig_cache[asset] = res
+	return res
+
+static func vc_mat() -> StandardMaterial3D:
+	if _vc_mat == null:
+		_vc_mat = StandardMaterial3D.new()
+		_vc_mat.vertex_color_use_as_albedo = true
+		_vc_mat.roughness = 0.6
+		_vc_mat.rim_enabled = true
+		_vc_mat.rim = 0.25
+		_vc_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _vc_mat
+
+## Places an animated asset: one pivot MeshInstance3D per glTF node ("body", "legs_a", "wing_l", ...),
 ## so code can swing legs, flap wings and wag tails. Returns the root; pivots are its children.
-static func place_rig(parent: Node, asset: String, pos := Vector3.ZERO, scl := 1.0) -> Node3D:
+static func place_rig(parent: Node, asset: String, pos := Vector3.ZERO, scl := 1.0, shadow := true) -> Node3D:
 	var root := Node3D.new()
 	root.name = asset
 	root.position = pos
 	root.scale = Vector3.ONE * scl
 	parent.add_child(root)
-	for p in parts(asset):
-		var pivot: Node3D = root.get_node_or_null(NodePath(p[3]))
-		if pivot == null:
-			pivot = Node3D.new()
-			pivot.name = p[3]
-			pivot.transform = p[2]
-			root.add_child(pivot)
+	var meshes := _rig_meshes(asset)
+	for k in meshes:
 		var mi := MeshInstance3D.new()
-		mi.mesh = p[0]
-		mi.material_override = ao_mat(p[1])
-		pivot.add_child(mi)
+		mi.name = k
+		mi.mesh = meshes[k][0]
+		mi.transform = meshes[k][1]
+		mi.material_override = vc_mat()
+		if not shadow:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
 	return root

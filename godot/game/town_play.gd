@@ -5,6 +5,9 @@ extends Node3D
 ## Nothing here is scored or required; it never blocks the lessons.
 
 var hud: Hud
+var player: Node3D
+var _balls: Array = []
+var _kicks := 0
 var _t := 0.0
 var _critters: Array = []      # {node, kind, mode, centre, r, speed, phase, hop}
 var _balloons: Array = []      # {node, n, colour, popped, base}
@@ -46,6 +49,8 @@ func _ready() -> void:
 	_make_balloons()
 	_make_stars()
 	_make_fountain_tap()
+	_make_ball(Vector3(-3.5, 0.6, 9.5), ["e84a5f", "fffdf4", "4a90d9", "fffdf4", "f4d03f", "fffdf4"])
+	_make_ball(Vector3(6.5, 0.6, -2.0), ["58b368", "fffdf4", "f39c33", "fffdf4", "9b6fd1", "fffdf4"])
 
 # ---------------------------------------------------------------- builders
 func _tap_area(parent: Node3D, r: float, meta: Dictionary, centre := Vector3.ZERO) -> Area3D:
@@ -67,7 +72,7 @@ func _tap_area(parent: Node3D, r: float, meta: Dictionary, centre := Vector3.ZER
 func _add_critter(kind: String, mode: String, centre: Vector3, r: float) -> void:
 	var n := Node3D.new()
 	add_child(n)
-	var rig := Art.place_rig(n, kind, Vector3.ZERO, 1.25 if mode == "walk" else 1.6)
+	var rig := Art.place_rig(n, kind, Vector3.ZERO, 1.25 if mode == "walk" else 1.6, mode == "walk")
 	var h := 0.45 if mode == "walk" else 0.0
 	_tap_area(n, 0.8 if mode == "walk" else 0.6, {"kind": "critter", "animal": kind}, Vector3(0, h, 0))
 	_critters.append({"node": n, "rig": rig, "kind": kind, "mode": mode, "centre": centre, "r": r,
@@ -76,6 +81,51 @@ func _add_critter(kind: String, mode: String, centre: Vector3, r: float) -> void
 
 func _pivot(rig: Node3D, name: String) -> Node3D:
 	return rig.get_node_or_null(name)
+
+func _make_ball(pos: Vector3, stripes: Array) -> void:
+	var b := RigidBody3D.new()
+	b.position = pos
+	b.mass = 0.4
+	b.linear_damp = 0.6
+	b.angular_damp = 0.8
+	b.collision_layer = 2
+	b.collision_mask = 1 | 2
+	var pm := PhysicsMaterial.new()
+	pm.bounce = 0.55
+	pm.friction = 0.6
+	b.physics_material_override = pm
+	var cs := CollisionShape3D.new()
+	var sh := SphereShape3D.new()
+	sh.radius = 0.45
+	cs.shape = sh
+	b.add_child(cs)
+	var img := Image.create(256, 64, false, Image.FORMAT_RGB8)
+	for x in 256:
+		var col := Color(stripes[int(x * stripes.size() / 256.0)])
+		for y in 64:
+			img.set_pixel(x, y, col)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.roughness = 0.35
+	m.rim_enabled = true
+	m.rim = 0.3
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.45
+	sm.height = 0.9
+	mi.mesh = sm
+	mi.material_override = m
+	b.add_child(mi)
+	add_child(b)
+	_tap_area(b, 0.75, {"kind": "ball"})
+	_balls.append(b)
+
+func _kick(b: RigidBody3D, dir: Vector3, power: float) -> void:
+	dir.y = 0.0
+	if dir.length() < 0.01:
+		dir = Vector3(randf() - 0.5, 0, randf() - 0.5)
+	b.apply_central_impulse(dir.normalized() * power + Vector3.UP * power * 0.45)
+	b.apply_torque_impulse(Vector3(randf() - 0.5, 0, randf() - 0.5) * 0.3)
 
 func _balloon_mat(hex: String) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -100,8 +150,9 @@ func _make_balloons() -> void:
 		n.position = base
 		add_child(n)
 		var col: Array = cols[i]
-		B.sphere(n, 0.42, _balloon_mat(col[1]), Vector3.ZERO, Vector3(1, 1.18, 1), 18)
-		B.cyl(n, 0.0, 0.07, 0.1, _balloon_mat(col[1]), Vector3(0, -0.52, 0), Vector3.ZERO, 8)
+		var bm := _balloon_mat(col[1])
+		B.sphere(n, 0.42, bm, Vector3.ZERO, Vector3(1, 1.18, 1), 14).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		B.cyl(n, 0.0, 0.07, 0.1, bm, Vector3(0, -0.52, 0), Vector3.ZERO, 6).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var string := B.cyl(n, 0.008, 0.008, 1.6, Mats.get_mat("white"), Vector3(0, -1.35, 0), Vector3.ZERO, 4)
 		string.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var l := B.label(n, str(i + 1), 0.012, Vector3(0, 0, 0), Color.WHITE, 10, Vector3.ZERO, true)
@@ -117,7 +168,7 @@ func _make_stars() -> void:
 		var n := Node3D.new()
 		n.position = p + Vector3(0, 0.9, 0)
 		add_child(n)
-		B.star(n, 0.38, Mats.get_mat("gold"))
+		B.star(n, 0.38, Mats.get_mat("gold")).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_tap_area(n, 0.7, {"kind": "star"})
 		_stars.append(n)
 
@@ -161,6 +212,14 @@ func _pop_fx(at: Vector3, col: Color, amount := 28) -> void:
 	p.emitting = true
 	get_tree().create_timer(2.0).timeout.connect(p.queue_free)
 
+## In lessons and the market the camera is close to a building: keep fliers and balloons out of shot.
+func set_town_focus(on: bool) -> void:
+	for c in _critters:
+		if c["mode"] == "fly":
+			c["node"].visible = on
+	for b in _balloons:
+		b["node"].visible = on and not b["popped"]
+
 # ---------------------------------------------------------------- taps
 ## Called by Main when a tap ray hits an Area3D with meta "play". Returns true when handled.
 func tap(a: Area3D) -> bool:
@@ -173,6 +232,12 @@ func tap(a: Area3D) -> bool:
 			_tap_star(a)
 		"fountain":
 			_tap_fountain()
+		"ball":
+			var b: RigidBody3D = a.get_parent()
+			var from: Vector3 = player.global_position if player != null else b.global_position + Vector3(0, 0, 1)
+			_kick(b, b.global_position - from, 3.2)
+			_kicks += 1
+			_say("Kick! That's %d kick%s. Walk into the ball to push it too!" % [_kicks, "" if _kicks == 1 else "s"])
 		_:
 			return false
 	return true
@@ -300,6 +365,16 @@ func _process(delta: float) -> void:
 	for s in _stars:
 		s.rotation.y += delta * 1.6
 		s.position.y = 0.9 + sin(_t * 2.0 + s.position.x) * 0.12
+	# the player can dribble the balls by walking into them; balls that leave the plaza come home
+	for b in _balls:
+		if player != null and player.visible:
+			var d: Vector3 = b.global_position - player.global_position
+			d.y = 0.0
+			if d.length() < 0.95 and b.linear_velocity.length() < 2.5:
+				_kick(b, d, 0.9)
+		if b.global_position.y < -3.0 or Vector2(b.global_position.x, b.global_position.z).length() > 26.0:
+			b.linear_velocity = Vector3.ZERO
+			b.global_position = Vector3(randf_range(-4, 4), 1.5, 9.5)
 	if _respawn_balloons > 0.0:
 		_respawn_balloons -= delta
 		if _respawn_balloons <= 0.0:

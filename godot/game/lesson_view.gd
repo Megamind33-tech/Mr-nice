@@ -204,6 +204,26 @@ func _shake(node: Control) -> void:
 	for d in [-10, 10, -6, 6, 0]:
 		tw.tween_property(node, "position:x", x + d, 0.05)
 
+## Small burst of confetti from a card the child got right.
+func _sparkle(card: Control) -> void:
+	var p := CPUParticles2D.new()
+	p.amount = 36
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.lifetime = 0.9
+	p.spread = 180.0
+	p.initial_velocity_min = 220.0
+	p.initial_velocity_max = 420.0
+	p.gravity = Vector2(0, 600)
+	p.scale_amount_min = 5.0
+	p.scale_amount_max = 9.0
+	p.color_ramp = Gradient.new()
+	p.color_ramp.colors = PackedColorArray([Color("f4c94a"), Color("2aa6a0"), Color("e85d75"), Color("7f9fd6")])
+	p.position = card.global_position - hud.journey.global_position + card.size / 2.0
+	hud.journey.add_child(p)
+	p.emitting = true
+	get_tree().create_timer(2.0).timeout.connect(p.queue_free)
+
 func _celebrate() -> void:
 	var p := CPUParticles2D.new()
 	p.amount = 70
@@ -318,6 +338,7 @@ func _on_answer(idx: int, card: Button) -> void:
 		_locked = true
 		Game.chime("ok")
 		_pulse(card)
+		_sparkle(card)
 		card.add_theme_stylebox_override("normal", UI.style(Color("bfe8c8")))
 		_say("Yes! That's %s." % Lessons.option_name(o))
 		if not await _wait(1.3, ep):
@@ -636,12 +657,22 @@ func _art_screen(kind: String) -> void:
 	var x0 := 840.0
 	if kind == "drawing":
 		var sizes := {"thin": 5.0, "medium": 10.0, "thick": 20.0}
-		var dot := {"thin": 16, "medium": 30, "thick": 50}
+		var dot := {"thin": 12, "medium": 24, "thick": 40}
 		var x := x0
 		for k in sizes:
-			var b := UI.button("●", "soft", Vector2(110, 64))
-			b.add_theme_font_size_override("font_size", dot[k])
-			b.tooltip_text = k
+			var b := UI.button("", "soft", Vector2(110, 64))
+			var d := Panel.new()
+			var ds := StyleBoxFlat.new()
+			ds.bg_color = UI.INK
+			ds.set_corner_radius_all(dot[k])
+			d.add_theme_stylebox_override("panel", ds)
+			d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			d.set_anchors_preset(Control.PRESET_CENTER)
+			d.offset_left = -dot[k] / 2.0
+			d.offset_right = dot[k] / 2.0
+			d.offset_top = -dot[k] / 2.0
+			d.offset_bottom = dot[k] / 2.0
+			b.add_child(d)
 			b.position = Vector2(x, 395)
 			b.pressed.connect(func(): _canvas.width = sizes[k])
 			hud.journey.add_child(b)

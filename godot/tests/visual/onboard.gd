@@ -78,6 +78,20 @@ func _ready() -> void:
 	ev.position = sp
 	main._unhandled_input(ev)
 	print("tap via screen popped=", tp._popped, " at ", sp)
+	var ball: RigidBody3D = tp._balls[0]
+	var y0 := ball.global_position
+	for a in tp.find_children("*", "Area3D", true, false):
+		if a.get_meta("kind") == "ball":
+			tp.tap(a)
+			break
+	await shot("O9b_kick", 0.35)
+	print("PERF draw_calls=", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		" objects=", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+		" prims=", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+		" vram_MB=", Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+		" static_MB=", Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0)
+	await get_tree().create_timer(1.5).timeout
+	print("ball moved ", y0.distance_to(ball.global_position))
 	main._start_lesson("studio")
 	await shot("O10_studio", 1.2)
 	main.lesson._art_screen("drawing")

@@ -56,6 +56,7 @@ func _ready() -> void:
 	home.hud = hud
 	screens.hud = hud
 	town_play.hud = hud
+	town_play.player = player
 	market.finished.connect(_on_market_finished)
 	home.exited.connect(_on_home_exited)
 	screens.child_picked.connect(_enter_town)
@@ -79,6 +80,7 @@ func _input_map() -> void:
 # ------------------------------------------------------------------ modes
 func show_profiles() -> void:
 	mode = "profiles"
+	town_play.set_town_focus(mode == "town" or mode == "profiles")
 	Game.child_id = ""
 	player.visible = false
 	player.enabled = false
@@ -109,6 +111,7 @@ func _enter_town(id: String) -> void:
 	hud.clear_screen()
 	rig.follow(player, true)
 	mode = "town"
+	town_play.set_town_focus(mode == "town" or mode == "profiles")
 	_session_t0 = Time.get_ticks_msec() / 1000.0
 	_rest_shown = false
 	hud.say("Hi %s! Tap a building to walk there — or use the stick." % c["name"], "Pico", 6.0)
@@ -158,16 +161,19 @@ func _interact(id: String) -> void:
 
 func _start_market() -> void:
 	mode = "market"
+	town_play.set_town_focus(mode == "town" or mode == "profiles")
 	hud.prompt.visible = false
 	market.start(JourneyModel.new(Game.store, Game.child_id))
 
 func _start_lesson(building: String) -> void:
 	mode = "lesson"
+	town_play.set_town_focus(mode == "town" or mode == "profiles")
 	hud.prompt.visible = false
 	lesson.start(LessonModel.new(Game.store, Game.child_id, building))
 
 func _on_lesson_finished() -> void:
 	mode = "town"
+	town_play.set_town_focus(mode == "town" or mode == "profiles")
 	var st := Game.state()
 	town.refresh(st["attempts"], st["awards"])
 	hud.say("Back in town! Your badges are on the Wonder Wall at home.", "Pico", 5.0)
@@ -175,6 +181,7 @@ func _on_lesson_finished() -> void:
 
 func _on_market_finished() -> void:
 	mode = "town"
+	town_play.set_town_focus(mode == "town" or mode == "profiles")
 	var st := Game.state()
 	town.refresh(st["attempts"], st["awards"])
 	hud.say("Back in town! Tap 'My home' to see your treasures.", "Pico", 5.0)
@@ -182,6 +189,7 @@ func _on_market_finished() -> void:
 
 func _enter_home() -> void:
 	mode = "home"
+	town_play.set_town_focus(mode == "town" or mode == "profiles")
 	hud.prompt.visible = false
 	hud.btn_home.visible = false
 	hud.btn_back.text = "← Out"
@@ -190,6 +198,7 @@ func _enter_home() -> void:
 
 func _on_home_exited() -> void:
 	mode = "town"
+	town_play.set_town_focus(mode == "town" or mode == "profiles")
 	hud.btn_home.visible = true
 	hud.btn_back.text = "← Players"
 	player.global_position = town.home_door + Vector3(0, 0, 0)

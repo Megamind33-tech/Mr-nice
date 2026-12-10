@@ -141,7 +141,22 @@ static func marigold() -> Node3D:
 	B.sphere(body, 0.07, Mats.get_mat("black"), Vector3(0, 0.51, 0.56), Vector3(1, 0.8, 0.8), 10)
 	B.box(body, Vector3(0.62, 0.34, 0.12), Mats.get_mat("apron"), Vector3(0, 0.2, 0.36))
 	B.box(body, Vector3(0.4, 0.2, 0.1), Mats.get_mat("apron"), Vector3(0, 0.45, 0.4))
+	batch_rig(body)
 	return n
+
+## Merges a character's meshes per moving part (arms, legs, head stay separately animatable).
+static func batch_rig(root: Node3D) -> void:
+	var movers: Array = []
+	for c in root.find_children("*", "Node3D", true, false):
+		if c is Node3D and not (c is MeshInstance3D) and (c.name.begins_with("arm") or c.name.begins_with("leg") or c.name == "head" or c.name == "body"):
+			movers.append(c)
+	movers.reverse()   # deepest first
+	for m in movers:
+		Batcher.bake(m)
+		m.set_meta("no_batch", true)
+	Batcher.bake(root)
+	for m in movers:
+		m.remove_meta("no_batch")
 
 # ---- Child avatar ------------------------------------------------------------------
 static func avatar(kind: String, hex: String) -> Node3D:
@@ -195,6 +210,7 @@ static func avatar(kind: String, hex: String) -> Node3D:
 		B.cyl(body, 0.04, 0.035, 0.5, fur, Vector3(0, 0.45, -0.25), Vector3(-35, 0, 0), 8)
 	elif kind == "rabbit":
 		B.sphere(body, 0.09, light, Vector3(0, 0.3, -0.22), Vector3.ONE, 10)
+	batch_rig(n)
 	return n
 
 static func animate_avatar(av: Node3D, t: float, moving: float) -> void:

@@ -57,8 +57,8 @@ func _build_environment() -> void:
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 55.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 42.0
 	add_child(sun)
 
 # ---------------------------------------------------------------- static world
@@ -187,6 +187,7 @@ static func yaw_to_center(p: Vector3) -> float:
 ## Rebuild buildings/gates for the child's current progress.
 func refresh(attempts: Array, awards: Dictionary) -> void:
 	for c in _dynamic.get_children():
+		_dynamic.remove_child(c)   # out of the tree now, so the batcher below never merges old buildings
 		c.queue_free()
 	interactables.clear()
 	_markers.clear()
@@ -204,6 +205,7 @@ func refresh(attempts: Array, awards: Dictionary) -> void:
 				_build_workshop(bs)
 			_:
 				_build_lesson_building(bs)
+	Batcher.bake(_dynamic)   # buildings: hundreds of meshes -> one per material
 
 func _spot_node(id: String, extra_yaw := 0.0) -> Node3D:
 	var n := Node3D.new()
@@ -322,6 +324,7 @@ func _build_market(ws: Array) -> void:
 	B.solid_box(n, Vector3(0.4, 3, 5), Vector3(3.9, 1.5, 0))
 	Batcher.bake(n)
 	marigold = Props.marigold()
+	marigold.set_meta("no_batch", true)
 	marigold.position = Vector3(0, 0.2, -0.45)
 	marigold.scale = Vector3.ONE * 1.25
 	n.add_child(marigold)

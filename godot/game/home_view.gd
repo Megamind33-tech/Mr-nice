@@ -20,7 +20,7 @@ func enter() -> void:
 	_build()
 	player.global_position = OFFSET + Vector3(0, 0, 3.6)
 	player.stop()
-	rig.offset = Vector3(0, 6.8, 8.2)
+	rig.offset = Vector3(0, 5.4, 6.6)
 	rig.follow(player, true)
 	hud.say("Welcome home! Tap anything to learn how you earned it.", "Pico", 6.0)
 

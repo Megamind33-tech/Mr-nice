@@ -209,6 +209,8 @@ def tree(name, seed, leaf_mats):
             r = 0.1
         v.radius = (r, r)
     t.modifiers.new("sub", "SUBSURF").levels = 1
+    dec = t.modifiers.new("dec", "DECIMATE")
+    dec.ratio = 0.4
     apply_mods(t)
     for v in t.data.vertices:  # bark wobble
         v.co += v.normal * noise.noise(v.co * 6.0) * 0.025
@@ -261,7 +263,7 @@ def lamp():
     blk = "black"
     parts = [
         lathe("post", [(.22, 0), (.22, .12), (.16, .18), (.16, .3), (.11, .42), (.09, .6), (.07, .7), (.065, 2.7),
-                       (.09, 2.78), (.09, 2.85), (.06, 2.9), (.06, 3.0), (.14, 3.05), (0, 3.08)], blk, 24),
+                       (.09, 2.78), (.09, 2.85), (.06, 2.9), (.06, 3.0), (.14, 3.05), (0, 3.08)], blk, 10),
         lathe("glass", [(.0, 3.05), (.2, 3.1), (.24, 3.5), (.16, 3.62), (0, 3.62)], "lamp_glow", 8),
         lathe("cap", [(.0, 3.6), (.3, 3.62), (.3, 3.66), (.12, 3.85), (.03, 3.95), (.05, 4.0), (0, 4.05)], blk, 8),
     ]
@@ -269,7 +271,7 @@ def lamp():
         a = i * math.tau / 4 + math.pi / 8
         parts.append(cube("strut%d" % i, (.025, .025, .5), (math.cos(a) * .24, math.sin(a) * .24, 3.35), blk, .005))
     for i in range(2):  # scroll brackets
-        bpy.ops.mesh.primitive_torus_add(major_radius=.12, minor_radius=.018, location=(0, 0, 2.7), rotation=(math.pi / 2, 0, i * math.pi / 2))
+        bpy.ops.mesh.primitive_torus_add(major_radius=.12, minor_radius=.018, major_segments=14, minor_segments=5, location=(0, 0, 2.7), rotation=(math.pi / 2, 0, i * math.pi / 2))
         o = bpy.context.object
         assign(o, blk)
         parts.append(o)
@@ -288,7 +290,7 @@ def bench():
         parts.append(cube("leg_f%d" % s, (.06, .06, .5), (x, -.2, .23), "black", .01))
         parts.append(cube("leg_b%d" % s, (.06, .06, .98), (x, .3, .47), "black", .01, (math.radians(-12), 0, 0)))
         parts.append(cube("rail%d" % s, (.06, .56, .05), (x, .05, .44), "black", .01))
-        bpy.ops.mesh.primitive_torus_add(major_radius=.17, minor_radius=.025, location=(x, -.12, .66), rotation=(0, math.pi / 2, 0))
+        bpy.ops.mesh.primitive_torus_add(major_radius=.17, minor_radius=.025, major_segments=14, minor_segments=5, location=(x, -.12, .66), rotation=(0, math.pi / 2, 0))
         o = bpy.context.object
         assign(o, "black")
         parts.append(o)
@@ -361,9 +363,9 @@ def chimney():
 def barrel():
     reset()
     prof = [(.0, 0), (.34, 0), (.4, .2), (.43, .45), (.4, .7), (.34, .9), (0, .9)]
-    parts = [lathe("staves", prof, "wood", 24)]
+    parts = [lathe("staves", prof, "wood", 16)]
     for z, r in ((.12, .39), (.45, .44), (.78, .39)):
-        bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=.02, location=(0, 0, z))
+        bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=.02, major_segments=20, minor_segments=5, location=(0, 0, z))
         o = bpy.context.object
         assign(o, "black")
         parts.append(o)
