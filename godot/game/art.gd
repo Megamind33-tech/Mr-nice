@@ -13,15 +13,22 @@ static func parts(asset: String) -> Array:
 		return _cache[asset]
 	var out: Array = []
 	var path := "res://art/%s.glb" % asset
-	var doc := GLTFDocument.new()
-	var state := GLTFState.new()
-	var err := doc.append_from_file(path, state)
-	if err == OK:
-		var scene := doc.generate_scene(state)
+	var scene: Node = null
+	# Exported builds (APK) only contain the imported scene, not the raw .glb.
+	if ResourceLoader.exists(path):
+		var ps := ResourceLoader.load(path) as PackedScene
+		if ps != null:
+			scene = ps.instantiate()
+	if scene == null:   # un-imported checkout: parse the glTF directly
+		var doc := GLTFDocument.new()
+		var state := GLTFState.new()
+		if doc.append_from_file(path, state) == OK:
+			scene = doc.generate_scene(state)
+	if scene != null:
 		_harvest(scene, Transform3D.IDENTITY, out)
 		scene.free()
 	else:
-		push_warning("Art: cannot load %s (%d)" % [path, err])
+		push_warning("Art: cannot load %s" % path)
 	_cache[asset] = out
 	return out
 
