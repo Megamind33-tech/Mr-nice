@@ -397,6 +397,7 @@ func _challenge_screen(m: Dictionary) -> void:
 func _topics_screen() -> void:
 	UI.clear(hud.journey)
 	_epoch += 1
+	hud.hide_bubble()
 	var shade := ColorRect.new()
 	shade.color = Color(0.17, 0.13, 0.25, 0.55)
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
