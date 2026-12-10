@@ -54,13 +54,7 @@ static func _collect(node: Node, xf: Transform3D, groups: Dictionary, victims: A
 					st0.begin(Mesh.PRIMITIVE_TRIANGLES)
 					groups["vc"] = st0
 				(groups["vc"] as SurfaceTool).append_from(_coloured(c.mesh, mat as StandardMaterial3D), 0, cx)
-			else:
-				if not groups.has(mat):
-					var st := SurfaceTool.new()
-					st.begin(Mesh.PRIMITIVE_TRIANGLES)
-					groups[mat] = st
-				(groups[mat] as SurfaceTool).append_from(c.mesh, 0, cx)
-			victims.append(c)
+				victims.append(c)
 		elif c is Node3D and not (c is CollisionObject3D) and c.get_meta("no_batch", false) == false:
 			_collect(c, xf * c.transform, groups, victims)
 
@@ -82,6 +76,26 @@ static func _coloured(mesh: Mesh, mat: StandardMaterial3D) -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = src[Mesh.ARRAY_NORMAL]
 	arrays[Mesh.ARRAY_COLOR] = cols
+	if src[Mesh.ARRAY_INDEX] != null and (src[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
+		arrays[Mesh.ARRAY_INDEX] = src[Mesh.ARRAY_INDEX]
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return am
+
+## Copy of surface 0 with one fixed vertex format (position, normal, UV, indices) so meshes from
+## different sources (primitives with tangents, SurfaceTool meshes without) merge safely.
+## Tangents are regenerated for the merged mesh.
+static func _plain_format(mesh: Mesh) -> ArrayMesh:
+	var src := mesh.surface_get_arrays(0)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = src[Mesh.ARRAY_VERTEX]
+	arrays[Mesh.ARRAY_NORMAL] = src[Mesh.ARRAY_NORMAL]
+	var uv = src[Mesh.ARRAY_TEX_UV]
+	if uv == null or (uv as PackedVector2Array).size() != (src[Mesh.ARRAY_VERTEX] as PackedVector3Array).size():
+		uv = PackedVector2Array()
+		uv.resize((src[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+	arrays[Mesh.ARRAY_TEX_UV] = uv
 	if src[Mesh.ARRAY_INDEX] != null and (src[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
 		arrays[Mesh.ARRAY_INDEX] = src[Mesh.ARRAY_INDEX]
 	var am := ArrayMesh.new()
