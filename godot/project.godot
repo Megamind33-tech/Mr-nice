@@ -33,4 +33,4 @@ textures/vram_compression/import_etc2_astc=true
 
 [little_genius]
 
-server_url="http://localhost:8080"
+server_url=""

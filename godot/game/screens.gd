@@ -7,6 +7,8 @@ signal child_picked(id: String)
 signal parent_closed
 
 var hud: Hud
+var _gate_back := Callable()
+var _where := ""   # which grown-up screen is open, so purchase updates can redraw it
 var _gate := {}
 var _msg := ""
 var _draft_name := ""
@@ -33,6 +35,7 @@ func _full_panel(inner: Control, width := 1000.0) -> Control:
 
 # ---------------------------------------------------------------- profiles
 func show_profiles() -> void:
+	_where = ""
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -92,8 +95,11 @@ func show_profiles() -> void:
 # ---------------------------------------------------------------- gate
 var _after_gate := Callable()
 
-func show_gate(after := Callable()) -> void:
+func show_gate(after := Callable(), back_to := Callable()) -> void:
+	hud.hide_bubble()
+	_where = ""
 	_after_gate = after
+	_gate_back = back_to
 	var a := randi_range(6, 9)
 	var b := randi_range(5, 8)
 	_gate = {"sum": a + b}
@@ -114,11 +120,11 @@ func show_gate(after := Callable()) -> void:
 				else:
 					show_parent()
 			else:
-				show_gate())
+				show_gate(_after_gate, _gate_back))
 		row.add_child(btn)
 	v.add_child(row)
 	var back := UI.button("← Back", "soft")
-	back.pressed.connect(show_profiles)
+	back.pressed.connect(func(): _gate_back.call() if _gate_back.is_valid() else show_profiles())
 	v.add_child(back)
 	hud.show_screen(_full_panel(v, 760))
 
@@ -219,7 +225,77 @@ func _line(placeholder: String, text := "", secret := false) -> LineEdit:
 	l.add_theme_font_size_override("font_size", 28)
 	return l
 
+## Child-facing note when a paid building is tapped: one big friendly card, the purchase sits behind the gate.
+func show_locked(title: String, close: Callable) -> void:
+	hud.hide_bubble()
+	_where = ""
+	var v := UI.vbox(18)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(UI.label("%s is waiting for you!" % title, 42, UI.INK, true))
+	v.add_child(UI.label("It opens with the full game. Ask a grown-up to have a look.", 30, UI.INK, true))
+	var row := UI.hbox(20)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var ok := UI.button("Keep playing", "teal", Vector2(300, 90))
+	ok.pressed.connect(close)
+	row.add_child(ok)
+	var gu := UI.button("Grown-ups", "soft", Vector2(260, 90))
+	gu.pressed.connect(func(): show_gate(show_unlock, _close))
+	row.add_child(gu)
+	v.add_child(row)
+	hud.show_screen(_full_panel(v, 900))
+
+## Behind the grown-up gate: what the purchase includes, the price, Buy and Restore.
+func show_unlock() -> void:
+	hud.hide_bubble()
+	_where = "unlock"
+	var v := UI.vbox(16)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	_full_game_rows(v)
+	var back := UI.button("Back to the game", "soft", Vector2(320, 70))
+	back.pressed.connect(_close)
+	v.add_child(back)
+	hud.show_screen(_full_panel(v, 1000))
+
+func _close() -> void:
+	_where = ""
+	hud.clear_screen()
+
+func _full_game_rows(v: VBoxContainer) -> void:
+	var shop := Shop.i
+	v.add_child(UI.label("Full game", 40))
+	if shop == null:
+		return
+	if shop.owned:
+		v.add_child(UI.label("Unlocked - thank you! All 8 buildings are open on this device.", 28))
+	else:
+		v.add_child(UI.label("Free: the town, home, the market, the Number Bank (maths) and the Story Library (reading). " +
+			"The full game opens six more buildings: shapes, time, science, art and music, history, and health. " +
+			"One payment, no subscription, no ads, no in-game shop for children.", 24))
+		var r := UI.hbox(12)
+		var buy := UI.button(("Unlock everything - %s" % shop.price) if shop.price != "" else "Unlock everything", "gold", Vector2(440, 70))
+		buy.pressed.connect(func(): shop.buy())
+		r.add_child(buy)
+		var rest := UI.button("Restore purchase", "soft", Vector2(280, 70))
+		rest.pressed.connect(func(): shop.restore())
+		r.add_child(rest)
+		v.add_child(r)
+	if shop.status != "":
+		v.add_child(UI.label(shop.status, 24, UI.TEAL if shop.owned else UI.INK))
+	if not shop.changed.is_connected(_on_shop_changed):
+		shop.changed.connect(_on_shop_changed)
+
+func _on_shop_changed() -> void:
+	# redraw whichever grown-up screen is showing the purchase rows
+	if hud.screen.get_child_count() == 0:
+		return
+	if _where == "unlock":
+		show_unlock()
+	elif _where == "parent":
+		show_parent()
+
 func show_parent() -> void:
+	_where = "parent"
+	hud.hide_bubble()
 	if _server_url == "":
 		_server_url = Game.sync_client.base
 	var sc := ScrollContainer.new()
@@ -228,6 +304,20 @@ func show_parent() -> void:
 	var v := UI.vbox(16)
 	v.custom_minimum_size.x = 1020
 	sc.add_child(v)
+	# --- full game
+	_full_game_rows(v)
+	# --- graphics
+	if Quality.i != null:
+		v.add_child(UI.label("Graphics", 40))
+		v.add_child(UI.label("If the game feels slow, choose Fast. It is picked automatically on first play.", 24))
+		var gr := UI.hbox(12)
+		for q in [[2, "Pretty"], [1, "Balanced"], [0, "Fast"]]:
+			var qb := UI.button(q[1], "teal" if Quality.i.level == q[0] else "soft", Vector2(220, 66))
+			qb.pressed.connect(func():
+				Quality.i.set_level(q[0])
+				show_parent())
+			gr.add_child(qb)
+		v.add_child(gr)
 	# --- account & sync
 	v.add_child(UI.label("Account & sync", 40))
 	var sess: Dictionary = Game.store.session()
@@ -269,6 +359,10 @@ func show_parent() -> void:
 			_server_url = srv.text.strip_edges()
 			_email = em.text.strip_edges()
 			Game.sync_client.base = _server_url
+			if _server_url == "":
+				_msg = "Enter the address of your family's sync server first (for example https://sync.example.com)."
+				show_parent()
+				return
 			if register and not consent.button_pressed:
 				_msg = "Please tick the parental consent box to create an account."
 				show_parent()

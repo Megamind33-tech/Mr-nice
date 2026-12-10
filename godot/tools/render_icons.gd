@@ -48,7 +48,7 @@ const ICONS := {
 	"art_icons/mouse": ["1f42d", false],
 }
 const FLAT := ["star", "heart", "coin", "cookie", "moon", "kite", "snowflake", "sunflower"]
-const PX := 192
+var PX := int(OS.get_environment("LG_ICON_PX")) if OS.get_environment("LG_ICON_PX") != "" else 192
 
 func _init() -> void:
 	await process_frame
@@ -97,7 +97,7 @@ func _init() -> void:
 		var img := vp.get_texture().get_image()
 		img.resize(PX, PX, Image.INTERPOLATE_LANCZOS)
 		var hex: String = ICONS[asset][0]
-		img.save_png(ProjectSettings.globalize_path("res://").path_join("../content-src/_art/%s.png" % hex))
+		img.save_png((OS.get_environment("LG_ICON_OUT") + "/%s.png" % hex) if OS.get_environment("LG_ICON_OUT") != "" else ProjectSettings.globalize_path("res://").path_join("../content-src/_art/%s.png" % hex))
 		done.append(hex)
 		holder.free()
 	print("ICONS ", done.size(), " ", done)

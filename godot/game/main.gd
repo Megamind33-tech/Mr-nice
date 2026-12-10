@@ -21,6 +21,8 @@ func _ready() -> void:
 	_input_map()
 	town = Town.new()
 	add_child(town)
+	add_child(Shop.new())
+	add_child(Quality.new())
 	town_play = TownPlay.new()
 	add_child(town_play)
 	player = Player.new()
@@ -148,7 +150,9 @@ func _interact(id: String) -> void:
 							if not unlocked:
 								hud.say(it["hint"], "Pico", 7.0)
 								Game.speak(it["hint"])
-					if unlocked:
+					if unlocked and not Shop.can_enter(id):
+						_locked_building(id)
+					elif unlocked:
 						_start_lesson(id)
 				_:
 					for it in town.interactables:
@@ -158,6 +162,13 @@ func _interact(id: String) -> void:
 		"home":
 			if id == "exit":
 				home.leave()
+
+## A paid building and the full game is not unlocked: tell the child kindly, offer the grown-up door.
+func _locked_building(id: String) -> void:
+	var title: String = Content.manifest()["buildings"][id]["title"]
+	var line := "The %s is part of the full game. Ask a grown-up! The Number Bank and Story Library are open to play." % title
+	Game.speak(line)
+	screens.show_locked(title, func(): hud.clear_screen())
 
 func _start_market() -> void:
 	mode = "market"

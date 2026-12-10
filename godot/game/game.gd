@@ -15,7 +15,7 @@ func _ready() -> void:
 	var s := store.session()
 	if not s.is_empty():
 		sync_client.token = s.get("token", "")
-	sync_client.base = ProjectSettings.get_setting("little_genius/server_url", "http://localhost:8080")
+	sync_client.base = ProjectSettings.get_setting("little_genius/server_url", "")
 
 func child() -> Dictionary:
 	return store.child(child_id)
@@ -29,9 +29,29 @@ func voice_on() -> bool:
 var _voice_id := ""
 
 ## Narration via the device's text-to-speech (captions are always shown too).
+## File name for a recorded line (docs/store/voice-script.csv lists them all).
+var _voice: AudioStreamPlayer = null
+
+## (see speak)
+static func voice_key(text: String) -> String:
+	return text.strip_edges().sha1_text().substr(0, 12)
+
 func speak(text: String) -> void:
 	if not voice_on() or DisplayServer.get_name() == "headless":
 		return
+	# A recorded voice line beats text-to-speech whenever one exists in res://voice/.
+	var rec := "res://voice/%s.ogg" % voice_key(text)
+	if ResourceLoader.exists(rec):
+		if DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+			DisplayServer.tts_stop()
+		if _voice == null:
+			_voice = AudioStreamPlayer.new()
+			add_child(_voice)
+		_voice.stream = load(rec)
+		_voice.play()
+		return
+	if _voice != null:
+		_voice.stop()
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
 		return
 	# Android's TTS engine starts asynchronously, so the voice list can be empty for

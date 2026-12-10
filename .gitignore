@@ -4,3 +4,9 @@ data/
 .scratch/
 dist/
 __pycache__/
+# Android gradle build: generated output and engine libraries (restored by docs/store/setup-android-build.sh)
+godot/android/build/build/
+godot/android/build/.gradle/
+godot/android/build/assetPacks/
+godot/android/build/assets/
+godot/android/build/libs/
