@@ -26,7 +26,6 @@ func state() -> Dictionary:
 func voice_on() -> bool:
 	return child().get("settings", {}).get("voice", true)
 
-var _voice_checked := false
 var _voice_id := ""
 
 ## Narration via the device's text-to-speech (captions are always shown too).
@@ -35,9 +34,16 @@ func speak(text: String) -> void:
 		return
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
 		return
-	if not _voice_checked:
-		_voice_checked = true
+	# Android's TTS engine starts asynchronously, so the voice list can be empty for
+	# the first second or two: keep looking until a voice appears.
+	if _voice_id == "":
 		var voices := DisplayServer.tts_get_voices_for_language("en")
+		if voices.is_empty():
+			for v in DisplayServer.tts_get_voices():
+				if str(v.get("language", "")).begins_with("en"):
+					voices.append(v["id"])
+		if voices.is_empty() and not DisplayServer.tts_get_voices().is_empty():
+			voices.append(DisplayServer.tts_get_voices()[0]["id"])
 		if not voices.is_empty():
 			_voice_id = voices[0]
 	if _voice_id == "":

@@ -37,21 +37,22 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.38
+	env.ambient_light_energy = 0.32
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.82
+	env.tonemap_exposure = 0.9
 	env.fog_enabled = true
 	env.fog_light_color = Color("d6e8ef")
-	env.fog_density = 0.0045
+	env.fog_density = 0.0022
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.08
+	env.adjustment_saturation = 1.18
+	env.adjustment_contrast = 1.1
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.light_color = Color("fff0d2")
-	sun.light_energy = 0.95
+	sun.light_energy = 1.1
 	sun.rotation_degrees = Vector3(-48, -35, 0)
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
@@ -243,21 +244,15 @@ func _house_box(parent: Node3D, w: float, h: float, d: float, wall: String, roof
 	B.box(parent, Vector3(w + 0.3, 0.3, d + 0.3), Mats.get_mat("stone"), Vector3(0, 0.15, 0))
 	B.box(parent, Vector3(w, h, d), Mats.get_mat(wall), Vector3(0, h / 2.0 + 0.1, 0))
 	B.roof(parent, w + 1.2, d + 1.4, d * 0.42, Mats.get_mat(roof), Vector3(0, h + 0.1, 0))
-	B.box(parent, Vector3(0.7, 1.8, 0.7), Mats.get_mat("stone"), Vector3(w * 0.28, h + d * 0.3, -d * 0.12))
+	Art.place(parent, "chimney", Vector3(w * 0.28, h + d * 0.12, -d * 0.12))
 	B.solid_box(parent, Vector3(w, h + 1.5, d), Vector3(0, (h + 1.5) / 2.0, 0))
 
 func _door(parent: Node3D, z: float, w := 1.2, h := 2.1) -> void:
-	B.box(parent, Vector3(w + 0.3, h + 0.2, 0.12), Mats.get_mat("stone"), Vector3(0, h / 2.0 + 0.2, z))
-	B.box(parent, Vector3(w, h, 0.16), Mats.get_mat("wood_dark"), Vector3(0, h / 2.0 + 0.2, z + 0.04))
-	B.sphere(parent, 0.06, Mats.get_mat("gold"), Vector3(w * 0.32, 1.2, z + 0.15), Vector3.ONE, 8)
+	Art.place(parent, "door", Vector3(0, 0.2, z + 0.06), 0.0, Vector3(w / 1.2, h / 2.1, 1.0))
 
 func _windows(parent: Node3D, xs: Array, z: float, y := 1.9) -> void:
 	for x in xs:
-		B.box(parent, Vector3(1.1, 1.0, 0.1), Mats.get_mat("wood"), Vector3(x, y, z))
-		B.box(parent, Vector3(0.9, 0.8, 0.12), Mats.get_mat("window_glow"), Vector3(x, y, z + 0.01))
-		B.box(parent, Vector3(0.06, 0.8, 0.14), Mats.get_mat("wood"), Vector3(x, y, z + 0.02))
-		B.box(parent, Vector3(0.9, 0.06, 0.14), Mats.get_mat("wood"), Vector3(x, y, z + 0.02))
-		B.box(parent, Vector3(1.3, 0.1, 0.25), Mats.get_mat("wood"), Vector3(x, y - 0.55, z + 0.1))
+		Art.place(parent, "window", Vector3(x, y, z + 0.04), 0.0, 0.8)
 
 func _padlock(parent: Node3D, pos: Vector3) -> void:
 	B.box(parent, Vector3(0.5, 0.4, 0.2), Mats.get_mat("gold"), pos)

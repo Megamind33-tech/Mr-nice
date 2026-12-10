@@ -64,8 +64,9 @@ static func _cobble() -> Image:
 	for cy in cells:
 		for cx in cells:
 			pts.append(Vector2((cx + 0.15 + rng.randf() * 0.7) / cells, (cy + 0.15 + rng.randf() * 0.7) / cells))
-			var g := 0.5 + rng.randf() * 0.18
-			cols.append(Color(g + 0.05, g, g - 0.08 + rng.randf() * 0.05))
+			var g := 0.4 + rng.randf() * 0.16
+			var warm := rng.randf() * 0.07
+			cols.append(Color(g + 0.06 + warm, g + 0.02 + warm * 0.5, g - 0.05))
 	var img := Image.create(size, size, true, Image.FORMAT_RGB8)
 	for y in size:
 		for x in size:
@@ -150,7 +151,9 @@ static func _wicker() -> Image:
 static func _make(id: String) -> StandardMaterial3D:
 	match id:
 		"cobble":
-			return _textured(_cobble(), 0.3, 0.88, 1.2)
+			var m := _textured(_cobble(), 0.3, 0.88, 1.2)
+			m.albedo_color = Color(0.8, 0.78, 0.75)
+			return m
 		"grass":
 			return _textured(_tint(_noise_img(256, 0.03, 3, 4), Color("6fa944"), Color("8cc152")), 0.1, 0.95, 0.0)
 		"hill":
@@ -280,6 +283,55 @@ static func _make(id: String) -> StandardMaterial3D:
 			return _col("f2d9a6", 0.95)
 		"rug3":
 			return _col("2aa6a0", 0.95)
+		# --- animal materials used by the Blender critters (art/*.glb)
+		"fur_brown":
+			var m := _col("9a6338", 0.9)
+			m.rim_enabled = true
+			m.rim = 0.3
+			return m
+		"fur_tan":
+			var m := _col("e0b07a", 0.9)
+			m.rim_enabled = true
+			m.rim = 0.3
+			return m
+		"fur_ginger":
+			var m := _col("e8913a", 0.9)
+			m.rim_enabled = true
+			m.rim = 0.3
+			return m
+		"fur_grey":
+			var m := _col("b9b4ae", 0.9)
+			m.rim_enabled = true
+			m.rim = 0.3
+			return m
+		"fur_cream":
+			return _col("fbf1df", 0.9)
+		"feather_yellow":
+			return _col("f6cf3c", 0.75)
+		"feather_white":
+			return _col("f7f3ea", 0.85)
+		"feather_blue":
+			return _col("4a90d9", 0.7)
+		"frog_green":
+			var m := _col("6cbf4a", 0.4)
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.5
+			return m
+		"red":
+			return _col("d7333f", 0.45)
+		"eye":
+			var m := _col("1c1626", 0.15)
+			m.clearcoat_enabled = true
+			m.clearcoat = 1.0
+			return m
+		"wing":
+			var m := _col("8fd3ff", 0.3)
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			return m
+		"wing_orange":
+			var m := _col("f28c28", 0.5)
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			return m
 	return _col("ff00ff")
 
 static func _fruit(hex: String) -> StandardMaterial3D:

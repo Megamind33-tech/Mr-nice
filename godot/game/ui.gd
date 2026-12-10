@@ -72,6 +72,9 @@ static func label(text: String, size := 30, color := INK, center := false) -> La
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Wrapping labels report no minimum width, so inside a shrink-to-fit
+	# container they collapse to one letter per line. Give them a sane width.
+	l.custom_minimum_size.x = minf(text.length() * size * 0.56, 1000.0)
 	if center:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return l

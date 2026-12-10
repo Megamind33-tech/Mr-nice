@@ -56,7 +56,7 @@ func show_profiles() -> void:
 	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	box.offset_top = 70
-	var ask := UI.label("Hello! Who is playing today?" if not kids.is_empty() else "Hello! I'm Pico. Ask a grown-up to add you!", 44, Color.WHITE, true)
+	var ask := UI.label("Hello! Who is playing today?" if not kids.is_empty() else "Hello! I'm Pico. Let's make your player!", 44, Color.WHITE, true)
 	ask.add_theme_color_override("font_outline_color", Color("14625f"))
 	ask.add_theme_constant_override("outline_size", 14)
 	box.add_child(ask)
@@ -73,6 +73,11 @@ func show_profiles() -> void:
 		b.add_theme_stylebox_override("hover", sb)
 		b.pressed.connect(func(): child_picked.emit(c["id"]))
 		row.add_child(b)
+	if kids.size() < 6:
+		var np := UI.button("+\nNew player" if not kids.is_empty() else "Make my player!", "gold", Vector2(210, 230) if not kids.is_empty() else Vector2(460, 150))
+		np.add_theme_font_size_override("font_size", 34 if not kids.is_empty() else 48)
+		np.pressed.connect(func(): show_gate(show_new_player))
+		row.add_child(np)
 	root.add_child(box)
 	var gu := UI.button("Grown-ups", "soft", Vector2(240, 76))
 	gu.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -85,7 +90,10 @@ func show_profiles() -> void:
 	hud.show_screen(root)
 
 # ---------------------------------------------------------------- gate
-func show_gate() -> void:
+var _after_gate := Callable()
+
+func show_gate(after := Callable()) -> void:
+	_after_gate = after
 	var a := randi_range(6, 9)
 	var b := randi_range(5, 8)
 	_gate = {"sum": a + b}
@@ -101,7 +109,10 @@ func show_gate() -> void:
 		btn.pressed.connect(func():
 			if o == _gate["sum"]:
 				_msg = ""
-				show_parent()
+				if _after_gate.is_valid():
+					_after_gate.call()
+				else:
+					show_parent()
 			else:
 				show_gate())
 		row.add_child(btn)
@@ -110,6 +121,93 @@ func show_gate() -> void:
 	back.pressed.connect(show_profiles)
 	v.add_child(back)
 	hud.show_screen(_full_panel(v, 760))
+
+# ---------------------------------------------------------------- new player
+const AVATAR_EMOJI := {"bear": "1f43b", "fox": "1f98a", "rabbit": "1f430", "cat": "1f431"}
+
+func show_new_player() -> void:
+	var v := UI.vbox(12)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(UI.label("Who is going to play?", 40, UI.INK, true))
+	var nm := _line("Type a first name or nickname", _draft_name)
+	nm.max_length = 24
+	nm.custom_minimum_size = Vector2(620, 76)
+	nm.add_theme_font_size_override("font_size", 38)
+	nm.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.text_changed.connect(func(t):
+		_draft_name = t
+		_msg = "")
+	var nc := CenterContainer.new()
+	nc.add_child(nm)
+	v.add_child(nc)
+	v.add_child(UI.label("Pick a friend", 28, UI.TEAL, true))
+	var ar := UI.hbox(22)
+	ar.alignment = BoxContainer.ALIGNMENT_CENTER
+	for a in AVATARS:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(124, 124)
+		b.focus_mode = Control.FOCUS_NONE
+		b.icon = Pic.emoji_texture(AVATAR_EMOJI[a])
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var sel: bool = a == _draft_avatar
+		var sb := UI.style(Color(_draft_color).lightened(0.35) if sel else Color("fffdf4"), 32)
+		sb.set_content_margin_all(18)
+		if sel:
+			sb.set_border_width_all(8)
+			sb.border_color = UI.TEAL
+		for st in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(st, sb)
+		b.pressed.connect(func():
+			_draft_avatar = a
+			_draft_name = nm.text
+			show_new_player())
+		ar.add_child(b)
+	v.add_child(ar)
+	v.add_child(UI.label("Pick a colour", 28, UI.TEAL, true))
+	var cr := UI.hbox(18)
+	cr.alignment = BoxContainer.ALIGNMENT_CENTER
+	for col in COLORS:
+		var cb := Button.new()
+		cb.custom_minimum_size = Vector2(80, 80)
+		cb.focus_mode = Control.FOCUS_NONE
+		var s := UI.style(Color(col), 48)
+		if col == _draft_color:
+			s.set_border_width_all(10)
+			s.border_color = UI.INK
+		for st in ["normal", "hover", "pressed"]:
+			cb.add_theme_stylebox_override(st, s)
+		cb.pressed.connect(func():
+			_draft_color = col
+			_draft_name = nm.text
+			show_new_player())
+		cr.add_child(cb)
+	v.add_child(cr)
+	if _msg != "":
+		v.add_child(UI.label(_msg, 30, Color("a1122a"), true))
+	var row := UI.hbox(24)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var back := UI.button("← Back", "soft", Vector2(220, 80))
+	back.pressed.connect(func():
+		_msg = ""
+		show_profiles())
+	row.add_child(back)
+	var go := UI.button("Let's play!", "gold", Vector2(360, 80))
+	go.add_theme_font_size_override("font_size", 40)
+	go.pressed.connect(func():
+		_draft_name = nm.text
+		if _draft_name.strip_edges() == "":
+			_msg = "Please type a name first."
+			show_new_player()
+			return
+		_msg = ""
+		var c := Game.store.create_child(_draft_name.strip_edges(), _draft_avatar, _draft_color)
+		_draft_name = ""
+		Game.try_sync()
+		child_picked.emit(c["id"]))
+	row.add_child(go)
+	v.add_child(row)
+	hud.show_screen(_full_panel(v, 1040))
 
 # ---------------------------------------------------------------- parent panel
 func _line(placeholder: String, text := "", secret := false) -> LineEdit:
@@ -154,7 +252,7 @@ func show_parent() -> void:
 		v.add_child(r)
 	else:
 		v.add_child(UI.label("Without an account, progress stays on this device only. Sign in to keep it safe and use other devices.", 26))
-		var srv := _line("Server address", _server_url)
+		var srv := _line("Sync server address (from your family server)", _server_url)
 		var em := _line("Email", _email)
 		var pw := _line("Password (8+ characters)", "", true)
 		v.add_child(srv)

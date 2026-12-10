@@ -52,6 +52,6 @@ export function social() {
   sets.forEach(([set, prompt, ans, say, band], si) => { for (let k = 0; k < 40; k++) { const r = rngFor(`hl${si}${k}`); const sel = shuffle(r, set).slice(0, 10); const all = [...new Set(set.map(x => x[1]))];
     const items = sel.map(([o, a], i) => mc(`h${o}${i}`, prompt, t(a), ans ? ans.filter(x => x !== a).concat(['never']).map(t) : shuffle(r, all.filter(x => x !== a)).slice(0, 4).map(t), { show: [e(o)], tier: 1 }));
     while (items.length < 9) { const j = items.length; const [o, a] = sel[j % sel.length]; items.push(mc(`w${j}${o}`, ans ? `Tap a picture that is "${a}".` : `Tap the picture for: ${a}.`, e(o), shuffle(r, set.map(x => x[0]).filter(x => x !== o && !(ans && set.find(y => y[0] === x)[1] === a))).slice(0, 4).map(e), { tier: 2 })); }
-    level(TS, { step: si, band, title: `${['Healthy food', 'Staying clean', 'Staying safe', 'Feelings'][si]} ${k + 1}`, objective: prompt, learn: { say, show: sel.slice(0, 3).map(x => e(x[0])), labels: sel.slice(0, 3).map(x => x[1]) }, items }); } });
+    level(TS, { step: si, band, title: `${['Healthy food', 'Staying clean', 'Staying safe', 'Feelings'][si]} ${k + 1}`, objective: prompt, learn: { say, show: sel.slice(0, 3).map(x => e(x[0])), labels: sel.slice(0, 3).map(x => ans ? (x[1] === 'yes' ? 'every day' : 'sometimes') : x[1]) }, items }); } });
   return [TC, TI, TH, TS];
 }

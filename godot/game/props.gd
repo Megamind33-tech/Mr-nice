@@ -208,53 +208,26 @@ static func animate_avatar(av: Node3D, t: float, moving: float) -> void:
 
 # ---- scenery -------------------------------------------------------------------------
 static func tree(parent: Node, pos: Vector3, s: float, seed_: int) -> Node3D:
-	var n := Node3D.new()
-	n.position = pos
-	n.scale = Vector3.ONE * s
-	parent.add_child(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_
-	B.cyl(n, 0.18, 0.3, 2.4, Mats.get_mat("trunk"), Vector3(0, 1.2, 0), Vector3.ZERO, 10)
-	var mats := [Mats.get_mat("leaf1"), Mats.get_mat("leaf2"), Mats.get_mat("leaf3")]
-	var blobs := [Vector3(0, 3.2, 0), Vector3(0.9, 2.7, 0.2), Vector3(-0.85, 2.8, -0.3), Vector3(0.1, 3.9, 0.3), Vector3(-0.2, 2.6, 0.9)]
-	for i in blobs.size():
-		var r := rng.randf_range(0.95, 1.35)
-		B.sphere(n, r, mats[i % 3], blobs[i], Vector3(1, 0.88, 1), 14)
-	return n
+	# Blender-modelled trees (art-src/blender/build_props.py), three variants + pines.
+	var kinds := ["tree_a", "tree_b", "tree_c", "tree_a", "pine"]
+	var k: String = kinds[absi(seed_) % kinds.size()]
+	return Art.place(parent, k, pos, float(absi(seed_) % 360), s * (1.15 if k == "pine" else 1.0))
 
 static func lamp_post(parent: Node, pos: Vector3) -> void:
-	var n := Node3D.new()
-	n.position = pos
-	parent.add_child(n)
-	B.cyl(n, 0.06, 0.1, 3.2, Mats.get_mat("black"), Vector3(0, 1.6, 0), Vector3.ZERO, 8)
-	B.cyl(n, 0.16, 0.12, 0.14, Mats.get_mat("black"), Vector3(0, 0.07, 0), Vector3.ZERO, 8)
-	B.sphere(n, 0.22, Mats.get_mat("lamp_glow"), Vector3(0, 3.35, 0), Vector3(1, 1.2, 1), 12)
-	B.cyl(n, 0.0, 0.3, 0.2, Mats.get_mat("black"), Vector3(0, 3.65, 0), Vector3.ZERO, 8)
+	var n := Art.place(parent, "lamp", pos)
 	B.solid_cyl(n, 0.15, 2.0, Vector3(0, 1, 0))
 
 static func bench(parent: Node, pos: Vector3, rot_y: float) -> void:
-	var n := Node3D.new()
-	n.position = pos
-	n.rotation_degrees.y = rot_y
-	parent.add_child(n)
-	var w := Mats.get_mat("wood")
-	B.box(n, Vector3(1.6, 0.08, 0.5), w, Vector3(0, 0.5, 0))
-	B.box(n, Vector3(1.6, 0.4, 0.07), w, Vector3(0, 0.82, -0.22), Vector3(-10, 0, 0))
-	for s in [-1, 1]:
-		B.box(n, Vector3(0.08, 0.5, 0.45), Mats.get_mat("black"), Vector3(s * 0.7, 0.25, 0))
+	var n := Art.place(parent, "bench", pos, rot_y + 180.0)
 	B.solid_box(n, Vector3(1.7, 0.9, 0.6), Vector3(0, 0.45, 0))
 
 static func fountain(parent: Node) -> MeshInstance3D:
 	var n := Node3D.new()
 	parent.add_child(n)
-	var st := Mats.get_mat("stone")
-	B.cyl(n, 3.2, 3.3, 0.7, st, Vector3(0, 0.35, 0), Vector3.ZERO, 36)
-	var water := B.cyl(n, 2.85, 2.85, 0.06, Mats.get_mat("water"), Vector3(0, 0.6, 0), Vector3.ZERO, 36)
-	B.cyl(n, 0.5, 0.7, 1.4, st, Vector3(0, 1.1, 0), Vector3.ZERO, 20)
-	B.cyl(n, 1.5, 0.6, 0.35, st, Vector3(0, 1.9, 0), Vector3.ZERO, 28)
-	B.cyl(n, 1.3, 1.3, 0.05, Mats.get_mat("water"), Vector3(0, 2.1, 0), Vector3.ZERO, 28)
-	B.cyl(n, 0.12, 0.2, 1.0, st, Vector3(0, 2.5, 0), Vector3.ZERO, 12)
-	B.sphere(n, 0.3, Mats.get_mat("water"), Vector3(0, 3.1, 0), Vector3(1, 1.3, 1), 14)
-	B.solid_cyl(n, 3.3, 1.2, Vector3(0, 0.6, 0))
+	Art.place(n, "fountain")
+	var water := B.cyl(n, 2.95, 2.95, 0.06, Mats.get_mat("water"), Vector3(0, 0.62, 0), Vector3.ZERO, 36)
+	B.cyl(n, 1.38, 1.38, 0.05, Mats.get_mat("water"), Vector3(0, 2.12, 0), Vector3.ZERO, 28)
+	B.sphere(n, 0.22, Mats.get_mat("water"), Vector3(0, 3.2, 0), Vector3(1, 1.3, 1), 14)
+	B.solid_cyl(n, 3.4, 1.2, Vector3(0, 0.6, 0))
 	n.name = "Fountain"
 	return water

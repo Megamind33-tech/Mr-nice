@@ -15,10 +15,14 @@ var _near_id := ""
 var _session_t0 := 0.0
 var _rest_shown := false
 
+var town_play: TownPlay
+
 func _ready() -> void:
 	_input_map()
 	town = Town.new()
 	add_child(town)
+	town_play = TownPlay.new()
+	add_child(town_play)
 	player = Player.new()
 	add_child(player)
 	rig = CameraRig.new()
@@ -51,6 +55,7 @@ func _ready() -> void:
 	home.companion = companion
 	home.hud = hud
 	screens.hud = hud
+	town_play.hud = hud
 	market.finished.connect(_on_market_finished)
 	home.exited.connect(_on_home_exited)
 	screens.child_picked.connect(_enter_town)
@@ -232,6 +237,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	var hit := space.intersect_ray(q)
 	if not hit.is_empty():
 		var a: Node = hit["collider"]
+		if mode == "town" and a.has_meta("play") and town_play.tap(a):
+			return
 		if mode == "town" and a.has_meta("id"):
 			var id: String = a.get_meta("id")
 			for it in town.interactables:

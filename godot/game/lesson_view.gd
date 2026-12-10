@@ -155,6 +155,43 @@ func _show_row(show: Array, max_px: float) -> Control:
 		g.add_child(pc)
 	return g
 
+## Question area. One or two pictures: a big framed picture on the left, answers on the right
+## (phones are wide and short). Many pictures (counting): a row above slightly smaller answers.
+## Returns [options HBox, option picture size].
+func _question_layout(q: Dictionary) -> Array:
+	var c := _center_below_bubble()
+	var show: Array = q["show"]
+	var n_opt: int = q["options"].size()
+	if not show.is_empty() and show.size() <= 2:
+		var row := UI.hbox(56)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		c.add_child(row)
+		var frame := UI.panel()
+		frame.add_theme_stylebox_override("panel", UI.style(Color("fff6dc"), 36))
+		var inner := MarginContainer.new()
+		for side in ["left", "right", "top", "bottom"]:
+			inner.add_theme_constant_override("margin_" + side, 18)
+		frame.add_child(inner)
+		inner.add_child(_show_row(show, 250.0 if show.size() == 1 else 150.0))
+		row.add_child(frame)
+		var h := UI.hbox(22)
+		h.alignment = BoxContainer.ALIGNMENT_CENTER
+		h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(h)
+		return [h, 190.0 if n_opt <= 3 else 160.0]
+	var v := UI.vbox(18)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	c.add_child(v)
+	if not show.is_empty():
+		var wrap := CenterContainer.new()
+		wrap.add_child(_show_row(show, 110))
+		v.add_child(wrap)
+	var h := UI.hbox(26)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(h)
+	return [h, (160.0 if not show.is_empty() else 200.0) if n_opt <= 4 else 150.0]
+
 func _pulse(node: Control) -> void:
 	node.pivot_offset = node.size / 2.0
 	var tw := create_tween()
@@ -256,20 +293,12 @@ func _practise_screen() -> void:
 	if model.step == "review" and model.q_no == 0:
 		lead = "Memory check! Let's see what you remember. "
 	_say(lead + q["prompt"])
-	var c := _center_below_bubble()
-	var v := UI.vbox(18)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	c.add_child(v)
-	if not q["show"].is_empty():
-		var wrap := CenterContainer.new()
-		wrap.add_child(_show_row(q["show"], 110))
-		v.add_child(wrap)
-	var h := UI.hbox(26)
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(h)
+	var lay := _question_layout(q)
+	var h: HBoxContainer = lay[0]
+	var opx: float = lay[1]
 	for i in q["options"].size():
 		var o: Dictionary = q["options"][i]
-		var card := _card(o, 170, "", _fit_text(q["options"]))
+		var card := _card(o, opx, "", _fit_text(q["options"]))
 		card.pressed.connect(func(): _on_answer(i, card))
 		h.add_child(card)
 		_cards[i] = card
@@ -321,19 +350,11 @@ func _apply_screen() -> void:
 func _challenge_screen(m: Dictionary) -> void:
 	var q: Dictionary = m["q"]
 	_say("Challenge time! " + q["prompt"])
-	var c := _center_below_bubble()
-	var v := UI.vbox(18)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	c.add_child(v)
-	if not q["show"].is_empty():
-		var wrap := CenterContainer.new()
-		wrap.add_child(_show_row(q["show"], 110))
-		v.add_child(wrap)
-	var h := UI.hbox(26)
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(h)
+	var lay := _question_layout(q)
+	var h: HBoxContainer = lay[0]
+	var opx: float = lay[1]
 	for i in q["options"].size():
-		var card := _card(q["options"][i], 170, "", _fit_text(q["options"]))
+		var card := _card(q["options"][i], opx, "", _fit_text(q["options"]))
 		card.pressed.connect(func():
 			if _locked:
 				return
@@ -543,16 +564,16 @@ const PALETTE := ["red", "blue", "yellow", "green", "orange", "purple", "pink", 
 func _build_art_ui(kind: String, hint_regions: Array, m: Dictionary) -> void:
 	_canvas = ArtCanvas.new()
 	_canvas.mode = "paint" if kind == "painting" else "draw"
-	_canvas.custom_minimum_size = Vector2(600, 450)
-	_canvas.position = Vector2(40, 235 if not m.is_empty() else 110)
-	_canvas.size = Vector2(600, 450) if m.is_empty() else Vector2(520, 390)
+	_canvas.custom_minimum_size = Vector2(400, 300)
+	_canvas.position = Vector2(30, 235 if not m.is_empty() else 100)
+	_canvas.size = Vector2(760, 570) if m.is_empty() else Vector2(560, 420)
 	hud.journey.add_child(_canvas)
 	_palette.clear()
 	var g := GridContainer.new()
 	g.columns = 4
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 10)
-	g.position = Vector2(700, 235 if not m.is_empty() else 110)
+	g.position = Vector2(840 if m.is_empty() else 640, 235 if not m.is_empty() else 100)
 	hud.journey.add_child(g)
 	for id in PALETTE:
 		var b := UI.button("", "soft", Vector2(80, 80))
@@ -611,26 +632,30 @@ func _art_screen(kind: String) -> void:
 	title.offset_right = -20
 	hud.journey.add_child(title)
 	_build_art_ui(kind, [], {})
-	var y := 480.0
+	var y := 470.0
+	var x0 := 840.0
 	if kind == "drawing":
-		var sizes := {"Thin": 5.0, "Medium": 10.0, "Thick": 20.0}
-		var x := 700.0
+		var sizes := {"thin": 5.0, "medium": 10.0, "thick": 20.0}
+		var dot := {"thin": 16, "medium": 30, "thick": 50}
+		var x := x0
 		for k in sizes:
-			var b := UI.button(k, "soft", Vector2(150, 64))
-			b.position = Vector2(x, 410)
+			var b := UI.button("●", "soft", Vector2(110, 64))
+			b.add_theme_font_size_override("font_size", dot[k])
+			b.tooltip_text = k
+			b.position = Vector2(x, 395)
 			b.pressed.connect(func(): _canvas.width = sizes[k])
 			hud.journey.add_child(b)
-			x += 165.0
-	var undo := UI.button("Undo", "soft", Vector2(150, 64))
-	undo.position = Vector2(700, y)
+			x += 122.0
+	var undo := UI.button("Undo", "soft", Vector2(170, 64))
+	undo.position = Vector2(x0, y)
 	undo.pressed.connect(func(): _canvas.undo())
 	hud.journey.add_child(undo)
-	var clear := UI.button("Clear", "soft", Vector2(150, 64))
-	clear.position = Vector2(860, y)
+	var clear := UI.button("Clear", "soft", Vector2(170, 64))
+	clear.position = Vector2(x0 + 186, y)
 	clear.pressed.connect(func(): _canvas.clear_all())
 	hud.journey.add_child(clear)
 	var save := UI.button("Save to my wall", "teal", Vector2(310, 80))
-	save.position = Vector2(700, y + 90)
+	save.position = Vector2(x0, y + 86)
 	save.pressed.connect(func():
 		if _canvas.is_blank():
 			Game.speak("Draw something first!")
