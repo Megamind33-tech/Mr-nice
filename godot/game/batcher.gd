@@ -25,12 +25,18 @@ static func bake(root: Node3D) -> int:
 		v.get_parent().remove_child(v)
 		v.queue_free()
 	for key in groups:
-		var st: SurfaceTool = groups[key]
 		var mat: Material = shared_material() if key is String else key
-		if mat is BaseMaterial3D and mat.normal_enabled:
-			st.generate_tangents()
 		var mi := MeshInstance3D.new()
-		mi.mesh = st.commit()
+		if groups[key] is SurfaceTool:
+			mi.mesh = (groups[key] as SurfaceTool).commit()
+		else:
+			var arr := []
+			arr.resize(Mesh.ARRAY_MAX)
+			arr[Mesh.ARRAY_VERTEX] = groups[key][0]
+			arr[Mesh.ARRAY_NORMAL] = groups[key][1]
+			var am := ArrayMesh.new()
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			mi.mesh = am
 		mi.material_override = mat
 		root.add_child(mi)
 	return groups.size()
@@ -54,6 +60,11 @@ static func _collect(node: Node, xf: Transform3D, groups: Dictionary, victims: A
 					st0.begin(Mesh.PRIMITIVE_TRIANGLES)
 					groups["vc"] = st0
 				(groups["vc"] as SurfaceTool).append_from(_coloured(c.mesh, mat as StandardMaterial3D), 0, cx)
+				victims.append(c)
+			elif mat is StandardMaterial3D and mat.uv1_world_triplanar and c.mesh.get_surface_count() == 1:
+				if not groups.has(mat):
+					groups[mat] = [PackedVector3Array(), PackedVector3Array()]
+				_append_flat(groups[mat], c.mesh, cx)
 				victims.append(c)
 		elif c is Node3D and not (c is CollisionObject3D) and c.get_meta("no_batch", false) == false:
 			_collect(c, xf * c.transform, groups, victims)
@@ -101,3 +112,28 @@ static func _plain_format(mesh: Mesh) -> ArrayMesh:
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return am
+
+## Textured meshes use world-space triplanar UVs, so only positions and normals are needed.
+## Every mesh is expanded to a plain triangle list, so indexed and unindexed sources mix safely.
+static func _append_flat(dst: Array, mesh: Mesh, xf: Transform3D) -> void:
+	var src := mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
+	var nr = src[Mesh.ARRAY_NORMAL]
+	var idx = src[Mesh.ARRAY_INDEX]
+	var basis := xf.basis.inverse().transposed()
+	var order := PackedInt32Array()
+	if idx != null and (idx as PackedInt32Array).size() > 0:
+		order = idx
+	else:
+		order.resize(v.size())
+		for i in v.size():
+			order[i] = i
+	var has_n: bool = nr != null and (nr as PackedVector3Array).size() == v.size()
+	for t in range(0, order.size() - 2, 3):
+		var a := xf * v[order[t]]
+		var b := xf * v[order[t + 1]]
+		var c := xf * v[order[t + 2]]
+		var fn := (c - a).cross(b - a).normalized()
+		for k in 3:
+			dst[0].append([a, b, c][k])
+			dst[1].append((basis * nr[order[t + k]]).normalized() if has_n else fn)

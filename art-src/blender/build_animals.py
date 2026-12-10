@@ -238,7 +238,39 @@ def ladybird():
     export_parts({"body": body, "wing_l": wl, "wing_r": wr}, "ladybird")
 
 
+def bear():
+    reset()
+    body = [sph("torso", .34, (0, 0, .55), "fur_brown", (1.1, 1.3, 1.0)),
+            sph("belly", .22, (0, -.25, .5), "fur_tan", (1.1, .8, 1.0)),
+            sph("head", .28, (0, -.45, .92), "fur_brown"),
+            sph("muzzle", .13, (0, -.68, .86), "fur_tan", (1.1, 1, .8)),
+            sph("nose", .05, (0, -.8, .9), "eye", seg=12)]
+    body += eyes(.11, -.68, 1.0, .045)
+    for s in (-1, 1):
+        body.append(sph("ear%d" % s, .09, (s * .2, -.42, 1.17), "fur_brown", (1, .6, 1)))
+        body.append(sph("earin%d" % s, .05, (s * .2, -.47, 1.17), "fur_tan", (1, .5, 1), seg=10))
+    la, lb = legs((-.17, .17), (-.24, .26), .36, .1, "fur_brown", "fur_brown")
+    tail = [sph("tail", .07, (0, .45, .6), "fur_brown", seg=10)]
+    export_parts({"body": body, "legs_a": la, "legs_b": lb, "tail": tail}, "bear")
+
+
+def fox():
+    reset()
+    body = [sph("torso", .25, (0, 0, .45), "fur_ginger", (1, 1.5, .95)),
+            sph("chest", .16, (0, -.3, .47), "fur_cream", (1.1, .8, 1.0)),
+            sph("head", .23, (0, -.45, .78), "fur_ginger"),
+            cone("snout", .12, .03, .26, (0, -.66, .73), "fur_cream", (math.radians(90), 0, 0)),
+            sph("nose", .035, (0, -.79, .73), "eye", seg=10)]
+    body += eyes(.09, -.6, .85, .042)
+    for s in (-1, 1):
+        body.append(cone("ear%d" % s, .1, .0, .22, (s * .13, -.42, 1.02), "fur_ginger", (0, s * .2, 0), 4))
+    la, lb = legs((-.12, .12), (-.22, .24), .32, .06, "fur_brown", "fur_brown")
+    tail = [sph("tail", .13, (0, .5, .55), "fur_ginger", (.9, 2.2, .9)),
+            sph("tailtip", .09, (0, .78, .62), "fur_cream", (1, 1.2, 1), seg=12)]
+    export_parts({"body": body, "legs_a": la, "legs_b": lb, "tail": tail}, "fox")
+
+
 if __name__ == "__main__":
-    for f in (dog, cat, rabbit, duck, chicken, frog, butterfly, bee, bird, ladybird):
+    for f in (dog, cat, rabbit, duck, chicken, frog, butterfly, bee, bird, ladybird, bear, fox):
         f()
     print("DONE")
