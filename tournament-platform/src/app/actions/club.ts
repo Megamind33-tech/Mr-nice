@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { requireClub } from "@/lib/guard";
-import { TEMPLATE_IDS } from "@/components/club-templates/meta";
+import { SKIN_IDS } from "@/components/club-site/theme";
 import { ageOn } from "@/lib/slug";
 import { rawValues } from "@/lib/form";
 import type { FormState } from "./auth";
@@ -15,7 +15,7 @@ const clubSchema = z.object({
   city: z.string().trim().max(60).optional(),
   country: z.string().trim().max(60).optional(),
   accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Pick a valid colour."),
-  template: z.enum(TEMPLATE_IDS as [string, ...string[]], { message: "Choose a website design." }),
+  template: z.enum(SKIN_IDS as [string, ...string[]], { message: "Choose a website design." }),
 });
 
 export async function updateClub(_prev: FormState, formData: FormData): Promise<FormState> {

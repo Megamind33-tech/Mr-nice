@@ -3,7 +3,7 @@ import { useActionState } from "react";
 import { addPlayer, updateClub } from "@/app/actions/club";
 import type { FormState } from "@/app/actions/auth";
 import { Field, FormError, Submit } from "@/components/form-bits";
-import { TEMPLATES, type TemplateId } from "@/components/club-templates/meta";
+import { SKINS, asSkin, type SkinId } from "@/components/club-site/theme";
 
 type Club = { about: string | null; city: string | null; country: string | null; accent: string; template: string };
 
@@ -26,20 +26,17 @@ export function ClubSettingsForm({ club }: { club: Club }) {
       </div>
       <fieldset className="grid gap-3">
         <legend className="mb-1 text-sm font-semibold text-white/80">Website design</legend>
-        <div className="grid grid-cols-2 gap-3">
-          {(Object.keys(TEMPLATES) as TemplateId[]).map((id) => {
-            const t = TEMPLATES[id];
-            return (
-              <label key={id} className="group relative cursor-pointer">
-                <input type="radio" name="template" value={id} defaultChecked={(v.template ?? club.template) === id} className="peer sr-only" />
-                <span className="block border-2 border-white/15 p-3 transition peer-checked:border-[#00ff85] peer-checked:bg-[#00ff85]/10 peer-focus-visible:outline-2 peer-focus-visible:outline-[#00ff85] group-hover:border-white/40">
-                  <span className="block h-16 border border-white/10" style={{ background: t.bg }}><span className="m-2 block h-2 w-1/2" style={{ background: v.accent ?? club.accent }} /><span className="mx-2 block h-1.5 w-3/4 opacity-50" style={{ background: t.fg }} /></span>
-                  <span className="display mt-2 block text-xl">{t.label}</span>
-                  <span className="block text-xs text-white/55">{t.blurb}</span>
-                </span>
-              </label>
-            );
-          })}
+        <div className="grid gap-3 sm:grid-cols-3">
+          {(Object.keys(SKINS) as SkinId[]).map((id) => (
+            <label key={id} className="group relative cursor-pointer">
+              <input type="radio" name="template" value={id} defaultChecked={asSkin(v.template ?? club.template) === id} className="peer sr-only" />
+              <span className="block border-2 border-white/15 p-2 transition peer-checked:border-[#00ff85] peer-checked:bg-[#00ff85]/10 peer-focus-visible:outline-2 peer-focus-visible:outline-[#00ff85] group-hover:border-white/40">
+                <SkinThumb id={id} accent={v.accent ?? club.accent} />
+                <span className="display mt-2 block text-xl">{SKINS[id].label}</span>
+                <span className="block text-xs text-white/55">{SKINS[id].blurb}</span>
+              </span>
+            </label>
+          ))}
         </div>
       </fieldset>
       <Submit pendingText="Saving...">Save website</Submit>
@@ -72,4 +69,11 @@ export function AddPlayerForm() {
       <Submit pendingText="Adding...">Add player</Submit>
     </form>
   );
+}
+
+function SkinThumb({ id, accent }: { id: SkinId; accent: string }) {
+  const bar = <span className="block h-1.5 w-full" style={{ background: accent }} />;
+  if (id === "stadium") return <span aria-hidden className="block h-24 bg-black p-1.5">{bar}<span className="mt-1 block h-10 bg-white/15" /><span className="mx-auto mt-1.5 block h-2 w-2/3 bg-white" /><span className="mt-1.5 flex gap-1"><i className="h-5 flex-1 bg-white/25" /><i className="h-5 flex-1 bg-white/25" /><i className="h-5 flex-1 bg-white/25" /></span></span>;
+  if (id === "broadcast") return <span aria-hidden className="block h-24 p-1.5" style={{ background: "#0b2a5b" }}><span className="block h-2.5 bg-white" /><span className="mt-1.5 flex gap-1"><i className="h-14 flex-[2] bg-white/30" /><i className="flex h-14 flex-1 flex-col gap-1"><b className="flex-1 bg-white/30" /><b className="flex-1 bg-white/30" /></i><i className="h-14 flex-1 bg-white" /></span></span>;
+  return <span aria-hidden className="block h-24 bg-white p-1.5"><span className="block h-1.5 bg-black" /><span className="mt-1 block h-10 bg-black/70" /><span className="-mt-2 mx-2 block h-3 bg-white shadow" style={{ borderTop: `2px solid ${accent}` }} /><span className="mt-1.5 flex gap-1"><i className="h-5 flex-1 bg-black/10" /><i className="h-5 flex-1 bg-black/10" /><i className="h-5 flex-1 bg-black/10" /></span></span>;
 }

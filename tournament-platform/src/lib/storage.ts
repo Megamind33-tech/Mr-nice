@@ -11,7 +11,7 @@ import { Readable } from "node:stream";
 export type Opened = { stream: Readable; size: number; start: number; end: number };
 
 const ROOT = process.env.UPLOAD_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), ".data", "uploads");
-const KEY_RE = /^[a-f0-9-]{36}\.(mp4|webm|mov)$/;
+const KEY_RE = /^[a-f0-9-]{36}\.(mp4|webm|mov|jpg|png|webp)$/;
 
 function filePath(key: string) {
   if (!KEY_RE.test(key)) throw new Error("Invalid storage key");

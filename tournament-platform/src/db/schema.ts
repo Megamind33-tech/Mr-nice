@@ -24,9 +24,21 @@ export const clubs = pgTable("clubs", {
   about: text("about"),
   accent: text("accent").notNull().default("#00ff85"),
   plan: text("plan").notNull().default("free"), // "free" | "premium"
-  /** Website template: "noir" | "heritage" | "matchday" | "electric" */
-  template: text("template").notNull().default("noir"),
+  /** Website skin: "stadium" | "broadcast" | "clean" */
+  template: text("template").notNull().default("stadium"),
   customDomain: text("custom_domain").unique(), // premium only
+  tagline: text("tagline"),
+  logoKey: text("logo_key"),
+  heroKey: text("hero_key"),
+  /** Public contact details shown on the club site. */
+  email: text("email"),
+  phone: text("phone"),
+  address: text("address"),
+  /** JSON object of social links: facebook, instagram, x, youtube, tiktok, whatsapp. */
+  social: text("social"),
+  /** Shown to buyers after they place an order (for example mobile money number or bank details). */
+  payInstructions: text("pay_instructions"),
+  currency: text("currency").notNull().default("USD"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -41,6 +53,9 @@ export const players = pgTable("players", {
   guardianConsent: boolean("guardian_consent").notNull().default(false),
   /** The club is open to offers: clubs can contact them about this player. */
   openToOffers: boolean("open_to_offers").notNull().default(false),
+  /** Which side of the club: "first" | "women" | "academy". */
+  team: text("team").notNull().default("first"),
+  photoKey: text("photo_key"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -92,5 +107,84 @@ export const inquiries = pgTable("inquiries", {
   toClubId: uuid("to_club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
   playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
   message: text("message").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const posts = pgTable("posts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  category: text("category").notNull().default("News"),
+  body: text("body").notNull(),
+  imageKey: text("image_key"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const products = pgTable("products", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  priceCents: integer("price_cents").notNull(),
+  imageKey: text("image_key"),
+  /** Comma separated, for example "S,M,L,XL". Empty means one size. */
+  sizes: text("sizes"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/** A ticketed match or event. */
+export const ticketEvents = pgTable("ticket_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  opponent: text("opponent"),
+  startsAt: timestamp("starts_at").notNull(),
+  venue: text("venue"),
+  priceCents: integer("price_cents").notNull(),
+  capacity: integer("capacity"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const campaigns = pgTable("campaigns", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  goalCents: integer("goal_cents"),
+  imageKey: text("image_key"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const sponsors = pgTable("sponsors", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  url: text("url"),
+  logoKey: text("logo_key"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/**
+ * A request to buy a product or ticket or to give a donation. Online card payment is not wired yet:
+ * the club sees the request, the buyer sees the club's payment instructions, and the club marks it paid.
+ */
+export const orders = pgTable("orders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // "product" | "ticket" | "donation"
+  itemId: uuid("item_id"),
+  itemName: text("item_name").notNull(),
+  size: text("size"),
+  quantity: integer("quantity").notNull().default(1),
+  amountCents: integer("amount_cents").notNull(),
+  currency: text("currency").notNull(),
+  buyerName: text("buyer_name").notNull(),
+  buyerEmail: text("buyer_email").notNull(),
+  buyerPhone: text("buyer_phone"),
+  note: text("note"),
+  status: text("status").notNull().default("requested"), // requested | paid | fulfilled | cancelled
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });

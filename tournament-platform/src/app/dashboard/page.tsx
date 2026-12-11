@@ -11,6 +11,7 @@ import { getInbox, getAwaitingConfirmation, getClubByOwner, getClubMatches, getC
 import { deleteMatch } from "@/app/actions/match";
 import { toggleOpenToOffers } from "@/app/actions/market";
 import { removePlayer } from "@/app/actions/club";
+import { setPlayerTeam } from "@/app/actions/site";
 import { ageOn } from "@/lib/slug";
 import { BRAND } from "@/lib/brand";
 
@@ -45,9 +46,12 @@ async function Dashboard() {
           <p className="display text-lg text-[#00ff85]">Team HQ</p>
           <h1 className="display text-5xl md:text-6xl">{club.name}</h1>
         </div>
+        <div className="flex flex-wrap gap-3">
+        <Link href="/dashboard/site" className="display bg-[#00ff85] px-5 py-2.5 text-lg text-[#2a0a33] hover:bg-white">Website, shop and tickets</Link>
         <Link href={`/clubs/${club.slug}`} className="display inline-flex items-center gap-2 border border-white/50 px-5 py-2.5 text-lg hover:border-[#00ff85] hover:text-[#00ff85]">
           View my website <ExternalLink className="size-4" />
         </Link>
+        </div>
       </div>
       <p className="mt-3 text-sm text-white/60">Your free website address: <b className="text-white">/clubs/{club.slug}</b> (becomes {club.slug}.{BRAND.domain} when the domain is connected)</p>
 
@@ -135,6 +139,7 @@ async function Dashboard() {
                     <div className="text-sm text-white/60">{p.position} · Age {age}</div>
                   </div>
                   {hidden && <span className="flex items-center gap-1 bg-[#ff2d78]/20 px-3 py-1 text-xs font-semibold text-[#ff8fb5]"><EyeOff className="size-3" />Hidden: guardian consent needed</span>}
+                  <form action={setPlayerTeam.bind(null, p.id, p.team === "first" ? "women" : p.team === "women" ? "academy" : "first")}><button title="Change team" className="display border border-white/25 px-3 py-1 text-sm uppercase text-white/70 hover:border-[#00ff85]">{p.team === "first" ? "Men" : p.team === "women" ? "Women" : "Academy"}</button></form>
                   <form action={toggleOpenToOffers.bind(null, p.id, !p.openToOffers)}><button className={p.openToOffers ? "display bg-[#00ff85] px-3 py-1 text-sm text-[#2a0a33]" : "display border border-white/40 px-3 py-1 text-sm text-white/70 hover:border-[#00ff85] hover:text-[#00ff85]"}>{p.openToOffers ? "Open to offers" : "List in market"}</button></form>
                   <form action={removePlayer.bind(null, p.id)}><button className="text-sm text-white/55 underline hover:text-[#ff2d78]">Remove</button></form>
                 </li>

@@ -32,4 +32,6 @@ The brand name lives in `src/lib/brand.ts`.
 ## Player market and club website designs
 
 - `/players` ranks registered players from posted results with video evidence (3 points per goal, 2 per assist; opponent-confirmed results count in full, unconfirmed at half, disputed not at all). Under-18s appear only with guardian consent. Clubs can mark a player "open to offers"; other signed-in clubs can send one enquiry per player per week, which lands in the owner's dashboard inbox.
-- Each club picks one of four website designs (Noir, Heritage, Matchday, Electric) in the dashboard. Designs use stock photos until club logo/photo uploads exist.
+- Each club gets a full website engine with three skins (Stadium, Broadcast, Editorial): home, news, team (men, women, academy), tickets, shop, donations, contact and sponsors. Clubs manage everything in `/dashboard/site` and upload crest, hero and product photos.
+- Shop, tickets and donations take **requests**: the buyer gets an order reference and the club's payment instructions (for example a mobile money number); the club marks it paid. Ticket capacity is enforced. **Online card or mobile-money payment is not connected yet** and needs a payment provider account.
+- Not built: email notifications for orders, refunds, newsletter, custom domains, moderation.

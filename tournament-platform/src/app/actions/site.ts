@@ -1,0 +1,132 @@
+"use server";
+
+import { and, eq, gt, sql } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { getDb, schema } from "@/db";
+import { requireClub } from "@/lib/guard";
+import { rawValues } from "@/lib/form";
+import { toCents } from "@/lib/site-data";
+import type { FormState } from "./auth";
+
+const S = schema;
+const key = z.string().regex(/^[a-f0-9-]{36}\.(jpg|png|webp)$/).or(z.literal("")).optional();
+const price = z.string().trim().regex(/^\d+(\.\d{1,2})?$/, "Enter a price such as 45 or 45.50.").refine((v) => Number(v) <= 100000, "Price is too high.");
+const url = z.string().trim().max(200).refine((v) => v === "" || /^https?:\/\//i.test(v), "Links must start with https://");
+
+async function run<T extends z.ZodType>(schemaT: T, fd: FormData, then: (club: Awaited<ReturnType<typeof requireClub>>, d: z.infer<T>) => Promise<void>): Promise<FormState> {
+  const club = await requireClub();
+  const parsed = schemaT.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: parsed.error.issues[0].message, values: rawValues(fd) };
+  await then(club, parsed.data);
+  revalidatePath("/dashboard/site");
+  return { values: { saved: String(Date.now()) } };
+}
+
+export async function saveBranding(_p: FormState, fd: FormData) {
+  return run(z.object({
+    tagline: z.string().trim().max(120), email: z.string().trim().max(120), phone: z.string().trim().max(40), address: z.string().trim().max(200),
+    payInstructions: z.string().trim().max(600), currency: z.string().regex(/^[A-Z]{3}$/, "Use a 3-letter currency code such as USD."),
+    logoKey: key, heroKey: key, facebook: url, instagram: url, x: url, youtube: url, tiktok: url, whatsapp: url,
+  }), fd, async (club, d) => {
+    const social = JSON.stringify({ facebook: d.facebook, instagram: d.instagram, x: d.x, youtube: d.youtube, tiktok: d.tiktok, whatsapp: d.whatsapp });
+    await (await getDb()).update(S.clubs).set({
+      tagline: d.tagline || null, email: d.email || null, phone: d.phone || null, address: d.address || null, payInstructions: d.payInstructions || null,
+      currency: d.currency, social, ...(d.logoKey ? { logoKey: d.logoKey } : {}), ...(d.heroKey ? { heroKey: d.heroKey } : {}),
+    }).where(eq(S.clubs.id, club.id));
+    revalidatePath(`/clubs/${club.slug}`);
+  });
+}
+
+export async function addPost(_p: FormState, fd: FormData) {
+  return run(z.object({ title: z.string().trim().min(4, "Add a headline.").max(140), category: z.string().trim().min(2).max(24), body: z.string().trim().min(20, "Write at least a couple of sentences.").max(8000), imageKey: key }), fd,
+    async (club, d) => { await (await getDb()).insert(S.posts).values({ clubId: club.id, title: d.title, category: d.category, body: d.body, imageKey: d.imageKey || null }); });
+}
+export async function addProduct(_p: FormState, fd: FormData) {
+  return run(z.object({ name: z.string().trim().min(2, "Name the product.").max(100), description: z.string().trim().max(1500), price, sizes: z.string().trim().max(60), imageKey: key }), fd,
+    async (club, d) => { await (await getDb()).insert(S.products).values({ clubId: club.id, name: d.name, description: d.description || null, priceCents: toCents(d.price), sizes: d.sizes || null, imageKey: d.imageKey || null }); });
+}
+export async function addTicketEvent(_p: FormState, fd: FormData) {
+  return run(z.object({ title: z.string().trim().min(3, "Name the match or event.").max(120), opponent: z.string().trim().max(80), startsAt: z.string().min(8, "Choose the date and time."), venue: z.string().trim().max(120), price, capacity: z.string().trim().regex(/^\d*$/, "Capacity must be a number.") }), fd,
+    async (club, d) => {
+      const when = new Date(d.startsAt);
+      if (Number.isNaN(when.getTime())) throw new Error("Invalid date");
+      await (await getDb()).insert(S.ticketEvents).values({ clubId: club.id, title: d.title, opponent: d.opponent || null, startsAt: when, venue: d.venue || null, priceCents: toCents(d.price), capacity: d.capacity ? Number(d.capacity) : null });
+    });
+}
+export async function addCampaign(_p: FormState, fd: FormData) {
+  return run(z.object({ title: z.string().trim().min(3, "Name the campaign.").max(100), description: z.string().trim().min(20, "Explain what the money is for.").max(3000), goal: z.string().trim().regex(/^(\d+(\.\d{1,2})?)?$/, "Goal must be a number."), imageKey: key }), fd,
+    async (club, d) => { await (await getDb()).insert(S.campaigns).values({ clubId: club.id, title: d.title, description: d.description, goalCents: d.goal ? toCents(d.goal) : null, imageKey: d.imageKey || null }); });
+}
+export async function addSponsor(_p: FormState, fd: FormData) {
+  return run(z.object({ name: z.string().trim().min(2, "Name the sponsor.").max(80), url, logoKey: key }), fd,
+    async (club, d) => { await (await getDb()).insert(S.sponsors).values({ clubId: club.id, name: d.name, url: d.url || null, logoKey: d.logoKey || null }); });
+}
+
+const tables = { posts: S.posts, products: S.products, events: S.ticketEvents, campaigns: S.campaigns, sponsors: S.sponsors } as const;
+export async function removeItem(kind: keyof typeof tables, id: string) {
+  const club = await requireClub();
+  const t = tables[kind];
+  await (await getDb()).delete(t).where(and(eq(t.id, id), eq(t.clubId, club.id)));
+  revalidatePath("/dashboard/site");
+}
+export async function setOrderStatus(id: string, status: "requested" | "paid" | "fulfilled" | "cancelled") {
+  const club = await requireClub();
+  await (await getDb()).update(S.orders).set({ status }).where(and(eq(S.orders.id, id), eq(S.orders.clubId, club.id)));
+  revalidatePath("/dashboard/site");
+}
+export async function setPlayerTeam(playerId: string, team: "first" | "women" | "academy") {
+  const club = await requireClub();
+  await (await getDb()).update(S.players).set({ team }).where(and(eq(S.players.id, playerId), eq(S.players.clubId, club.id)));
+  revalidatePath("/dashboard");
+}
+
+/** Public checkout request (no account needed). Returns the order id to show payment instructions. */
+const buyer = z.object({
+  name: z.string().trim().min(2, "Enter your name.").max(80),
+  email: z.string().trim().toLowerCase().email("Enter a valid email address."),
+  phone: z.string().trim().max(40),
+  note: z.string().trim().max(400),
+});
+export async function placeOrder(clubId: string, kind: "product" | "ticket" | "donation", itemId: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const values = rawValues(fd);
+  const fail = (error: string): FormState => ({ error, values });
+  const b = buyer.safeParse(Object.fromEntries(fd));
+  if (!b.success) return fail(b.error.issues[0].message);
+  const db = await getDb();
+  const [club] = await db.select().from(S.clubs).where(eq(S.clubs.id, clubId));
+  if (!club) return fail("Club not found.");
+  const hourAgo = new Date(Date.now() - 36e5);
+  const [{ n: recent }] = await db.select({ n: sql<number>`count(*)::int` }).from(S.orders).where(and(eq(S.orders.clubId, clubId), eq(S.orders.buyerEmail, b.data.email), gt(S.orders.createdAt, hourAgo)));
+  if (recent >= 5) return fail("Too many requests from this email address. Please try again later.");
+  const qty = Math.min(20, Math.max(1, Number(fd.get("quantity") ?? 1) | 0));
+  let name = "", amount = 0, size: string | null = null, refId: string | null = itemId || null;
+
+  if (kind === "product") {
+    const [p] = await db.select().from(S.products).where(and(eq(S.products.id, itemId), eq(S.products.clubId, clubId), eq(S.products.active, true)));
+    if (!p) return fail("This product is no longer available.");
+    const sizes = (p.sizes ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+    size = String(fd.get("size") ?? "") || null;
+    if (sizes.length && (!size || !sizes.includes(size))) return fail("Choose a size.");
+    name = p.name; amount = p.priceCents * qty;
+  } else if (kind === "ticket") {
+    const [e] = await db.select().from(S.ticketEvents).where(and(eq(S.ticketEvents.id, itemId), eq(S.ticketEvents.clubId, clubId), eq(S.ticketEvents.active, true)));
+    if (!e) return fail("This event is no longer available.");
+    if (e.capacity != null) {
+      const { getTicketEvent } = await import("@/lib/site-data");
+      const ev = await getTicketEvent(clubId, itemId);
+      if (!ev || ev.soldOut || ev.sold + qty > (e.capacity ?? 0)) return fail("Not enough tickets left for that quantity.");
+    }
+    name = `${e.title} ticket`; amount = e.priceCents * qty;
+  } else {
+    const [c] = itemId ? await db.select().from(S.campaigns).where(and(eq(S.campaigns.id, itemId), eq(S.campaigns.clubId, clubId), eq(S.campaigns.active, true))) : [];
+    const raw = String(fd.get("amount") ?? "");
+    if (!/^\d+(\.\d{1,2})?$/.test(raw) || Number(raw) < 1 || Number(raw) > 100000) return fail("Enter a donation amount, for example 10.");
+    name = c ? `Donation: ${c.title}` : "Donation to the club"; amount = toCents(raw); refId = c?.id ?? null;
+  }
+  const [row] = await db.insert(S.orders).values({
+    clubId, kind, itemId: refId, itemName: name, size, quantity: kind === "donation" ? 1 : qty, amountCents: amount, currency: club.currency,
+    buyerName: b.data.name, buyerEmail: b.data.email, buyerPhone: b.data.phone || null, note: b.data.note || null,
+  }).returning({ id: S.orders.id });
+  return { values: { orderId: row.id } };
+}

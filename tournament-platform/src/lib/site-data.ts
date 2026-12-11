@@ -1,0 +1,70 @@
+import "server-only";
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+import { getDb, schema } from "@/db";
+
+const S = schema;
+
+export const money = (cents: number, currency: string) => {
+  try { return new Intl.NumberFormat("en", { style: "currency", currency, minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100); }
+  catch { return `${currency} ${(cents / 100).toFixed(2)}`; }
+};
+export const toCents = (v: string) => Math.round(Number(v.replace(/[^0-9.]/g, "")) * 100);
+
+export async function getPosts(clubId: string, limit = 24) {
+  const db = await getDb();
+  return db.select().from(S.posts).where(eq(S.posts.clubId, clubId)).orderBy(desc(S.posts.createdAt)).limit(limit);
+}
+export async function getPost(clubId: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const db = await getDb();
+  const [r] = await db.select().from(S.posts).where(and(eq(S.posts.clubId, clubId), eq(S.posts.id, id)));
+  return r ?? null;
+}
+export async function getProducts(clubId: string, includeHidden = false) {
+  const db = await getDb();
+  return db.select().from(S.products).where(includeHidden ? eq(S.products.clubId, clubId) : and(eq(S.products.clubId, clubId), eq(S.products.active, true))).orderBy(desc(S.products.createdAt));
+}
+export async function getProduct(clubId: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const db = await getDb();
+  const [r] = await db.select().from(S.products).where(and(eq(S.products.clubId, clubId), eq(S.products.id, id), eq(S.products.active, true)));
+  return r ?? null;
+}
+export async function getTicketEvents(clubId: string, includePast = false) {
+  const db = await getDb();
+  const cond = includePast ? eq(S.ticketEvents.clubId, clubId) : and(eq(S.ticketEvents.clubId, clubId), eq(S.ticketEvents.active, true), gte(S.ticketEvents.startsAt, new Date(Date.now() - 864e5)));
+  const rows = await db.select().from(S.ticketEvents).where(cond).orderBy(asc(S.ticketEvents.startsAt));
+  const sold = await db.select({ id: S.orders.itemId, n: sql<number>`coalesce(sum(${S.orders.quantity}),0)::int` }).from(S.orders)
+    .where(and(eq(S.orders.clubId, clubId), eq(S.orders.kind, "ticket"), sql`${S.orders.status} <> 'cancelled'`)).groupBy(S.orders.itemId);
+  const m = new Map(sold.map((s) => [s.id, s.n]));
+  return rows.map((e) => ({ ...e, sold: m.get(e.id) ?? 0, soldOut: e.capacity != null && (m.get(e.id) ?? 0) >= e.capacity }));
+}
+export async function getTicketEvent(clubId: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  return (await getTicketEvents(clubId)).find((e) => e.id === id) ?? null;
+}
+export async function getCampaigns(clubId: string, includeHidden = false) {
+  const db = await getDb();
+  const rows = await db.select().from(S.campaigns).where(includeHidden ? eq(S.campaigns.clubId, clubId) : and(eq(S.campaigns.clubId, clubId), eq(S.campaigns.active, true))).orderBy(desc(S.campaigns.createdAt));
+  const raised = await db.select({ id: S.orders.itemId, n: sql<number>`coalesce(sum(${S.orders.amountCents}),0)::int` }).from(S.orders)
+    .where(and(eq(S.orders.clubId, clubId), eq(S.orders.kind, "donation"), eq(S.orders.status, "paid"))).groupBy(S.orders.itemId);
+  const m = new Map(raised.map((r) => [r.id, r.n]));
+  return rows.map((c) => ({ ...c, raisedCents: m.get(c.id) ?? 0 }));
+}
+export async function getSponsors(clubId: string) {
+  const db = await getDb();
+  return db.select().from(S.sponsors).where(eq(S.sponsors.clubId, clubId)).orderBy(asc(S.sponsors.createdAt));
+}
+export async function getOrders(clubId: string, limit = 100) {
+  const db = await getDb();
+  return db.select().from(S.orders).where(eq(S.orders.clubId, clubId)).orderBy(desc(S.orders.createdAt)).limit(limit);
+}
+export async function getOrder(id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const db = await getDb();
+  const [r] = await db.select().from(S.orders).where(eq(S.orders.id, id));
+  return r ?? null;
+}
+
+export type Social = { facebook?: string; instagram?: string; x?: string; youtube?: string; tiktok?: string; whatsapp?: string };
+export function parseSocial(raw: string | null): Social { try { return raw ? (JSON.parse(raw) as Social) : {}; } catch { return {}; } }

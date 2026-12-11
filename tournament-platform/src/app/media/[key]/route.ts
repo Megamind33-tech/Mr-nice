@@ -10,6 +10,16 @@ export async function GET(request: Request, ctx: RouteContext<"/media/[key]">) {
   const { key } = await ctx.params;
   if (!storage.isValidKey(key)) return new Response("Not found", { status: 404 });
 
+  const imageExt = /\.(jpg|png|webp)$/.exec(key)?.[1];
+  if (imageExt) {
+    const opened = await storage.open(key);
+    if (!opened) return new Response("Not found", { status: 404 });
+    const mime = imageExt === "jpg" ? "image/jpeg" : imageExt === "png" ? "image/png" : "image/webp";
+    return new Response(Readable.toWeb(opened.stream) as ReadableStream, {
+      headers: { "Content-Type": mime, "Content-Length": String(opened.size), "X-Content-Type-Options": "nosniff", "Cache-Control": "public, max-age=86400" },
+    });
+  }
+
   const db = await getDb();
   const [video] = await db.select().from(schema.matchVideos).where(eq(schema.matchVideos.storageKey, key));
   if (!video) return new Response("Not found", { status: 404 });
