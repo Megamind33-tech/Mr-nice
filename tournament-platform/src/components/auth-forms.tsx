@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { login, registerClub, type FormState } from "@/app/actions/auth";
+import { login, registerClub, requestReset, resetPassword, type FormState } from "@/app/actions/auth";
 import { Field, FormError, Submit } from "@/components/form-bits";
 
 export function RegisterForm() {
@@ -29,6 +29,29 @@ export function LoginForm() {
       <Field label="Email" name="email" type="email" required defaultValue={state?.values?.email} autoComplete="email" />
       <Field label="Password" name="password" type="password" required autoComplete="current-password" />
       <Submit pendingText="Signing in...">Sign in</Submit>
+    </form>
+  );
+}
+
+export function ForgotForm() {
+  const [state, action] = useActionState(requestReset, undefined);
+  if (state?.values?.sent) return <p role="status" className="border-l-4 border-[#00ff85] bg-[#00ff85]/10 px-4 py-3 text-sm">If an account exists for that email, a reset link is on its way. It is valid for one hour.</p>;
+  return (
+    <form action={action} className="grid gap-5">
+      <FormError message={state?.error} />
+      <Field label="Account email" name="email" type="email" required autoComplete="email" />
+      <Submit pendingText="Sending...">Send reset link</Submit>
+    </form>
+  );
+}
+
+export function ResetForm({ token }: { token: string }) {
+  const [state, action] = useActionState(resetPassword.bind(null, token), undefined);
+  return (
+    <form action={action} className="grid gap-5">
+      <FormError message={state?.error} />
+      <Field label="New password" name="password" type="password" required autoComplete="new-password" hint="At least 8 characters." />
+      <Submit pendingText="Saving...">Set new password</Submit>
     </form>
   );
 }

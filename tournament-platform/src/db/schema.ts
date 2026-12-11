@@ -39,6 +39,8 @@ export const clubs = pgTable("clubs", {
   /** Shown to buyers after they place an order (for example mobile money number or bank details). */
   payInstructions: text("pay_instructions"),
   currency: text("currency").notNull().default("USD"),
+  /** Set by platform admins after a confirmed report. A suspended club's site and listings disappear. */
+  suspended: boolean("suspended").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -56,6 +58,8 @@ export const players = pgTable("players", {
   /** Which side of the club: "first" | "women" | "academy". */
   team: text("team").notNull().default("first"),
   photoKey: text("photo_key"),
+  /** Hidden by a platform admin after a report. */
+  hidden: boolean("hidden").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -186,5 +190,66 @@ export const orders = pgTable("orders", {
   buyerPhone: text("buyer_phone"),
   note: text("note"),
   status: text("status").notNull().default("requested"), // requested | paid | fulfilled | cancelled
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/** A match shown live: scoreboard, timeline and embedded YouTube / Facebook streams. */
+export const liveMatches = pgTable("live_matches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  opponent: text("opponent").notNull(),
+  venue: text("venue"),
+  startsAt: timestamp("starts_at").notNull(),
+  status: text("status").notNull().default("scheduled"), // scheduled | live | ended
+  scoreFor: integer("score_for").notNull().default(0),
+  scoreAgainst: integer("score_against").notNull().default(0),
+  minute: text("minute"),
+  youtubeUrl: text("youtube_url"),
+  facebookUrl: text("facebook_url"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const liveEvents = pgTable("live_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  liveId: uuid("live_id").notNull().references(() => liveMatches.id, { onDelete: "cascade" }),
+  minute: text("minute"),
+  kind: text("kind").notNull(), // goal | card | sub | note
+  text: text("text").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/** Reports from the public about a club or player. Reviewed by platform admins. */
+export const reports = pgTable("reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  targetType: text("target_type").notNull(), // club | player
+  targetId: uuid("target_id").notNull(),
+  reason: text("reason").notNull(),
+  details: text("details"),
+  reporterEmail: text("reporter_email"),
+  status: text("status").notNull().default("open"), // open | actioned | dismissed
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/** Simple fixed-window counters for sign-in, registration and report spam protection. */
+export const rateEvents = pgTable("rate_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  key: text("key").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const passwordResets = pgTable("password_resets", {
+  id: text("id").primaryKey(), // SHA-256 of the emailed token
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at").notNull(),
+});
+
+/** Every email the platform sends. Sent through the provider when configured, otherwise kept here unsent. */
+export const emails = pgTable("emails", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  toEmail: text("to_email").notNull(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  status: text("status").notNull().default("queued"), // queued | sent | failed
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });

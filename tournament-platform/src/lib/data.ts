@@ -19,7 +19,7 @@ export async function getClubBySlug(slug: string) {
 
 export async function listClubs(limit = 60) {
   const db = await getDb();
-  return db.select().from(clubs).orderBy(desc(clubs.createdAt)).limit(limit);
+  return db.select().from(clubs).where(eq(clubs.suspended, false)).orderBy(desc(clubs.createdAt)).limit(limit);
 }
 
 export async function getSquad(clubId: string) {
@@ -30,7 +30,7 @@ export async function getSquad(clubId: string) {
 /** Public view: players under 18 appear only with guardian consent. */
 export async function getPublicSquad(clubId: string) {
   const all = await getSquad(clubId);
-  return all.filter((p) => ageOn(p.dateOfBirth) >= 18 || p.guardianConsent);
+  return all.filter((p) => !p.hidden && (ageOn(p.dateOfBirth) >= 18 || p.guardianConsent));
 }
 
 export async function getOwnedPlayer(clubId: string, playerId: string) {
@@ -98,7 +98,7 @@ export function videoIsPublic(m: { involvesMinors: boolean; guardianConsentVideo
 import { sql } from "drizzle-orm";
 
 export type RankedPlayer = {
-  id: string; name: string; position: string; shirtNumber: number | null; dateOfBirth: string; openToOffers: boolean;
+  id: string; name: string; position: string; shirtNumber: number | null; dateOfBirth: string; openToOffers: boolean; photoKey: string | null;
   clubId: string; clubName: string; clubSlug: string; accent: string;
   goals: number; assists: number; matches: number; clips: number; points: number;
 };
@@ -110,13 +110,13 @@ export type RankedPlayer = {
  */
 export async function getLeaderboard(opts: { position?: string; openOnly?: boolean; clubId?: string; playerId?: string; limit?: number } = {}): Promise<RankedPlayer[]> {
   const db = await getDb();
-  const where = [sql`(p.date_of_birth <= (current_date - interval '18 years') or p.guardian_consent)`];
+  const where = [sql`(p.date_of_birth <= (current_date - interval '18 years') or p.guardian_consent)`, sql`not p.hidden`, sql`not c.suspended`];
   if (opts.position) where.push(sql`p.position = ${opts.position}`);
   if (opts.openOnly) where.push(sql`p.open_to_offers`);
   if (opts.clubId) where.push(sql`p.club_id = ${opts.clubId}`);
   if (opts.playerId) where.push(sql`p.id = ${opts.playerId}`);
   const res = await db.execute(sql`
-    select p.id, p.name, p.position, p.shirt_number as "shirtNumber", p.date_of_birth::text as "dateOfBirth", p.open_to_offers as "openToOffers",
+    select p.id, p.name, p.position, p.shirt_number as "shirtNumber", p.date_of_birth::text as "dateOfBirth", p.open_to_offers as "openToOffers", p.photo_key as "photoKey",
       c.id as "clubId", c.name as "clubName", c.slug as "clubSlug", c.accent,
       coalesce(sum(case when v.n > 0 and m.status <> 'disputed' then mp.goals else 0 end), 0)::int as goals,
       coalesce(sum(case when v.n > 0 and m.status <> 'disputed' then mp.assists else 0 end), 0)::int as assists,

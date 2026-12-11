@@ -7,6 +7,7 @@ import { getDb, schema } from "@/db";
 import { requireClub } from "@/lib/guard";
 import { rawValues } from "@/lib/form";
 import { toCents } from "@/lib/site-data";
+import { sendEmail } from "@/lib/email";
 import type { FormState } from "./auth";
 
 const S = schema;
@@ -128,5 +129,17 @@ export async function placeOrder(clubId: string, kind: "product" | "ticket" | "d
     clubId, kind, itemId: refId, itemName: name, size, quantity: kind === "donation" ? 1 : qty, amountCents: amount, currency: club.currency,
     buyerName: b.data.name, buyerEmail: b.data.email, buyerPhone: b.data.phone || null, note: b.data.note || null,
   }).returning({ id: S.orders.id });
+  const ref = row.id.slice(0, 8).toUpperCase();
+  const [owner] = await db.select({ email: S.users.email }).from(S.users).where(eq(S.users.id, club.ownerId));
+  await sendEmail(b.data.email, `Your request to ${club.name} (${ref})`, `Hi ${b.data.name},\n\nWe received your request for ${name} (reference ${ref}).\n\n${club.payInstructions ?? `${club.name} will contact you with payment details.`}\n`);
+  if (owner) await sendEmail(owner.email, `New ${kind} request: ${name}`, `${b.data.name} <${b.data.email}> requested ${name}. Reference ${ref}. Open your dashboard to follow up and mark it paid.`);
   return { values: { orderId: row.id } };
+}
+
+export async function setPlayerPhoto(playerId: string, photoKey: string) {
+  const club = await requireClub();
+  if (photoKey && !/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(photoKey)) return;
+  await (await getDb()).update(S.players).set({ photoKey: photoKey || null }).where(and(eq(S.players.id, playerId), eq(S.players.clubId, club.id)));
+  revalidatePath("/dashboard");
+  revalidatePath("/players");
 }

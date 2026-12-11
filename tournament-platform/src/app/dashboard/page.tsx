@@ -8,10 +8,11 @@ import { AddPlayerForm, ClubSettingsForm } from "@/components/club-forms";
 import { getUser } from "@/lib/auth";
 import { PostResultForm } from "@/components/post-result-form";
 import { getInbox, getAwaitingConfirmation, getClubByOwner, getClubMatches, getClubNames, getSquad, listClubs } from "@/lib/data";
-import { deleteMatch } from "@/app/actions/match";
+import { deleteMatch, resendDisputed } from "@/app/actions/match";
 import { toggleOpenToOffers } from "@/app/actions/market";
 import { removePlayer } from "@/app/actions/club";
 import { setPlayerTeam } from "@/app/actions/site";
+import { PlayerPhotoButton } from "@/components/player-photo";
 import { ageOn } from "@/lib/slug";
 import { BRAND } from "@/lib/brand";
 
@@ -114,6 +115,7 @@ async function Dashboard() {
                   <span className="display w-20 text-3xl text-[#00ff85]">{a}-{b}</span>
                   <div className="min-w-0 flex-1"><div className="font-bold">vs {opp}</div><div className="text-sm text-white/60">{m.playedOn} · {m.status === "confirmed" ? "Confirmed" : m.status === "disputed" ? "Disputed" : "Awaiting verification"}</div></div>
                   <Link href={`/matches/${m.id}`} className="text-sm underline hover:text-[#00ff85]">Open</Link>
+                  {mine && m.status === "disputed" && <form action={resendDisputed.bind(null, m.id)}><button title="Use after you have agreed the score with the other club" className="text-sm text-[#00ff85] underline">Send back for confirmation</button></form>}
                   {mine && <form action={deleteMatch.bind(null, m.id)}><button className="text-sm text-white/55 underline hover:text-[#ff2d78]">Delete</button></form>}
                 </li>
               );
@@ -133,7 +135,7 @@ async function Dashboard() {
               const hidden = age < 18 && !p.guardianConsent;
               return (
                 <li key={p.id} className="flex flex-wrap items-center gap-4 py-3">
-                  <span className="display w-10 text-3xl text-[#00ff85]">{p.shirtNumber ?? "-"}</span>
+                  <PlayerPhotoButton playerId={p.id} current={p.photoKey} name={p.name} /><span className="display w-10 text-3xl text-[#00ff85]">{p.shirtNumber ?? "-"}</span>
                   <div className="min-w-0 flex-1">
                     <div className="font-bold">{p.name}</div>
                     <div className="text-sm text-white/60">{p.position} · Age {age}</div>

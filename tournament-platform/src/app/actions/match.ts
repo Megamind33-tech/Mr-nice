@@ -91,3 +91,12 @@ export async function deleteMatch(matchId: string) {
   revalidatePath("/dashboard");
   revalidatePath(`/clubs/${club.slug}`);
 }
+
+/** After a dispute is settled off-platform, the posting club can send the result back for confirmation. */
+export async function resendDisputed(matchId: string) {
+  const club = await requireClub();
+  const db = await getDb();
+  await db.update(schema.matches).set({ status: "unverified" }).where(and(eq(schema.matches.id, matchId), eq(schema.matches.clubId, club.id), eq(schema.matches.status, "disputed")));
+  revalidatePath("/dashboard");
+  revalidatePath(`/matches/${matchId}`);
+}

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -7,6 +8,8 @@ import {
 import { cn } from "@/lib/utils";
 import { BRAND } from "@/lib/brand";
 import { Logo } from "@/components/brand";
+import { PlayerTile } from "@/components/player-tile";
+import { getLeaderboard } from "@/lib/data";
 import { HeroSlider, type Slide } from "@/components/hero-slider";
 
 import hero from "../../public/img/hero-striker.jpg";
@@ -86,6 +89,55 @@ function Heading({ children, sub }: { children: React.ReactNode; sub?: string })
       <div className="mx-auto mt-3 h-1 w-14 bg-[#ff2d78]" />
       {sub && <p className="mx-auto mt-4 max-w-2xl text-white/65">{sub}</p>}
     </div>
+  );
+}
+
+function MarketPreview() {
+  return (
+    <>
+          <div className="mb-6 flex flex-wrap items-center gap-2">
+            <span className="display mr-2 text-2xl">Top players</span>
+            {["All positions", "Any age", "Highest rated", "Video verified"].map((f, k) => (
+              <span key={f} className={cn("border px-3 py-1 text-sm font-semibold", k === 3 ? "border-[#00ff85] text-[#00ff85]" : "border-white/25 text-white/70")}>{f}</span>
+            ))}
+            <span className="ml-auto text-xs text-white/45">Layout preview. Real players appear as clubs register.</span>
+          </div>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {market.map((p, k) => (
+              <div key={k} className="group overflow-hidden border border-white/10 bg-[#17101c] transition hover:border-[#00ff85]">
+                <div className="relative h-72">
+                  <Image src={p.img} alt="Football player photo, stock image used to show the market layout" fill sizes="(min-width:1024px) 300px, 50vw" className="object-cover" style={{ objectPosition: p.pp }} />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#17101c] via-transparent to-black/30" />
+                  <span className="absolute inset-0 m-auto flex size-16 items-center justify-center rounded-full bg-[#00ff85] text-[#2a0a33] shadow-xl transition group-hover:scale-110"><Play className="size-7 translate-x-0.5 fill-current" /></span>
+                  <span className="display absolute left-3 top-3 flex items-center gap-1 bg-[#00ff85] px-2 py-1 text-sm text-[#2a0a33]"><BadgeCheck className="size-4" />Video verified</span>
+                  <div className="absolute right-3 top-3 text-right leading-none"><div className="display text-4xl text-[#00ff85]">--</div><div className="display text-sm">{p.pos}</div></div>
+                </div>
+                <div className="p-5">
+                  <div className="display text-3xl">Player name</div>
+                  <div className="text-sm text-white/60">Club name · Age -- · Position {p.pos}</div>
+                  <div className="mt-4 flex gap-2">
+                    <span className="display flex-1 border border-white/50 px-3 py-2 text-center text-base">Watch footage</span>
+                    <span className="display flex-1 bg-[#ff2d78] px-3 py-2 text-center text-base">Contact club</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+    </>
+  );
+}
+
+async function TopPlayers() {
+  const top = (await getLeaderboard({ limit: 4 })).filter((p) => p.points > 0);
+  if (top.length === 0) return <MarketPreview />;
+  return (
+    <>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
+        <span className="display text-2xl">Top players right now</span>
+        <Link href="/players" className="display inline-flex items-center gap-1 text-lg text-[#00ff85] hover:underline">See the full market <ArrowRight className="size-4" /></Link>
+      </div>
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">{top.map((p, i) => <PlayerTile key={p.id} p={p} rank={i + 1} />)}</div>
+    </>
   );
 }
 
@@ -192,34 +244,7 @@ export default function Home() {
             ))}
           </ol>
 
-          <div className="mb-6 flex flex-wrap items-center gap-2">
-            <span className="display mr-2 text-2xl">Top players</span>
-            {["All positions", "Any age", "Highest rated", "Video verified"].map((f, k) => (
-              <span key={f} className={cn("border px-3 py-1 text-sm font-semibold", k === 3 ? "border-[#00ff85] text-[#00ff85]" : "border-white/25 text-white/70")}>{f}</span>
-            ))}
-            <span className="ml-auto text-xs text-white/45">Layout preview. Real players appear as clubs register.</span>
-          </div>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {market.map((p, k) => (
-              <div key={k} className="group overflow-hidden border border-white/10 bg-[#17101c] transition hover:border-[#00ff85]">
-                <div className="relative h-72">
-                  <Image src={p.img} alt="Football player photo, stock image used to show the market layout" fill sizes="(min-width:1024px) 300px, 50vw" className="object-cover" style={{ objectPosition: p.pp }} />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#17101c] via-transparent to-black/30" />
-                  <span className="absolute inset-0 m-auto flex size-16 items-center justify-center rounded-full bg-[#00ff85] text-[#2a0a33] shadow-xl transition group-hover:scale-110"><Play className="size-7 translate-x-0.5 fill-current" /></span>
-                  <span className="display absolute left-3 top-3 flex items-center gap-1 bg-[#00ff85] px-2 py-1 text-sm text-[#2a0a33]"><BadgeCheck className="size-4" />Video verified</span>
-                  <div className="absolute right-3 top-3 text-right leading-none"><div className="display text-4xl text-[#00ff85]">--</div><div className="display text-sm">{p.pos}</div></div>
-                </div>
-                <div className="p-5">
-                  <div className="display text-3xl">Player name</div>
-                  <div className="text-sm text-white/60">Club name · Age -- · Position {p.pos}</div>
-                  <div className="mt-4 flex gap-2">
-                    <span className="display flex-1 border border-white/50 px-3 py-2 text-center text-base">Watch footage</span>
-                    <span className="display flex-1 bg-[#ff2d78] px-3 py-2 text-center text-base">Contact club</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          <Suspense fallback={<MarketPreview />}><TopPlayers /></Suspense>
           <div className="mt-8 flex items-start gap-3 border border-white/15 bg-[#17101c] p-5 text-sm text-white/70">
             <ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#00ff85]" />
             <p><b className="text-white">Built for trust.</b> Results are checked against footage. Under-18 players need verified age and guardian consent before any video or listing goes public. Contact between clubs happens through the platform.</p>

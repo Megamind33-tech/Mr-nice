@@ -10,10 +10,13 @@ import { getClubByOwner } from "@/lib/data";
 import { getCampaigns, getOrders, getPosts, getProducts, getSponsors, getTicketEvents, money, parseSocial } from "@/lib/site-data";
 import { addCampaign, addPost, addProduct, addSponsor, addTicketEvent, removeItem, saveBranding, setOrderStatus } from "@/app/actions/site";
 import { cn } from "@/lib/utils";
+import { BRAND } from "@/lib/brand";
+import { getClubLiveList } from "@/lib/site-data";
+import { addLiveEvent, bumpScore, createLive, removeLive, setLiveStatus, updateStreams } from "@/app/actions/live";
 
 export const metadata: Metadata = { title: "Club website manager" };
 type Props = { searchParams: Promise<{ tab?: string }> };
-const TABS = [["branding", "Branding"], ["news", "News"], ["shop", "Shop"], ["tickets", "Tickets"], ["giving", "Donations"], ["sponsors", "Sponsors"], ["orders", "Orders"]] as const;
+const TABS = [["branding", "Branding"], ["news", "News"], ["shop", "Shop"], ["tickets", "Tickets"], ["giving", "Donations"], ["live", "Live"], ["sponsors", "Sponsors"], ["orders", "Orders"]] as const;
 
 export default function Page({ searchParams }: Props) {
   return (
@@ -70,6 +73,35 @@ async function Manager({ searchParams }: Pick<Props, "searchParams">) {
         {tab === "giving" && <div className="grid gap-8 lg:grid-cols-2"><Panel title="Start a donation campaign"><ActionForm action={addCampaign} submit="Start campaign">
           <Field label="Campaign" name="title" placeholder="New pitch fund" required /><Field label={`Goal (${cur}, optional)`} name="goal" /><ImagePicker name="imageKey" label="Photo" /><Area name="description" label="What the money is for" rows={5} /></ActionForm></Panel>
           <Panel title="Campaigns">{(await getCampaigns(club.id, true)).map((c) => <div key={c.id} className="flex items-center justify-between gap-3 border-b border-white/10 py-3"><span>{c.title} · raised {money(c.raisedCents, cur)}</span><Del kind="campaigns" id={c.id} /></div>)}</Panel></div>}
+
+        {tab === "live" && <div className="grid gap-8">
+          <Panel title="Schedule a live match"><ActionForm action={createLive} submit="Schedule match">
+            <div className="grid gap-4 md:grid-cols-2"><Field label="Title" name="title" placeholder="Kestrel vs Harbour FC" required /><Field label="Opponent" name="opponent" required /><Field label="Kick-off" name="startsAt" type="datetime-local" required /><Field label="Venue" name="venue" /></div>
+            <div className="grid gap-4 md:grid-cols-2"><Field label="YouTube live link (optional)" name="youtubeUrl" placeholder="https://www.youtube.com/watch?v=..." hint="Paste it once your YouTube live is created. You can add it later." /><Field label="Facebook live link (optional)" name="facebookUrl" placeholder="https://www.facebook.com/..." /></div></ActionForm>
+            <div className="mt-6 border-l-4 border-[#00ff85] bg-[#00ff85]/10 p-4 text-sm text-white/80"><b className="block text-white">How to stream to YouTube and Facebook at the same time</b>Create a live event on each platform, then send one video feed to both using a multistreaming tool (for example OBS with a multi-RTMP plugin, or a restreaming service). Paste both links above: {BRAND.name} shows the streams, live score and timeline on one page you can share. Built-in broadcasting from this site needs a streaming provider account and is not connected yet.</div></Panel>
+          {(await getClubLiveList(club.id)).map((m) => (
+            <Panel key={m.id} title={`${m.title} · ${m.status}`}>
+              <div className="flex flex-wrap items-center gap-6">
+                <div className="display text-6xl">{m.scoreFor} - {m.scoreAgainst}</div>
+                <div className="flex flex-wrap gap-2">
+                  <form action={bumpScore.bind(null, m.id, "for", 1)}><button className="display bg-[#00ff85] px-4 py-2 text-[#2a0a33]">+ Our goal</button></form>
+                  <form action={bumpScore.bind(null, m.id, "for", -1)}><button className="border border-white/30 px-3 py-2 text-sm">- ours</button></form>
+                  <form action={bumpScore.bind(null, m.id, "against", 1)}><button className="display bg-[#ff2d78] px-4 py-2">+ Their goal</button></form>
+                  <form action={bumpScore.bind(null, m.id, "against", -1)}><button className="border border-white/30 px-3 py-2 text-sm">- theirs</button></form>
+                </div>
+                <div className="ml-auto flex flex-wrap gap-2">
+                  {m.status !== "live" && <form action={setLiveStatus.bind(null, m.id, "live")}><button className="display bg-[#ff2d78] px-5 py-2.5 text-lg">Go live</button></form>}
+                  {m.status === "live" && <form action={setLiveStatus.bind(null, m.id, "ended")}><button className="display border border-white px-5 py-2.5 text-lg">Full time</button></form>}
+                  <Link href={`/live/${m.id}`} className="display border border-white/40 px-5 py-2.5 text-lg">Public page</Link>
+                  <form action={removeLive.bind(null, m.id)}><button className="px-3 py-2.5 text-sm text-white/55 underline hover:text-[#ff2d78]">Delete</button></form>
+                </div>
+              </div>
+              <div className="mt-6 grid gap-8 lg:grid-cols-2">
+                <ActionForm action={addLiveEvent.bind(null, m.id)} submit="Add to timeline"><div className="grid grid-cols-[90px_1fr] gap-3"><Field label="Minute" name="minute" placeholder="34'" /><label className="grid gap-1.5 text-sm font-semibold text-white/80">Type<select name="kind" className="h-12 border border-white/20 bg-[#17101c] px-3"><option value="note">Update</option><option value="goal">Goal</option><option value="card">Card</option><option value="sub">Substitution</option></select></label></div><Field label="What happened" name="text" required /></ActionForm>
+                <ActionForm action={updateStreams.bind(null, m.id)} submit="Save stream links"><Field label="YouTube link" name="youtubeUrl" defaultValue={m.youtubeUrl ?? ""} /><Field label="Facebook link" name="facebookUrl" defaultValue={m.facebookUrl ?? ""} /></ActionForm>
+              </div>
+            </Panel>))}
+        </div>}
 
         {tab === "sponsors" && <div className="grid gap-8 lg:grid-cols-2"><Panel title="Add a sponsor"><ActionForm action={addSponsor} submit="Add sponsor"><Field label="Sponsor name" name="name" required /><Field label="Website" name="url" placeholder="https://" /><ImagePicker name="logoKey" label="Logo" /></ActionForm></Panel>
           <Panel title="Sponsors">{(await getSponsors(club.id)).map((s) => <div key={s.id} className="flex items-center justify-between gap-3 border-b border-white/10 py-3"><span>{s.name}</span><Del kind="sponsors" id={s.id} /></div>)}</Panel></div>}

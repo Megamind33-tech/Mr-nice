@@ -33,6 +33,7 @@ export function SiteHeader() {
         <Link href="/" aria-label="Home"><Logo className="text-3xl" /></Link>
         <nav className="display hidden gap-6 text-lg tracking-wide md:flex" aria-label="Main">
           <Link href="/clubs" className="hover:text-[#00ff85]">Clubs</Link>
+          <Link href="/live" className="hover:text-[#ff2d78]">Live</Link>
           <Link href="/players" className="hover:text-[#00ff85]">Player market</Link>
           <Link href="/#tournaments" className="hover:text-[#00ff85]">Tournaments</Link>
         </nav>

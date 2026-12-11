@@ -14,7 +14,8 @@ export default function LoginPage() {
         <h1 className="display text-6xl">Sign in</h1>
         <div className="mt-8 border border-white/10 bg-[#17101c] p-8">
           <LoginForm />
-          <p className="mt-6 text-center text-sm text-white/60">New here? <Link href="/register" className="font-semibold text-[#00ff85] hover:underline">Register your club free</Link></p>
+          <p className="mt-6 text-center text-sm text-white/60"><Link href="/forgot" className="underline hover:text-[#00ff85]">Forgot your password?</Link></p>
+          <p className="mt-3 text-center text-sm text-white/60">New here? <Link href="/register" className="font-semibold text-[#00ff85] hover:underline">Register your club free</Link></p>
         </div>
       </main>
     </div>

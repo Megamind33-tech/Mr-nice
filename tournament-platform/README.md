@@ -35,3 +35,10 @@ The brand name lives in `src/lib/brand.ts`.
 - Each club gets a full website engine with three skins (Stadium, Broadcast, Editorial): home, news, team (men, women, academy), tickets, shop, donations, contact and sponsors. Clubs manage everything in `/dashboard/site` and upload crest, hero and product photos.
 - Shop, tickets and donations take **requests**: the buyer gets an order reference and the club's payment instructions (for example a mobile money number); the club marks it paid. Ticket capacity is enforced. **Online card or mobile-money payment is not connected yet** and needs a payment provider account.
 - Not built: email notifications for orders, refunds, newsletter, custom domains, moderation.
+
+## Live matches, safety and email
+
+- `/live` lists matches live now, coming up and finished. Clubs schedule a match in `/dashboard/site?tab=live`, paste their YouTube and/or Facebook live links (only those hosts are embedded), then run the score and timeline. The public page auto-refreshes. **Streaming from this site is not built**: clubs create the live on YouTube/Facebook (using a multistream tool to feed both) and this page shows both streams with the score. Built-in broadcasting needs a streaming provider account.
+- Players have photos (uploaded from the dashboard) and the landing page shows real top players once results with video exist.
+- Safety: sign-in, sign-up, password-reset and report spam limits; public "Report" on players and club sites; admin queue at `/admin` for emails listed in `ADMIN_EMAILS` (hide a player, suspend a club); disputed results can be sent back for confirmation after the clubs agree the score.
+- Email: password reset and order emails are recorded in the `emails` table and sent through Resend only when `RESEND_API_KEY` and `EMAIL_FROM` are set (plus `APP_URL`); otherwise they stay "queued". Email verification at sign-up is not built.

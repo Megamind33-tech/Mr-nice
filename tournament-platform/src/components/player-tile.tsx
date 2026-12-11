@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { BadgeCheck } from "lucide-react";
 import type { RankedPlayer } from "@/lib/data";
@@ -10,9 +11,10 @@ export const initials = (n: string) => n.split(/\s+/).map((x) => x[0]).slice(0, 
 export function PlayerTile({ p, rank }: { p: RankedPlayer; rank?: number }) {
   return (
     <Link href={`/players/${p.id}`} className="group block overflow-hidden border border-white/10 bg-[#17101c] transition hover:-translate-y-1 hover:border-[#00ff85]">
-      <div className="relative flex h-44 items-end overflow-hidden p-4" style={{ background: `linear-gradient(135deg, ${p.accent}, #0d0710 85%)` }}>
+      <div className="relative flex h-56 items-end overflow-hidden p-4" style={{ background: `linear-gradient(135deg, ${p.accent}, #0d0710 85%)` }}>
+        {p.photoKey && <><img src={`/media/${p.photoKey}`} alt={p.name} className="absolute inset-0 h-full w-full object-cover" /><span className="absolute inset-0 bg-gradient-to-t from-[#17101c] via-transparent to-black/30" /></>}
         <span className="display absolute -right-2 -top-3 text-[9rem] leading-none opacity-15" style={{ color: inkOn(p.accent) }}>{p.shirtNumber ?? initials(p.name)}</span>
-        <span className="display flex size-16 items-center justify-center rounded-full bg-black/40 text-3xl backdrop-blur">{initials(p.name)}</span>
+        {!p.photoKey && <span className="display flex size-16 items-center justify-center rounded-full bg-black/40 text-3xl backdrop-blur">{initials(p.name)}</span>}
         {rank && <span className="display absolute left-4 top-3 text-4xl text-white/90">#{rank}</span>}
         {p.openToOffers && <span className="display absolute right-3 top-3 bg-[#00ff85] px-2 py-0.5 text-sm text-[#2a0a33]">Open to offers</span>}
       </div>

@@ -68,3 +68,26 @@ export async function getOrder(id: string) {
 
 export type Social = { facebook?: string; instagram?: string; x?: string; youtube?: string; tiktok?: string; whatsapp?: string };
 export function parseSocial(raw: string | null): Social { try { return raw ? (JSON.parse(raw) as Social) : {}; } catch { return {}; } }
+
+export async function getLive(id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const db = await getDb();
+  const [r] = await db.select({ m: S.liveMatches, clubName: S.clubs.name, clubSlug: S.clubs.slug, accent: S.clubs.accent, logoKey: S.clubs.logoKey })
+    .from(S.liveMatches).innerJoin(S.clubs, eq(S.clubs.id, S.liveMatches.clubId)).where(and(eq(S.liveMatches.id, id), eq(S.clubs.suspended, false)));
+  return r ?? null;
+}
+export async function getLiveEvents(liveId: string) {
+  const db = await getDb();
+  return db.select().from(S.liveEvents).where(eq(S.liveEvents.liveId, liveId)).orderBy(desc(S.liveEvents.createdAt));
+}
+export async function getLiveFeed(status: "live" | "scheduled" | "ended", limit = 12, clubId?: string) {
+  const db = await getDb();
+  const cond = and(eq(S.liveMatches.status, status), eq(S.clubs.suspended, false), clubId ? eq(S.liveMatches.clubId, clubId) : undefined);
+  return db.select({ m: S.liveMatches, clubName: S.clubs.name, clubSlug: S.clubs.slug, accent: S.clubs.accent, logoKey: S.clubs.logoKey })
+    .from(S.liveMatches).innerJoin(S.clubs, eq(S.clubs.id, S.liveMatches.clubId)).where(cond)
+    .orderBy(status === "scheduled" ? asc(S.liveMatches.startsAt) : desc(S.liveMatches.startsAt)).limit(limit);
+}
+export async function getClubLiveList(clubId: string) {
+  const db = await getDb();
+  return db.select().from(S.liveMatches).where(eq(S.liveMatches.clubId, clubId)).orderBy(desc(S.liveMatches.startsAt)).limit(30);
+}

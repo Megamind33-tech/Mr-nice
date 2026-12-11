@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -6,6 +7,7 @@ import { BadgeCheck, Play } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { InquiryForm } from "@/components/inquiry-form";
 import { initials } from "@/components/player-tile";
+import { ReportButton } from "@/components/report-button";
 import { getUser } from "@/lib/auth";
 import { getClubByOwner, getPlayerById, getPlayerClips } from "@/lib/data";
 import { ageOn } from "@/lib/slug";
@@ -38,7 +40,7 @@ async function Profile({ params }: Props) {
       <section className="relative overflow-hidden" style={{ background: `linear-gradient(120deg, ${p.accent}, #0d0710 75%)`, color: inkOn(p.accent) === "#ffffff" ? "#fff" : "#fff" }}>
         <span className="display pointer-events-none absolute -right-4 top-0 text-[18rem] leading-none opacity-10">{p.shirtNumber ?? ""}</span>
         <div className="relative mx-auto flex max-w-6xl flex-wrap items-center gap-8 px-5 py-14">
-          <span className="display flex size-32 items-center justify-center rounded-full bg-black/40 text-6xl backdrop-blur">{initials(p.name)}</span>
+          {p.photoKey ? <img src={`/media/${p.photoKey}`} alt={p.name} className="size-32 rounded-full border-4 border-white/30 object-cover" /> : <span className="display flex size-32 items-center justify-center rounded-full bg-black/40 text-6xl backdrop-blur">{initials(p.name)}</span>}
           <div className="min-w-0 flex-1">
             {p.openToOffers && <span className="display bg-[#00ff85] px-3 py-1 text-lg text-[#2a0a33]">Open to offers</span>}
             <h1 className="display mt-3 text-6xl md:text-8xl">{p.name}</h1>
@@ -85,6 +87,7 @@ async function Profile({ params }: Props) {
               : me?.id === p.clubId ? <p className="text-white/60">This is your player.</p>
               : <InquiryForm playerId={p.id} clubName={p.clubName} />}
           </div>
+          <ReportButton type="player" id={p.id} className="mt-6 text-white/55" />
         </aside>
       </div>
     </main>
