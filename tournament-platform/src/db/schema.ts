@@ -1,4 +1,4 @@
-import { boolean, date, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, date, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -39,3 +39,44 @@ export const players = pgTable("players", {
   guardianConsent: boolean("guardian_consent").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+export const matches = pgTable("matches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** The club that posted the result. */
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  opponentName: text("opponent_name").notNull(),
+  /** Set when the opponent is registered here, so they can confirm or dispute the result. */
+  opponentClubId: uuid("opponent_club_id").references(() => clubs.id, { onDelete: "set null" }),
+  playedOn: date("played_on").notNull(),
+  venue: text("venue"),
+  competition: text("competition"),
+  goalsFor: integer("goals_for").notNull(),
+  goalsAgainst: integer("goals_against").notNull(),
+  /** Players under 18 appear in the footage. */
+  involvesMinors: boolean("involves_minors").notNull().default(false),
+  /** Club confirms guardians agreed to public video. Required to show minors' footage publicly. */
+  guardianConsentVideo: boolean("guardian_consent_video").notNull().default(false),
+  /** "unverified" | "confirmed" | "disputed" */
+  status: text("status").notNull().default("unverified"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const matchVideos = pgTable("match_videos", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  matchId: uuid("match_id").notNull().references(() => matches.id, { onDelete: "cascade" }),
+  storageKey: text("storage_key").notNull().unique(),
+  mime: text("mime").notNull(),
+  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const matchPlayers = pgTable(
+  "match_players",
+  {
+    matchId: uuid("match_id").notNull().references(() => matches.id, { onDelete: "cascade" }),
+    playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+    goals: integer("goals").notNull().default(0),
+    assists: integer("assists").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.matchId, t.playerId] })],
+);

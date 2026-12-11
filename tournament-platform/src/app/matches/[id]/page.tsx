@@ -1,0 +1,122 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { BadgeCheck, CalendarDays, Lock, MapPin, ShieldAlert, Trophy } from "lucide-react";
+import { SiteHeader } from "@/components/site-header";
+import { DeleteVideoButton, VideoUploader } from "@/components/video-uploader";
+import { getUser } from "@/lib/auth";
+import { getClubByOwner, getClubNames, getMatch, getMatchPlayers, getMatchVideos, videoIsPublic } from "@/lib/data";
+import { confirmResult } from "@/app/actions/match";
+import { ageOn } from "@/lib/slug";
+import { BRAND } from "@/lib/brand";
+
+type Props = { params: Promise<{ id: string }> };
+
+export const metadata: Metadata = { title: `Match | ${BRAND.name}` };
+
+export default function MatchPage({ params }: Props) {
+  return (
+    <div className="min-h-screen bg-[#0d0710] text-white">
+      <SiteHeader />
+      <Suspense fallback={<p className="mx-auto max-w-5xl px-5 py-16 text-white/60">Loading match...</p>}>
+        <Match params={params} />
+      </Suspense>
+    </div>
+  );
+}
+
+const STATUS = {
+  confirmed: { label: "Confirmed by opponent", cls: "bg-[#00ff85] text-[#2a0a33]", icon: BadgeCheck },
+  unverified: { label: "Awaiting verification", cls: "bg-white/15 text-white", icon: ShieldAlert },
+  disputed: { label: "Disputed by opponent", cls: "bg-[#ff2d78] text-white", icon: ShieldAlert },
+} as const;
+
+async function Match({ params }: Props) {
+  const { id } = await params;
+  const match = await getMatch(id);
+  if (!match) notFound();
+
+  const user = await getUser();
+  const myClub = user ? await getClubByOwner(user.id) : null;
+  const isOwner = myClub?.id === match.clubId;
+  const isOpponent = !!myClub && myClub.id === match.opponentClubId;
+
+  const ids = [match.clubId, ...(match.opponentClubId ? [match.opponentClubId] : [])];
+  const [names, videos, scorers] = await Promise.all([getClubNames(ids), getMatchVideos(match.id), getMatchPlayers(match.id)]);
+  const home = names.get(match.clubId);
+  const opp = match.opponentClubId ? names.get(match.opponentClubId) : null;
+  const st = STATUS[match.status as keyof typeof STATUS] ?? STATUS.unverified;
+  const StIcon = st.icon;
+
+  const canWatch = videoIsPublic(match) || isOwner;
+  const visibleScorers = scorers.filter((s) => ageOn(s.dateOfBirth) >= 18 || s.guardianConsent);
+
+  return (
+    <main className="mx-auto max-w-5xl px-5 py-12">
+      <div className="flex flex-wrap items-center gap-3 text-sm text-white/70">
+        {match.competition && <span className="flex items-center gap-1"><Trophy className="size-4 text-[#00ff85]" />{match.competition}</span>}
+        <span className="flex items-center gap-1"><CalendarDays className="size-4 text-[#00ff85]" />{new Date(match.playedOn).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}</span>
+        {match.venue && <span className="flex items-center gap-1"><MapPin className="size-4 text-[#00ff85]" />{match.venue}</span>}
+      </div>
+
+      <div className="mt-6 grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-t-4 border-[#ff2d78] bg-[#17101c] p-6 sm:p-10">
+        <div className="text-right"><Link href={home ? `/clubs/${home.slug}` : "#"} className="display text-3xl hover:text-[#00ff85] sm:text-5xl">{home?.name}</Link></div>
+        <div className="display text-6xl text-[#00ff85] sm:text-8xl">{match.goalsFor}<span className="px-2 text-white/40">-</span>{match.goalsAgainst}</div>
+        <div>{opp ? <Link href={`/clubs/${opp.slug}`} className="display text-3xl hover:text-[#00ff85] sm:text-5xl">{opp.name}</Link> : <span className="display text-3xl sm:text-5xl">{match.opponentName}</span>}</div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <span className={`display inline-flex items-center gap-2 px-3 py-1.5 text-lg ${st.cls}`}><StIcon className="size-5" />{st.label}</span>
+        {videos.length > 0 && <span className="display inline-flex items-center gap-2 border border-[#00ff85]/60 px-3 py-1.5 text-lg text-[#00ff85]"><BadgeCheck className="size-5" />Video evidence</span>}
+      </div>
+
+      {isOpponent && match.status === "unverified" && (
+        <div className="mt-6 border border-[#00ff85]/40 bg-[#00ff85]/10 p-5">
+          <p className="font-semibold">{home?.name} posted this result against your club. Is it correct?</p>
+          <div className="mt-4 flex gap-3">
+            <form action={confirmResult.bind(null, match.id, "confirmed")}><button className="display bg-[#00ff85] px-6 py-2.5 text-lg text-[#2a0a33] hover:bg-white">Confirm result</button></form>
+            <form action={confirmResult.bind(null, match.id, "disputed")}><button className="display border border-[#ff2d78] px-6 py-2.5 text-lg text-[#ff2d78] hover:bg-[#ff2d78] hover:text-white">Dispute</button></form>
+          </div>
+        </div>
+      )}
+
+      <section className="mt-10">
+        <h2 className="display text-4xl">Match video</h2>
+        {videos.length === 0 ? (
+          <p className="mt-3 text-white/60">No video has been added to this result yet.</p>
+        ) : canWatch ? (
+          <div className="mt-4 grid gap-6">
+            {!videoIsPublic(match) && <p className="flex items-center gap-2 text-sm text-[#ff8fb5]"><Lock className="size-4" />Only your club can see this footage because it includes players under 18 without guardian consent for public video.</p>}
+            {videos.map((v) => (
+              <div key={v.id}>
+                <video controls preload="metadata" className="aspect-video w-full bg-black" src={`/media/${v.storageKey}`} />
+                {isOwner && <div className="mt-2"><DeleteVideoButton matchId={match.id} videoId={v.id} /></div>}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3 flex items-center gap-2 text-white/60"><Lock className="size-4" />This footage is not public because it includes players under 18.</p>
+        )}
+        {isOwner && videos.length < 3 && (
+          <div className="mt-6 max-w-lg"><h3 className="display mb-3 text-2xl">Add video evidence</h3><VideoUploader matchId={match.id} /></div>
+        )}
+      </section>
+
+      {visibleScorers.length > 0 && (
+        <section className="mt-10">
+          <h2 className="display text-4xl">Player contributions</h2>
+          <ul className="mt-4 divide-y divide-white/10 border border-white/10 bg-[#17101c]">
+            {visibleScorers.map((s) => (
+              <li key={s.playerId} className="flex items-center gap-4 px-5 py-3">
+                <span className="flex-1 font-semibold">{s.name}<span className="ml-2 text-sm text-white/50">{s.position}</span></span>
+                {s.goals > 0 && <span className="text-sm">{s.goals} {s.goals === 1 ? "goal" : "goals"}</span>}
+                {s.assists > 0 && <span className="text-sm text-white/70">{s.assists} {s.assists === 1 ? "assist" : "assists"}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </main>
+  );
+}

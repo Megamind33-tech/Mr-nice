@@ -6,7 +6,9 @@ import { ExternalLink, EyeOff } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { AddPlayerForm, ClubSettingsForm } from "@/components/club-forms";
 import { getUser } from "@/lib/auth";
-import { getClubByOwner, getSquad } from "@/lib/data";
+import { PostResultForm } from "@/components/post-result-form";
+import { getAwaitingConfirmation, getClubByOwner, getClubMatches, getClubNames, getSquad, listClubs } from "@/lib/data";
+import { deleteMatch } from "@/app/actions/match";
 import { removePlayer } from "@/app/actions/club";
 import { ageOn } from "@/lib/slug";
 import { BRAND } from "@/lib/brand";
@@ -30,6 +32,9 @@ async function Dashboard() {
   const club = await getClubByOwner(user.id);
   if (!club) redirect("/register");
   const squad = await getSquad(club.id);
+  const [allClubs, matches, awaiting] = await Promise.all([listClubs(200), getClubMatches(club.id), getAwaitingConfirmation(club.id)]);
+  const opponents = allClubs.filter((c) => c.id !== club.id).map((c) => ({ id: c.id, name: c.name }));
+  const names = await getClubNames([...new Set([...matches.flatMap((m) => [m.clubId, m.opponentClubId]), ...awaiting.map((m) => m.clubId)].filter(Boolean) as string[])]);
 
   return (
     <main className="mx-auto max-w-6xl px-5 py-12">
@@ -54,6 +59,47 @@ async function Dashboard() {
           <div className="mt-5"><AddPlayerForm /></div>
         </section>
       </div>
+
+      {awaiting.length > 0 && (
+        <section className="mt-8 border border-[#00ff85]/40 bg-[#00ff85]/10 p-6">
+          <h2 className="display text-3xl">Results waiting for your confirmation ({awaiting.length})</h2>
+          <ul className="mt-3 divide-y divide-white/10">
+            {awaiting.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center gap-3 py-3">
+                <span className="flex-1">{names.get(m.clubId)?.name} {m.goalsFor} - {m.goalsAgainst} {club.name}</span>
+                <Link href={`/matches/${m.id}`} className="display border border-white/50 px-4 py-2 text-base hover:border-[#00ff85] hover:text-[#00ff85]">Review</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section id="results" className="mt-8 border border-white/10 bg-[#17101c] p-6">
+        <h2 className="display text-3xl">Post a result</h2>
+        <p className="mt-1 text-sm text-white/60">Results with video evidence earn a verified badge and build player rankings.</p>
+        <div className="mt-5 max-w-2xl"><PostResultForm opponents={opponents} squad={squad.map((p) => ({ id: p.id, name: p.name, shirtNumber: p.shirtNumber }))} /></div>
+      </section>
+
+      <section className="mt-8 border border-white/10 bg-[#17101c] p-6">
+        <h2 className="display text-3xl">Results ({matches.length})</h2>
+        {matches.length === 0 ? <p className="mt-4 text-white/60">No results yet. Post your first match above.</p> : (
+          <ul className="mt-4 divide-y divide-white/10">
+            {matches.map((m) => {
+              const mine = m.clubId === club.id;
+              const opp = mine ? (m.opponentClubId ? names.get(m.opponentClubId)?.name : null) ?? m.opponentName : names.get(m.clubId)?.name;
+              const [a, b] = mine ? [m.goalsFor, m.goalsAgainst] : [m.goalsAgainst, m.goalsFor];
+              return (
+                <li key={m.id} className="flex flex-wrap items-center gap-4 py-3">
+                  <span className="display w-20 text-3xl text-[#00ff85]">{a}-{b}</span>
+                  <div className="min-w-0 flex-1"><div className="font-bold">vs {opp}</div><div className="text-sm text-white/60">{m.playedOn} · {m.status === "confirmed" ? "Confirmed" : m.status === "disputed" ? "Disputed" : "Awaiting verification"}</div></div>
+                  <Link href={`/matches/${m.id}`} className="text-sm underline hover:text-[#00ff85]">Open</Link>
+                  {mine && <form action={deleteMatch.bind(null, m.id)}><button className="text-sm text-white/55 underline hover:text-[#ff2d78]">Delete</button></form>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       <section className="mt-8 border border-white/10 bg-[#17101c] p-6">
         <h2 className="display text-3xl">Squad ({squad.length})</h2>

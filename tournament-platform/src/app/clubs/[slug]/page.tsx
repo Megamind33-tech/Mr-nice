@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { MapPin } from "lucide-react";
-import { getClubBySlug, getPublicSquad } from "@/lib/data";
+import { getClubBySlug, getClubMatches, getClubNames, getPublicSquad } from "@/lib/data";
 import { ageOn } from "@/lib/slug";
 import { Logo } from "@/components/brand";
 import { BRAND } from "@/lib/brand";
@@ -34,6 +34,8 @@ async function Site({ params }: Props) {
   const club = await getClubBySlug(slug);
   if (!club) notFound();
   const squad = await getPublicSquad(club.id);
+  const matches = (await getClubMatches(club.id, 10)).filter((m) => m.status !== "disputed");
+  const names = await getClubNames([...new Set(matches.flatMap((m) => [m.clubId, m.opponentClubId]).filter(Boolean) as string[])]);
   const place = [club.city, club.country].filter(Boolean).join(", ");
 
   return (
@@ -41,7 +43,7 @@ async function Site({ params }: Props) {
       <header className="absolute inset-x-0 top-0 z-20 border-b-2 bg-black/70 backdrop-blur" style={{ borderColor: club.accent }}>
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
           <span className="display text-2xl">{club.name}</span>
-          <nav className="display flex gap-5 text-lg"><a href="#about" className="hover:underline">About</a><a href="#squad" className="hover:underline">Squad</a></nav>
+          <nav className="display flex gap-5 text-lg"><a href="#about" className="hover:underline">About</a><a href="#results" className="hover:underline">Results</a><a href="#squad" className="hover:underline">Squad</a></nav>
         </div>
       </header>
 
@@ -61,7 +63,33 @@ async function Site({ params }: Props) {
         <p className="mt-6 max-w-2xl whitespace-pre-line text-lg text-white/75">{club.about || "This club has not added its story yet."}</p>
       </section>
 
-      <section id="squad" className="bg-[#17101c] py-16">
+      <section id="results" className="bg-[#17101c] py-16">
+        <div className="mx-auto max-w-6xl px-5">
+          <h2 className="display text-4xl">Results</h2>
+          <div className="mt-2 h-1 w-14" style={{ background: club.accent }} />
+          {matches.length === 0 ? <p className="mt-6 text-white/60">No results posted yet.</p> : (
+            <ul className="mt-6 divide-y divide-white/10 border border-white/10 bg-[#0d0710]">
+              {matches.map((m) => {
+                const mine = m.clubId === club.id;
+                const opp = mine ? (m.opponentClubId ? names.get(m.opponentClubId)?.name : null) ?? m.opponentName : names.get(m.clubId)?.name;
+                const [a, b] = mine ? [m.goalsFor, m.goalsAgainst] : [m.goalsAgainst, m.goalsFor];
+                return (
+                  <li key={m.id}>
+                    <Link href={`/matches/${m.id}`} className="flex flex-wrap items-center gap-4 px-5 py-4 hover:bg-white/5">
+                      <span className="display w-24 text-4xl" style={{ color: club.accent }}>{a}-{b}</span>
+                      <span className="flex-1 font-bold">vs {opp}</span>
+                      <span className="text-sm text-white/55">{m.playedOn}</span>
+                      {m.status === "confirmed" && <span className="display px-2 py-0.5 text-sm text-[#2a0a33]" style={{ background: club.accent }}>Confirmed</span>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      <section id="squad" className="py-16">
         <div className="mx-auto max-w-6xl px-5">
           <h2 className="display text-4xl">The squad</h2>
           <div className="mt-2 h-1 w-14" style={{ background: club.accent }} />

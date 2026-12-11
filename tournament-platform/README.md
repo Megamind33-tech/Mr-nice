@@ -9,10 +9,12 @@ Built with Next.js 16 (Cache Components), Tailwind, shadcn/ui, Drizzle ORM and P
 - Automatic free club website for every club (`/clubs/[slug]`) with a "Powered by" badge
 - Club dashboard (`/dashboard`): edit the website, add and remove players
 - Club directory (`/clubs`)
+- Post match results with scorers, upload video evidence (MP4, MOV, WebM up to 300 MB, content-checked, seekable playback), opponent confirmation or dispute (`/matches/[id]`)
+- Under-18 footage is visible only to the posting club unless guardian consent is confirmed
 - Safeguarding rule enforced in code: players under 18 are hidden from every public page until a guardian has consented
 
 ## Not built yet
-Match results, video evidence and verification, the player market, tournaments, uploads (club logo and photos), payments, custom domains, subdomain routing (`club.yourdomain.com`), email verification and password reset.
+The public player market and rankings, tournaments, uploads (club logo and photos), payments, custom domains, subdomain routing (`club.yourdomain.com`), email verification and password reset.
 
 ## Run it
 ```bash
