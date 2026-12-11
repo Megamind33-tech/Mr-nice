@@ -66,6 +66,12 @@ export const players = pgTable("players", {
   /** Which side of the club: "first" | "women" | "academy". */
   team: text("team").notNull().default("first"),
   photoKey: text("photo_key"),
+  /** The player's own account once they claim the profile. Their channel, bio and follows hang off this. */
+  userId: uuid("user_id").unique().references((): AnyPgColumn => users.id, { onDelete: "set null" }),
+  bio: text("bio"),
+  /** SHA-256 of the one-time link a club sends so the player can claim this profile. */
+  claimTokenHash: text("claim_token_hash"),
+  claimExpiresAt: timestamp("claim_expires_at"),
   /** Hidden by a platform admin after a report. */
   hidden: boolean("hidden").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -217,6 +223,8 @@ export const products = pgTable("products", {
   imageKey: text("image_key"),
   /** Comma separated, for example "S,M,L,XL". Empty means one size. */
   sizes: text("sizes"),
+  /** A player's shirt or merchandise: shown on that player's channel. */
+  playerId: uuid("player_id").references(() => players.id, { onDelete: "set null" }),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
@@ -640,3 +648,46 @@ export const organizationInvites = pgTable("organization_invites", {
   index("organization_invites_org_idx").on(t.organizationId),
   check("organization_invites_role_chk", sql`${t.role} in ('admin','secretary','registrar','competitions','referee_coordinator','viewer')`),
 ]);
+
+/* ------------------------------------------------------------------------------------------------
+ * Short clips for the vertical feed. A clip is a stretch of an existing match video (no re-encode):
+ * the player loops start_sec..end_sec. It is public only while its video is public and every tagged
+ * player may be shown (see src/lib/feed.ts).
+ * ---------------------------------------------------------------------------------------------- */
+export const clips = pgTable("clips", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  videoId: uuid("video_id").notNull().references(() => matchVideos.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  startSec: integer("start_sec").notNull(),
+  endSec: integer("end_sec").notNull(),
+  caption: text("caption").notNull(),
+  hidden: boolean("hidden").notNull().default(false),
+  views: integer("views").notNull().default(0),
+  /** Plays watched to the end, and total watch time, for ranking. */
+  completions: integer("completions").notNull().default(0),
+  watchMs: bigint("watch_ms", { mode: "number" }).notNull().default(0),
+  likes: integer("likes").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("clips_created_idx").on(t.createdAt),
+  index("clips_club_idx").on(t.clubId),
+  check("clips_length_chk", sql`${t.endSec} - ${t.startSec} between 3 and 90 and ${t.startSec} >= 0`),
+]);
+
+export const clipPlayers = pgTable("clip_players", {
+  clipId: uuid("clip_id").notNull().references(() => clips.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.clipId, t.playerId] }), index("clip_players_player_idx").on(t.playerId)]);
+
+export const clipLikes = pgTable("clip_likes", {
+  clipId: uuid("clip_id").notNull().references(() => clips.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.clipId, t.userId] })]);
+
+export const playerFollows = pgTable("player_follows", {
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.playerId, t.userId] }), index("player_follows_user_idx").on(t.userId)]);

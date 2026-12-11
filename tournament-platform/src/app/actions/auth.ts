@@ -68,7 +68,32 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
   const ok = await verifyPassword(parsed.data.password, user?.passwordHash ?? "00:00");
   if (!user || !ok) return bad;
   await createSession(user.id);
-  redirect("/dashboard");
+  redirect(safeNext(formData.get("next")) ?? "/dashboard");
+}
+
+/** A same-site path to return to after signing in, or null. */
+function safeNext(v: FormDataEntryValue | null) {
+  const s = typeof v === "string" ? v : "";
+  return /^\/(?![/\\])[\w\-./?=&%]*$/.test(s) ? s : null;
+}
+
+const signupSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Enter a valid email address."),
+  password: z.string().min(8, "Password must be at least 8 characters.").max(200),
+});
+
+/** A personal account for fans and players: follow, like and claim a player profile. No club is created. */
+export async function signup(_prev: FormState, formData: FormData): Promise<FormState> {
+  const values = { email: String(formData.get("email") ?? "") };
+  const parsed = signupSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0].message, values };
+  if (await tooMany(`signup:${await clientIp()}`, 10, 36e5)) return { error: "Too many sign-ups from this connection. Please try again in an hour.", values };
+  const db = await getDb();
+  const [existing] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, parsed.data.email));
+  if (existing) return { error: "An account with this email already exists. Sign in instead.", values };
+  const [u] = await db.insert(schema.users).values({ email: parsed.data.email, passwordHash: await hashPassword(parsed.data.password) }).returning({ id: schema.users.id });
+  await createSession(u.id);
+  redirect(safeNext(formData.get("next")) ?? "/feed");
 }
 
 export async function logout() {

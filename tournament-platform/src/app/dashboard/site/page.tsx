@@ -6,7 +6,8 @@ import { SiteHeader } from "@/components/site-header";
 import { Field } from "@/components/form-bits";
 import { ActionForm, Area, ImagePicker } from "@/components/manager-bits";
 import { getUser } from "@/lib/auth";
-import { getClubByOwner } from "@/lib/data";
+import { getClubByOwner, getSquad } from "@/lib/data";
+import { Select } from "@/components/org-forms";
 import { getCampaigns, getOrders, getPosts, getProducts, getSponsors, getTicketEvents, money, parseSocial } from "@/lib/site-data";
 import { addCampaign, addPost, addProduct, addSponsor, addTicketEvent, removeItem, saveBranding, setOrderStatus } from "@/app/actions/site";
 import { cn } from "@/lib/utils";
@@ -70,7 +71,7 @@ async function Manager({ searchParams }: Pick<Props, "searchParams">) {
           <Panel title="Published">{(await getPosts(club.id)).map((p) => <div key={p.id} className="flex items-center justify-between gap-3 border-b border-black/10 py-3"><span>{p.title}</span><Del kind="posts" id={p.id} /></div>)}</Panel></div>}
 
         {tab === "shop" && <div className="grid gap-8 lg:grid-cols-2"><Panel title="Add a product"><ActionForm action={addProduct} submit="Add to shop">
-          <Field label="Product name" name="name" placeholder="2026/27 Home jersey" required /><div className="grid gap-4 md:grid-cols-2"><Field label={`Price (${cur})`} name="price" required placeholder="45" /><Field label="Sizes" name="sizes" placeholder="S,M,L,XL" hint="Leave empty for one size" /></div><ImagePicker name="imageKey" label="Product photo" /><Area name="description" label="Description" rows={3} /></ActionForm></Panel>
+          <Field label="Product name" name="name" placeholder="2026/27 Home jersey" required /><div className="grid gap-4 md:grid-cols-2"><Field label={`Price (${cur})`} name="price" required placeholder="45" /><Field label="Sizes" name="sizes" placeholder="S,M,L,XL" hint="Leave empty for one size" /></div><ImagePicker name="imageKey" label="Product photo" /><Area name="description" label="Description" rows={3} /><PlayerPick clubId={club.id} /></ActionForm></Panel>
           <Panel title="Products">{(await getProducts(club.id, true)).map((p) => <div key={p.id} className="flex items-center justify-between gap-3 border-b border-black/10 py-3"><span>{p.name} <b className="text-black">{money(p.priceCents, cur)}</b></span><Del kind="products" id={p.id} /></div>)}</Panel></div>}
 
         {tab === "tickets" && <div className="grid gap-8 lg:grid-cols-2"><Panel title="Sell tickets for a match or event"><ActionForm action={addTicketEvent} submit="Open ticket sales">
@@ -140,4 +141,11 @@ async function Manager({ searchParams }: Pick<Props, "searchParams">) {
       </div>
     </main>
   );
+}
+
+/** Tag a product (a named shirt, signed boots) to a player so it shows on their channel. */
+async function PlayerPick({ clubId }: { clubId: string }) {
+  const squad = await getSquad(clubId);
+  if (!squad.length) return null;
+  return <Select label="Player (optional)" name="playerId" defaultValue="" options={[["", "Not about one player"], ...squad.map((p) => [p.id, p.name] as [string, string])]} />;
 }

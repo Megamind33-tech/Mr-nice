@@ -10,6 +10,11 @@ import { initials } from "@/components/player-tile";
 import { ReportButton } from "@/components/report-button";
 import { getUser } from "@/lib/auth";
 import { getClubByOwner, getPlayerById, getPlayerClips } from "@/lib/data";
+import { connection } from "next/server";
+import { FollowPlayerButton } from "@/components/follow-player";
+import { getChannelExtras } from "@/lib/player-channel";
+import { getPlayerFeedClips } from "@/lib/feed";
+import { money } from "@/lib/site-data";
 import { ageOn } from "@/lib/slug";
 import { inkOn } from "@/lib/color";
 import { BRAND } from "@/lib/brand";
@@ -28,12 +33,12 @@ export default function PlayerPage({ params }: Props) {
 }
 
 async function Profile({ params }: Props) {
+  await connection(); // follows and live data: render per request
   const { id } = await params;
   const p = await getPlayerById(id);
   if (!p) notFound();
-  const clips = await getPlayerClips(p.id);
   const user = await getUser();
-  const me = user ? await getClubByOwner(user.id) : null;
+  const [clips, me, x, shorts] = await Promise.all([getPlayerClips(p.id), user ? getClubByOwner(user.id) : null, getChannelExtras(p.id, p.clubId, user?.id ?? null), getPlayerFeedClips(p.id, user?.id ?? null, 12)]);
 
   return (
     <main>
@@ -45,6 +50,9 @@ async function Profile({ params }: Props) {
             {p.openToOffers && <span className="mk-h bg-[#c9f53b] px-3 py-1 text-lg text-black">Open to offers</span>}
             <h1 className="mk-h mt-3 text-6xl md:text-8xl">{p.name}</h1>
             <p className="mt-2 text-lg text-black/85">{POS[p.position]} · Age {ageOn(p.dateOfBirth)} · <Link href={`/clubs/${p.clubSlug}`} className="underline hover:text-black">{p.clubName}</Link></p>
+            {x.bio && <p className="mt-3 max-w-xl text-white/85">{x.bio}</p>}
+            <div className="mt-4 flex flex-wrap items-center gap-3"><FollowPlayerButton playerId={p.id} following={x.following} count={x.followers} signedIn={Boolean(user)} />
+              {x.claimed && <span className="flex items-center gap-1 text-sm text-white/80"><BadgeCheck className="size-4" />Run by {p.name.split(" ")[0]}</span>}</div>
           </div>
           <div className="grid grid-cols-4 gap-6 text-center">
             {[[p.points % 1 ? p.points.toFixed(1) : p.points, "Points"], [p.goals, "Goals"], [p.assists, "Assists"], [p.clips, "Clips"]].map(([v, l]) => (
@@ -53,6 +61,43 @@ async function Profile({ params }: Props) {
           </div>
         </div>
       </section>
+
+      {(shorts.length > 0 || x.nextFixture || x.tickets.length > 0 || x.products.length > 0) && (
+        <div className="mx-auto grid max-w-6xl gap-10 px-5 pt-12">
+          {shorts.length > 0 && (
+            <section aria-label="Clips">
+              <div className="flex items-end justify-between gap-3"><h2 className="mk-h text-4xl">Clips</h2><Link href={`/feed?c=${shorts[0].id}`} className="font-semibold underline">Watch in the feed</Link></div>
+              <ul className="mt-4 flex gap-3 overflow-x-auto pb-2">{shorts.map((c) => (
+                <li key={c.id} className="w-40 shrink-0"><Link href={`/feed?c=${c.id}`} className="block overflow-hidden rounded-xl bg-black text-white hover:opacity-90">
+                  <div className="flex aspect-[9/16] items-end bg-cover bg-center p-3" style={c.poster ? { backgroundImage: `linear-gradient(to top, rgba(0,0,0,.8), transparent 60%), url(/media/${c.poster})` } : undefined}>
+                    <span className="line-clamp-3 text-sm font-semibold">{c.caption}</span></div></Link>
+                  <p className="mt-1 text-xs text-black/55">{Intl.NumberFormat("en", { notation: "compact" }).format(c.views)} views · {c.likes} likes</p></li>))}</ul>
+            </section>)}
+          {(x.nextFixture || x.tickets.length > 0) && (
+            <section aria-label="Next match" className="grid gap-4 md:grid-cols-2">
+              {x.nextFixture && (
+                <div className="border border-black/10 bg-[#f4f5ef] p-6">
+                  <p className="mk-h text-lg">Next match · {x.nextFixture.competition}</p>
+                  <p className="mk-h mt-2 text-3xl">{x.nextFixture.homeClub} v {x.nextFixture.awayClub}</p>
+                  <p className="mt-1 text-sm text-black/60">{x.nextFixture.f.stage ?? `Round ${x.nextFixture.f.round}`}{x.nextFixture.f.kickoffAt ? ` · ${x.nextFixture.f.kickoffAt.toISOString().slice(0, 16).replace("T", " ")}` : " · date to be confirmed"}{x.nextFixture.f.venue ? ` · ${x.nextFixture.f.venue}` : ""}</p>
+                  <Link href={`/competitions/${x.nextFixture.f.competitionSeasonId}`} className="mt-3 inline-block text-sm font-semibold underline">Table and fixtures</Link>
+                </div>)}
+              {x.tickets.map((t) => (
+                <Link key={t.id} href={`/clubs/${p.clubSlug}/tickets/${t.id}`} className="block border border-black/10 bg-[#f4f5ef] p-6 transition hover:border-black">
+                  <p className="mk-h text-lg">Tickets</p><p className="mk-h mt-2 text-3xl">{t.title}</p>
+                  <p className="mt-1 text-sm text-black/60">{t.startsAt.toISOString().slice(0, 16).replace("T", " ")}{t.venue ? ` · ${t.venue}` : ""} · {money(t.priceCents, x.currency)}</p>
+                  <span className="mk-h mt-3 inline-block bg-[#c9f53b] px-4 py-1.5 text-lg">Get tickets</span>
+                </Link>))}
+            </section>)}
+          {x.products.length > 0 && (
+            <section aria-label="Shop">
+              <h2 className="mk-h text-4xl">Shop {p.name.split(" ")[0]}&apos;s gear</h2>
+              <ul className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">{x.products.map((pr) => (
+                <li key={pr.id}><Link href={`/clubs/${p.clubSlug}/shop/${pr.id}`} className="block border border-black/10 bg-[#f4f5ef] transition hover:border-black">
+                  {pr.imageKey ? <img src={`/media/${pr.imageKey}`} alt="" className="aspect-square w-full object-cover" /> : <div className="aspect-square bg-black/5" />}
+                  <div className="p-3"><p className="font-semibold">{pr.name}</p><p className="text-sm text-black/60">{money(pr.priceCents, x.currency)}</p></div></Link></li>))}</ul>
+            </section>)}
+        </div>)}
 
       <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 lg:grid-cols-[1.4fr_1fr]">
         <section>

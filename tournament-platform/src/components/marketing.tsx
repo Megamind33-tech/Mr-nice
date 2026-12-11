@@ -37,6 +37,7 @@ const MENUS: { label: string; items: Item[] }[] = [
     { t: "For associations", d: "Seasons, leagues and cups for governing bodies", href: "/organisers/register" },
   ] },
   { label: "Community", items: [
+    { t: "Clips", d: "Swipe through goals, saves and skills", href: "/feed" },
     { t: "Videos", d: "Watch matches from every club", href: "/videos" },
     { t: "Subscriptions", d: "New videos from channels you follow", href: "/subscriptions" },
     { t: "All clubs", d: "Every registered club", href: "/clubs" },
@@ -94,7 +95,7 @@ export function MkHeader() {
         </div>
       </div>
       <nav className="flex gap-5 overflow-x-auto border-t border-white/10 px-5 py-2 text-sm lg:hidden" aria-label="Mobile">
-        {[["Videos", "/videos"], ["Matches", "/matches"], ["Clubs", "/clubs"], ["Live", "/live"], ["Player market", "/players"], ["Tournaments", "/tournaments"], ["Sign in", "/login"]].map(([n, h]) => <Link key={n} href={h} className="whitespace-nowrap text-white/80">{n}</Link>)}
+        {[["Clips", "/feed"], ["Videos", "/videos"], ["Matches", "/matches"], ["Clubs", "/clubs"], ["Live", "/live"], ["Player market", "/players"], ["Tournaments", "/tournaments"], ["Sign in", "/login"]].map(([n, h]) => <Link key={n} href={h} className="whitespace-nowrap text-white/80">{n}</Link>)}
       </nav>
     </header>
   );

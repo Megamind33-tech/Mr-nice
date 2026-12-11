@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { login, registerClub, requestReset, resetPassword, type FormState } from "@/app/actions/auth";
+import { login, registerClub, requestReset, resetPassword, signup, type FormState } from "@/app/actions/auth";
 import { Field, FormError, Submit } from "@/components/form-bits";
 
 export function RegisterForm() {
@@ -21,10 +21,11 @@ export function RegisterForm() {
   );
 }
 
-export function LoginForm() {
+export function LoginForm({ next }: { next?: string }) {
   const [state, action] = useActionState<FormState, FormData>(login, undefined);
   return (
     <form action={action} className="grid gap-5">
+      {next && <input type="hidden" name="next" value={next} />}
       <FormError message={state?.error} />
       <Field label="Email" name="email" type="email" required defaultValue={state?.values?.email} autoComplete="email" />
       <Field label="Password" name="password" type="password" required autoComplete="current-password" />
@@ -52,6 +53,19 @@ export function ResetForm({ token }: { token: string }) {
       <FormError message={state?.error} />
       <Field label="New password" name="password" type="password" required autoComplete="new-password" hint="At least 8 characters." />
       <Submit pendingText="Saving...">Set new password</Submit>
+    </form>
+  );
+}
+
+export function SignupForm({ next }: { next?: string }) {
+  const [state, action] = useActionState<FormState, FormData>(signup, undefined);
+  return (
+    <form action={action} className="grid gap-5">
+      {next && <input type="hidden" name="next" value={next} />}
+      <FormError message={state?.error} />
+      <Field label="Email" name="email" type="email" required defaultValue={state?.values?.email} autoComplete="email" />
+      <Field label="Password" name="password" type="password" required autoComplete="new-password" hint="At least 8 characters." />
+      <Submit pendingText="Creating your account...">Create my account</Submit>
     </form>
   );
 }

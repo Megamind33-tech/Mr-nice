@@ -58,3 +58,22 @@ export function ActionButtons({ items }: { items: { label: string; quiet?: boole
     </div>
   );
 }
+
+/** Club dashboard: makes a claim link for a player and shows it to copy or share. */
+export function ClaimLinkButton({ act, name }: { act: () => Promise<{ url?: string; error?: string }>; name: string }) {
+  const [res, setRes] = useState<{ url?: string; error?: string }>();
+  const [pending, start] = useTransition();
+  const [copied, setCopied] = useState(false);
+  if (res?.url) return (
+    <span className="flex flex-wrap items-center gap-2 text-sm">
+      <input readOnly value={res.url} aria-label={`Claim link for ${name}`} className="h-8 w-56 border border-black/20 bg-white px-2 text-xs" onFocus={(e) => e.currentTarget.select()} />
+      <button type="button" className="underline" onClick={async () => { await navigator.clipboard.writeText(res.url!); setCopied(true); }}>{copied ? "Copied" : "Copy"}</button>
+    </span>);
+  return (
+    <span className="grid gap-1">
+      <button type="button" disabled={pending} onClick={() => start(async () => setRes(await act()))} title={`Send ${name} a link so they can run their own channel`}
+        className="mk-h border border-black/25 px-3 py-1 text-sm text-black/70 hover:border-black disabled:opacity-60">{pending ? "Making link..." : "Invite to claim"}</button>
+      {res?.error && <span role="alert" className="text-xs text-red-600">{res.error}</span>}
+    </span>
+  );
+}

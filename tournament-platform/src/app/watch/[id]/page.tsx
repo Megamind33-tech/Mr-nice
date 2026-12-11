@@ -9,12 +9,17 @@ import { CommentForm, ShareButton, ViewPing } from "@/components/watch-bits";
 import { VideoPlayer } from "@/components/video-player";
 import { LikeButton, SubscribeButton, Comments } from "@/components/engage";
 import { getUser } from "@/lib/auth";
-import { getClubByOwner } from "@/lib/data";
+import { getSquad, getClubByOwner } from "@/lib/data";
 import { ReportButton } from "@/components/report-button";
 import { getMatchPlayers } from "@/lib/data";
 import { clubVideoStats, countComments, getComments, getLikes, getPlayback, getSubscription, getVideo, listVideos, videoTitle, videosForMatch } from "@/lib/library";
 import { ageOn } from "@/lib/slug";
 import { BRAND } from "@/lib/brand";
+import { ActionForm } from "@/components/manager-bits";
+import { Field } from "@/components/form-bits";
+import { createClip, deleteClip } from "@/app/actions/clips";
+import { getVideoClips } from "@/lib/feed";
+import { CLIP_MAX_SEC, CLIP_MIN_SEC, formatTime } from "@/lib/clip-rules";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; c?: string }> };
 
@@ -84,6 +89,9 @@ async function Watch({ params, searchParams }: Props) {
           <div className="mt-4 flex flex-wrap gap-5 text-sm"><Link href={`/matches/${v.matchId}`} className="font-semibold underline">Full match page</Link><ReportButton type="match" id={v.matchId} className="text-black/55" /></div>
         </section>
 
+        {myClub?.id === v.clubId && <ClipMaker videoId={v.id} clubId={v.clubId} startAt={startAt} />}
+        <ClipStrip videoId={v.id} own={myClub?.id === v.clubId} />
+
         <section className="mt-8" aria-label="Comments">
           <div className="mb-4 flex items-center gap-5"><h2 className="mk-h text-xl">{commentCount} comment{commentCount === 1 ? "" : "s"}</h2>
             <nav className="flex gap-3 text-sm" aria-label="Sort comments"><Link href={`/watch/${v.id}`} className={csort === "new" ? "font-semibold underline" : "text-black/55 hover:text-black"}>Newest</Link><Link href={`/watch/${v.id}?c=top`} className={csort === "top" ? "font-semibold underline" : "text-black/55 hover:text-black"}>Top</Link></nav></div>
@@ -98,5 +106,46 @@ async function Watch({ params, searchParams }: Props) {
         <Link href="/videos" className="mt-6 inline-block text-sm font-semibold underline">Browse all videos</Link>
       </aside>
     </main>
+  );
+}
+
+/** For the club that posted the video: cut a 5 to 60 second clip for the feed and tag players. */
+async function ClipMaker({ videoId, clubId, startAt }: { videoId: string; clubId: string; startAt: number }) {
+  const squad = await getSquad(clubId);
+  return (
+    <details className="mt-6 rounded-2xl border border-black/10 p-5">
+      <summary className="mk-h cursor-pointer text-xl">Make a clip for the feed</summary>
+      <ActionForm action={createClip.bind(null, videoId)} submit="Post clip" className="mt-4 grid gap-4">
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Start" name="start" required placeholder="12:30" defaultValue={startAt ? formatTime(startAt) : undefined} hint="Minutes:seconds. Tip: open this page with ?t= at the moment." />
+          <Field label="End" name="end" required placeholder="12:50" defaultValue={startAt ? formatTime(startAt + 15) : undefined} hint={`${CLIP_MIN_SEC} to ${CLIP_MAX_SEC} seconds after the start.`} />
+        </div>
+        <Field label="Caption" name="caption" required placeholder="Top-corner free kick in the 89th minute" maxLength={150} />
+        {squad.length > 0 && (
+          <fieldset className="grid gap-2"><legend className="text-sm font-semibold text-black/80">Players in this clip</legend>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">{squad.map((p) => (
+              <label key={p.id} className="flex items-center gap-2 text-sm"><input type="checkbox" name="players" value={p.id} className="size-4 accent-black" />{p.name}</label>))}</div>
+            <p className="text-xs text-black/50">Clips with under-18s stay out of the feed until a guardian has consented.</p>
+          </fieldset>)}
+      </ActionForm>
+    </details>
+  );
+}
+
+async function ClipStrip({ videoId, own }: { videoId: string; own: boolean }) {
+  const clips = await getVideoClips(videoId);
+  if (!clips.length) return null;
+  return (
+    <section className="mt-6" aria-label="Clips from this video">
+      <h2 className="mk-h text-xl">Clips from this match</h2>
+      <ul className="mt-3 flex gap-3 overflow-x-auto pb-2">{clips.map((c) => (
+        <li key={c.id} className="w-40 shrink-0">
+          <Link href={`/feed?c=${c.id}`} className="block overflow-hidden rounded-xl bg-black text-white hover:opacity-90">
+            <div className="flex aspect-[9/16] items-end bg-cover bg-center p-3" style={c.poster ? { backgroundImage: `linear-gradient(to top, rgba(0,0,0,.8), transparent 60%), url(/media/${c.poster})` } : undefined}>
+              <span className="line-clamp-3 text-sm font-semibold">{c.caption}</span></div></Link>
+          <p className="mt-1 text-xs text-black/55">{formatTime(c.startSec)} to {formatTime(c.endSec)} · {c.views} views</p>
+          {own && <form action={deleteClip.bind(null, c.id)}><button className="text-xs text-black/55 underline hover:text-red-600">Delete clip</button></form>}
+        </li>))}</ul>
+    </section>
   );
 }

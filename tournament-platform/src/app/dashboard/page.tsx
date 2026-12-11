@@ -16,6 +16,8 @@ import { PlayerPhotoButton } from "@/components/player-photo";
 import { ageOn } from "@/lib/slug";
 import { BRAND } from "@/lib/brand";
 import { getMyOrgs } from "@/lib/org-data";
+import { ClaimLinkButton } from "@/components/org-forms";
+import { createClaimLink } from "@/app/actions/player";
 
 export const metadata: Metadata = { title: `Dashboard | ${BRAND.name}` };
 
@@ -34,7 +36,7 @@ async function Dashboard() {
   const user = await getUser();
   if (!user) redirect("/login");
   const club = await getClubByOwner(user.id);
-  if (!club) redirect((await getMyOrgs(user.id)).length ? "/org" : "/register"); // organiser accounts have no club
+  if (!club) redirect((await getMyOrgs(user.id)).length ? "/org" : "/me"); // organiser, player and fan accounts have no club
   const squad = await getSquad(club.id);
   const [allClubs, matches, awaiting] = await Promise.all([listClubs(200), getClubMatches(club.id), getAwaitingConfirmation(club.id)]);
   const opponents = allClubs.filter((c) => c.id !== club.id).map((c) => ({ id: c.id, name: c.name }));
@@ -145,6 +147,7 @@ async function Dashboard() {
                   {hidden && <span className="flex items-center gap-1 bg-black/5 px-3 py-1 text-xs font-semibold text-red-600"><EyeOff className="size-3" />Hidden: guardian consent needed</span>}
                   <form action={setPlayerTeam.bind(null, p.id, p.team === "first" ? "women" : p.team === "women" ? "academy" : "first")}><button title="Change team" className="mk-h border border-black/25 px-3 py-1 text-sm uppercase text-black/70 hover:border-black">{p.team === "first" ? "Men" : p.team === "women" ? "Women" : "Academy"}</button></form>
                   <form action={toggleOpenToOffers.bind(null, p.id, !p.openToOffers)}><button className={p.openToOffers ? "mk-h bg-[#c9f53b] px-3 py-1 text-sm text-black" : "mk-h border border-black/40 px-3 py-1 text-sm text-black/70 hover:border-black hover:text-black"}>{p.openToOffers ? "Open to offers" : "List in market"}</button></form>
+                  {p.userId ? <span className="text-sm font-semibold text-black/60">Runs own channel</span> : <ClaimLinkButton act={createClaimLink.bind(null, p.id)} name={p.name} />}
                   <form action={removePlayer.bind(null, p.id)}><button className="text-sm text-black/55 underline hover:text-red-600">Remove</button></form>
                 </li>
               );

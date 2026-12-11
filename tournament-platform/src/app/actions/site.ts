@@ -49,8 +49,13 @@ export async function addPost(_p: FormState, fd: FormData) {
     });
 }
 export async function addProduct(_p: FormState, fd: FormData) {
-  return run(z.object({ name: z.string().trim().min(2, "Name the product.").max(100), description: z.string().trim().max(1500), price, sizes: z.string().trim().max(60), imageKey: key }), fd,
-    async (club, d) => { await (await getDb()).insert(S.products).values({ clubId: club.id, name: d.name, description: d.description || null, priceCents: toCents(d.price), sizes: d.sizes || null, imageKey: d.imageKey || null }); });
+  return run(z.object({ name: z.string().trim().min(2, "Name the product.").max(100), description: z.string().trim().max(1500), price, sizes: z.string().trim().max(60), imageKey: key, playerId: z.string().regex(/^([0-9a-f-]{36})?$/i, "Choose a player.").optional() }), fd,
+    async (club, d) => {
+      const db = await getDb();
+      // A product can be tagged to one of the club's own players: it then shows on that player's channel.
+      const [own] = d.playerId ? await db.select({ id: S.players.id }).from(S.players).where(and(eq(S.players.id, d.playerId), eq(S.players.clubId, club.id))) : [];
+      await db.insert(S.products).values({ clubId: club.id, name: d.name, description: d.description || null, priceCents: toCents(d.price), sizes: d.sizes || null, imageKey: d.imageKey || null, playerId: own?.id ?? null });
+    });
 }
 export async function addTicketEvent(_p: FormState, fd: FormData) {
   return run(z.object({ title: z.string().trim().min(3, "Name the match or event.").max(120), opponent: z.string().trim().max(80), startsAt: z.string().min(8, "Choose the date and time."), venue: z.string().trim().max(120), price, capacity: z.string().trim().regex(/^\d*$/, "Capacity must be a number.") }), fd,

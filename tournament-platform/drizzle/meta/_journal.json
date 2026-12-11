@@ -78,6 +78,13 @@
       "when": 1797022361387,
       "tag": "0010_fixtures_slot_and_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797022931588,
+      "tag": "0011_clips_feed_player_channels",
+      "breakpoints": true
     }
   ]
 }
