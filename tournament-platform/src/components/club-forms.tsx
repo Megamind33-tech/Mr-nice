@@ -3,8 +3,9 @@ import { useActionState } from "react";
 import { addPlayer, updateClub } from "@/app/actions/club";
 import type { FormState } from "@/app/actions/auth";
 import { Field, FormError, Submit } from "@/components/form-bits";
+import { TEMPLATES, type TemplateId } from "@/components/club-templates/meta";
 
-type Club = { about: string | null; city: string | null; country: string | null; accent: string };
+type Club = { about: string | null; city: string | null; country: string | null; accent: string; template: string };
 
 export function ClubSettingsForm({ club }: { club: Club }) {
   const [state, action] = useActionState<FormState, FormData>(updateClub, undefined);
@@ -23,6 +24,24 @@ export function ClubSettingsForm({ club }: { club: Club }) {
         <Field label="Country" name="country" defaultValue={v.country ?? club.country ?? ""} />
         <Field label="Club colour" name="accent" type="color" defaultValue={v.accent ?? club.accent} className="[&_input]:p-1" />
       </div>
+      <fieldset className="grid gap-3">
+        <legend className="mb-1 text-sm font-semibold text-white/80">Website design</legend>
+        <div className="grid grid-cols-2 gap-3">
+          {(Object.keys(TEMPLATES) as TemplateId[]).map((id) => {
+            const t = TEMPLATES[id];
+            return (
+              <label key={id} className="group relative cursor-pointer">
+                <input type="radio" name="template" value={id} defaultChecked={(v.template ?? club.template) === id} className="peer sr-only" />
+                <span className="block border-2 border-white/15 p-3 transition peer-checked:border-[#00ff85] peer-checked:bg-[#00ff85]/10 peer-focus-visible:outline-2 peer-focus-visible:outline-[#00ff85] group-hover:border-white/40">
+                  <span className="block h-16 border border-white/10" style={{ background: t.bg }}><span className="m-2 block h-2 w-1/2" style={{ background: v.accent ?? club.accent }} /><span className="mx-2 block h-1.5 w-3/4 opacity-50" style={{ background: t.fg }} /></span>
+                  <span className="display mt-2 block text-xl">{t.label}</span>
+                  <span className="block text-xs text-white/55">{t.blurb}</span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
       <Submit pendingText="Saving...">Save website</Submit>
     </form>
   );

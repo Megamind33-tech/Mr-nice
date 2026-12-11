@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { requireClub } from "@/lib/guard";
+import { TEMPLATE_IDS } from "@/components/club-templates/meta";
 import { ageOn } from "@/lib/slug";
 import { rawValues } from "@/lib/form";
 import type { FormState } from "./auth";
@@ -14,6 +15,7 @@ const clubSchema = z.object({
   city: z.string().trim().max(60).optional(),
   country: z.string().trim().max(60).optional(),
   accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Pick a valid colour."),
+  template: z.enum(TEMPLATE_IDS as [string, ...string[]], { message: "Choose a website design." }),
 });
 
 export async function updateClub(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -21,9 +23,9 @@ export async function updateClub(_prev: FormState, formData: FormData): Promise<
   const fail = (error: string): FormState => ({ error, values: rawValues(formData) });
   const parsed = clubSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return fail(parsed.error.issues[0].message);
-  const { about, city, country, accent } = parsed.data;
+  const { about, city, country, accent, template } = parsed.data;
   const db = await getDb();
-  await db.update(schema.clubs).set({ about: about || null, city: city || null, country: country || null, accent }).where(eq(schema.clubs.id, club.id));
+  await db.update(schema.clubs).set({ about: about || null, city: city || null, country: country || null, accent, template }).where(eq(schema.clubs.id, club.id));
   revalidatePath(`/clubs/${club.slug}`);
   revalidatePath("/dashboard");
   return { values: { saved: "1" } };

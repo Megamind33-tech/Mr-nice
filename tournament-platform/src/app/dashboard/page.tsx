@@ -7,8 +7,9 @@ import { SiteHeader } from "@/components/site-header";
 import { AddPlayerForm, ClubSettingsForm } from "@/components/club-forms";
 import { getUser } from "@/lib/auth";
 import { PostResultForm } from "@/components/post-result-form";
-import { getAwaitingConfirmation, getClubByOwner, getClubMatches, getClubNames, getSquad, listClubs } from "@/lib/data";
+import { getInbox, getAwaitingConfirmation, getClubByOwner, getClubMatches, getClubNames, getSquad, listClubs } from "@/lib/data";
 import { deleteMatch } from "@/app/actions/match";
+import { toggleOpenToOffers } from "@/app/actions/market";
 import { removePlayer } from "@/app/actions/club";
 import { ageOn } from "@/lib/slug";
 import { BRAND } from "@/lib/brand";
@@ -34,6 +35,7 @@ async function Dashboard() {
   const squad = await getSquad(club.id);
   const [allClubs, matches, awaiting] = await Promise.all([listClubs(200), getClubMatches(club.id), getAwaitingConfirmation(club.id)]);
   const opponents = allClubs.filter((c) => c.id !== club.id).map((c) => ({ id: c.id, name: c.name }));
+  const inbox = await getInbox(club.id);
   const names = await getClubNames([...new Set([...matches.flatMap((m) => [m.clubId, m.opponentClubId]), ...awaiting.map((m) => m.clubId)].filter(Boolean) as string[])]);
 
   return (
@@ -59,6 +61,21 @@ async function Dashboard() {
           <div className="mt-5"><AddPlayerForm /></div>
         </section>
       </div>
+
+      {inbox.length > 0 && (
+        <section className="mt-8 border border-[#ff2d78]/50 bg-[#ff2d78]/10 p-6">
+          <h2 className="display text-3xl">Offers and enquiries ({inbox.length})</h2>
+          <ul className="mt-3 divide-y divide-white/10">
+            {inbox.map((i) => (
+              <li key={i.id} className="py-4">
+                <div className="flex flex-wrap items-baseline gap-2"><b>{i.fromName}</b><span className="text-sm text-white/60">asked about {i.playerName}</span></div>
+                <p className="mt-2 whitespace-pre-line text-white/85">{i.message}</p>
+                <p className="mt-2 text-sm text-white/60">Reply to <a className="font-semibold text-[#00ff85] underline" href={`mailto:${i.fromEmail}`}>{i.fromEmail}</a> · <Link className="underline" href={`/clubs/${i.fromSlug}`}>View their club</Link></p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {awaiting.length > 0 && (
         <section className="mt-8 border border-[#00ff85]/40 bg-[#00ff85]/10 p-6">
@@ -118,6 +135,7 @@ async function Dashboard() {
                     <div className="text-sm text-white/60">{p.position} · Age {age}</div>
                   </div>
                   {hidden && <span className="flex items-center gap-1 bg-[#ff2d78]/20 px-3 py-1 text-xs font-semibold text-[#ff8fb5]"><EyeOff className="size-3" />Hidden: guardian consent needed</span>}
+                  <form action={toggleOpenToOffers.bind(null, p.id, !p.openToOffers)}><button className={p.openToOffers ? "display bg-[#00ff85] px-3 py-1 text-sm text-[#2a0a33]" : "display border border-white/40 px-3 py-1 text-sm text-white/70 hover:border-[#00ff85] hover:text-[#00ff85]"}>{p.openToOffers ? "Open to offers" : "List in market"}</button></form>
                   <form action={removePlayer.bind(null, p.id)}><button className="text-sm text-white/55 underline hover:text-[#ff2d78]">Remove</button></form>
                 </li>
               );

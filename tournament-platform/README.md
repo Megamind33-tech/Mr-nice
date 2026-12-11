@@ -28,3 +28,8 @@ npm run dev
 Migrations in `./drizzle` are applied automatically on first database use. After changing `src/db/schema.ts`, run `npx drizzle-kit generate`.
 
 The brand name lives in `src/lib/brand.ts`.
+
+## Player market and club website designs
+
+- `/players` ranks registered players from posted results with video evidence (3 points per goal, 2 per assist; opponent-confirmed results count in full, unconfirmed at half, disputed not at all). Under-18s appear only with guardian consent. Clubs can mark a player "open to offers"; other signed-in clubs can send one enquiry per player per week, which lands in the owner's dashboard inbox.
+- Each club picks one of four website designs (Noir, Heritage, Matchday, Electric) in the dashboard. Designs use stock photos until club logo/photo uploads exist.

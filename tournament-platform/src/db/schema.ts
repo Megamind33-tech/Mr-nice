@@ -24,6 +24,8 @@ export const clubs = pgTable("clubs", {
   about: text("about"),
   accent: text("accent").notNull().default("#00ff85"),
   plan: text("plan").notNull().default("free"), // "free" | "premium"
+  /** Website template: "noir" | "heritage" | "matchday" | "electric" */
+  template: text("template").notNull().default("noir"),
   customDomain: text("custom_domain").unique(), // premium only
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
@@ -37,6 +39,8 @@ export const players = pgTable("players", {
   dateOfBirth: date("date_of_birth").notNull(),
   /** Players under 18 are never shown publicly until a guardian has consented. */
   guardianConsent: boolean("guardian_consent").notNull().default(false),
+  /** The club is open to offers: clubs can contact them about this player. */
+  openToOffers: boolean("open_to_offers").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -80,3 +84,13 @@ export const matchPlayers = pgTable(
   },
   (t) => [primaryKey({ columns: [t.matchId, t.playerId] })],
 );
+
+/** A club asking another club about one of its players. */
+export const inquiries = pgTable("inquiries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  fromClubId: uuid("from_club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  toClubId: uuid("to_club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  message: text("message").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
