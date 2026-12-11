@@ -88,4 +88,14 @@ Data model only so far (migration `0009_governance_model`); no pages or actions 
 - `/org/[slug]`: Organiser HQ. Lists and adds seasons (dates, age cutoff) and moves them through planning → registration → in play → finished → archived. Lists and adds competitions (sport, format, who plays, age group, division).
 - `/org/[slug]/seasons/[id]`: adds competitions to the season (maximum teams, entry fee and currency; rules start from the sport's defaults) and moves each through draft → registration → fixtures out → in progress → finished, or cancelled.
 - Access follows organisation roles, including roles held in a parent organisation; anyone else gets a 404. `/dashboard` sends an organiser account without a club to `/org`.
-- Not built yet: clubs applying to join an organisation or entering a competition, approving player registrations, fixture generation and tables for these competitions, editing competition rules, inviting other members.
+
+### Entries, registrations, fixtures, tables and members
+
+- **Club side** (`/dashboard/competitions`): add teams (sport, men/women/mixed, age group), enter any competition open for registration (only eligible teams are offered), withdraw, and register squad players for a season with an organisation. A player too old for the team's age group on the season's cutoff date is refused.
+- **Joining an organisation**: a club's first entry asks to join the organisation for that season. Organisers approve, reject or suspend clubs on the season page; an entry can be accepted only from an approved club and while places are left.
+- **Player registrations**: organisers (admin or registrar) approve or reject; approval gives a registration number such as `LPFA-3F9A1C`. One approved registration per player, organisation and season.
+- **Fixtures**: closing registration draws them from the accepted teams: a round robin repeated for the number of games against each team, or a seeded knockout bracket with byes. Groups then knockout is played as one league group for now. Reopening registration removes the fixtures while no result is recorded.
+- **Results and tables** (`/competitions/[id]`, public): organisers (admin or competitions role) record results; cup winners move to the next round (a level cup game needs who went through), and the first result starts the competition. The league table follows the edition's rules, deductions, and promotion and relegation places.
+- **Rules**: points for a win, draw and loss, games against each team (until fixtures are drawn), matchday squad size, promotion and relegation places, and the tiebreak order, per competition and season.
+- **Members** (`/org/[slug]/members`): admins invite by email with a role (admin, secretary, registrar, competitions, referee coordinator, viewer). The link works for 14 days, once, and only for the invited email address (`/invite/[token]`). The last admin cannot be removed.
+- Not built yet: officials and referee assignment, payment of entry fees online, groups stage with separate groups, notifications to clubs when they are approved.

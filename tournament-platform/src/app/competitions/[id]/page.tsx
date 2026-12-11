@@ -55,7 +55,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
 
       <div className={knockout ? "mt-10" : "mt-10 grid gap-8 lg:grid-cols-[1.1fr_1fr]"}>
         {!knockout && (
-          <section>
+          <section className="min-w-0">
             <h2 className="mk-h text-3xl">Table</h2>
             {table.length ? (
               <div className="mt-4 overflow-x-auto border border-black/10">
@@ -74,7 +74,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
             {(rules.promotionPlaces > 0 || rules.relegationPlaces > 0) && <p className="mt-2 text-xs text-black/55">Highlighted: promotion places ({rules.promotionPlaces}); shaded: relegation places ({rules.relegationPlaces}).</p>}
           </section>)}
 
-        <section>
+        <section className="min-w-0">
           <h2 className="mk-h text-3xl">Fixtures and results</h2>
           {d.fixtures.length ? rounds.map((r) => {
             const fx = d.fixtures.filter((f) => f.round === r);
