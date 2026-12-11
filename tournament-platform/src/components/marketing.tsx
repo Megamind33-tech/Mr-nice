@@ -1,0 +1,119 @@
+import Link from "next/link";
+import { ArrowRight, ArrowUpRight, ChevronDown, User } from "lucide-react";
+import { BRAND } from "@/lib/brand";
+import { Mark } from "@/components/brand";
+import { cn } from "@/lib/utils";
+
+export const LIME = "#c9f53b";
+
+export function MkLogo({ className }: { className?: string }) {
+  return (
+    <span className={cn("mk-h flex items-center gap-2 text-2xl text-white", className)}>
+      <span className="flex size-9 items-center justify-center rounded-full bg-[#c9f53b] text-black"><Mark className="size-7" /></span>
+      {BRAND.name.toLowerCase()}
+    </span>
+  );
+}
+
+type Item = { t: string; d: string; href: string };
+const MENUS: { label: string; items: Item[] }[] = [
+  { label: "Products", items: [
+    { t: "Club websites", d: "A free site for every club", href: "/#websites" },
+    { t: "Shop, tickets and donations", d: "Sell kits, matchdays and support", href: "/#sell" },
+    { t: "Live matches", d: "Stream to YouTube and Facebook", href: "/live" },
+    { t: "Player market", d: "Video-backed player profiles", href: "/players" },
+    { t: "Team HQ", d: "Squad, training and nutrition", href: "/#teamhq" },
+  ] },
+  { label: "Competitions", items: [
+    { t: "Tournaments", d: "Cups and leagues, brackets and fixtures", href: "/tournaments" },
+    { t: "Club ratings", d: "Elo ranking from confirmed results", href: "/clubs" },
+    { t: "Run your own", d: "Open a tournament for any level", href: "/tournaments/new" },
+  ] },
+  { label: "Community", items: [
+    { t: "All clubs", d: "Every registered club", href: "/clubs" },
+    { t: "Top players", d: "Ranked by verified results", href: "/players" },
+    { t: "Live now", d: "Matches being played", href: "/live" },
+  ] },
+  { label: "Company", items: [
+    { t: "Pricing", d: "Free to start, Premium to grow", href: "/#pricing" },
+    { t: "Partners and sponsors", d: "Put your brand beside the clubs", href: "/#partners" },
+  ] },
+];
+
+export function MkHeader() {
+  return (
+    <header className="mk relative z-40 bg-black text-white">
+      <div className="mx-auto flex h-16 max-w-[90rem] items-center gap-8 px-5">
+        <Link href="/" aria-label={`${BRAND.name} home`}><MkLogo /></Link>
+        <nav className="hidden items-center lg:flex" aria-label="Main">
+          {MENUS.map((m) => (
+            <div key={m.label} className="group relative">
+              <button className="flex h-16 items-center gap-1 px-4 text-[15px] hover:text-[#c9f53b] focus-visible:text-[#c9f53b]">{m.label}<ChevronDown className="size-3.5 opacity-60" /></button>
+              <div className="invisible absolute left-0 top-full w-80 translate-y-1 rounded-2xl bg-white p-2 text-black opacity-0 shadow-2xl transition group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+                {m.items.map((i) => (
+                  <Link key={i.t} href={i.href} className="block rounded-xl px-4 py-3 hover:bg-[#f4f5ef]"><span className="block text-[15px] font-semibold">{i.t}</span><span className="block text-sm text-black/55">{i.d}</span></Link>
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-3">
+          <Link href="/register" className="inline-flex items-center gap-2 rounded-xl bg-[#c9f53b] px-5 py-2.5 text-[15px] font-medium text-black hover:bg-white">Register free <ArrowRight className="size-4" /></Link>
+          <Link href="/login" aria-label="Sign in" className="flex size-10 items-center justify-center rounded-full bg-white text-black hover:bg-[#c9f53b]"><User className="size-5" /></Link>
+        </div>
+      </div>
+      <nav className="flex gap-5 overflow-x-auto border-t border-white/10 px-5 py-2 text-sm lg:hidden" aria-label="Mobile">
+        {[["Clubs", "/clubs"], ["Live", "/live"], ["Player market", "/players"], ["Tournaments", "/tournaments"], ["Sign in", "/login"]].map(([n, h]) => <Link key={n} href={h} className="whitespace-nowrap text-white/80">{n}</Link>)}
+      </nav>
+    </header>
+  );
+}
+
+/** Dot-matrix icon: 3x3 grid, listed cells are dark. */
+export function DotIcon({ on }: { on: number[] }) {
+  return (
+    <span className="grid size-10 grid-cols-3 gap-1.5" aria-hidden>
+      {Array.from({ length: 9 }, (_, i) => <i key={i} className={cn("size-2 rounded-full", on.includes(i) ? "bg-black" : "bg-black/15")} />)}
+    </span>
+  );
+}
+
+export function Feature({ icon, children }: { icon: number[]; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-48 flex-col justify-between rounded-2xl bg-[#f4f5ef] p-5">
+      <DotIcon on={icon} />
+      <p className="mt-8 text-[15px] leading-snug">{children}</p>
+    </div>
+  );
+}
+
+export function BtnPair({ a = "Find out more", ah = "/register", b = "Register free", bh = "/register" }: { a?: string; ah?: string; b?: string; bh?: string }) {
+  return (
+    <div className="mt-3 grid grid-cols-2 gap-3">
+      <Link href={ah} className="flex h-28 flex-col justify-between rounded-xl bg-black p-4 text-white"><span>{a}</span><ArrowUpRight className="ml-auto size-4" /></Link>
+      <Link href={bh} className="flex h-28 flex-col justify-between rounded-xl bg-[#c9f53b] p-4 text-black"><span>{b}</span><ArrowUpRight className="ml-auto size-4 rotate-90" /></Link>
+    </div>
+  );
+}
+
+const COLS: [string, [string, string][]][] = [
+  ["Products", [["Club websites", "/#websites"], ["Shop and tickets", "/#sell"], ["Live matches", "/live"], ["Player market", "/players"], ["Team HQ", "/#teamhq"]]],
+  ["Competitions", [["Tournaments", "/tournaments"], ["Club ratings", "/clubs"], ["Run a tournament", "/tournaments/new"]]],
+  ["Community", [["All clubs", "/clubs"], ["Top players", "/players"], ["Live now", "/live"]]],
+  ["Company", [["Pricing", "/#pricing"], ["Partners", "/#partners"], ["Register free", "/register"], ["Sign in", "/login"]]],
+];
+
+export function MkFooter() {
+  return (
+    <footer className="mk bg-black text-white">
+      <div className="mx-auto grid max-w-[90rem] gap-10 px-5 py-16 sm:grid-cols-2 lg:grid-cols-5">
+        <div><MkLogo /><p className="mt-4 max-w-xs text-sm text-white/55">Free websites, a video-backed player market, live streaming and tournaments for every football club.</p></div>
+        {COLS.map(([h, items]) => (
+          <div key={h}><h3 className="text-sm font-semibold text-[#c9f53b]">{h}</h3>
+            <ul className="mt-4 space-y-2.5 text-sm text-white/70">{items.map(([n, l]) => <li key={n}><Link href={l} className="hover:text-white">{n}</Link></li>)}</ul></div>
+        ))}
+      </div>
+      <div className="border-t border-white/10 py-5 text-center text-xs text-white/45">© 2027 {BRAND.name} (working name). Photography via Pexels. Preview cards on this page show layout only, not real data.</div>
+    </footer>
+  );
+}

@@ -6,7 +6,7 @@ import { STOCK, img, kickoff, shortDate, type SiteClub } from "./types";
 import type { SkinId } from "./theme";
 
 export const href = (c: { slug: string }, p = "") => `/clubs/${c.slug}${p}`;
-const disp = (skin: SkinId) => (skin === "clean" ? { fontFamily: "var(--font-wide), sans-serif", fontStretch: "125%", fontWeight: 900, textTransform: "uppercase" as const } : { fontFamily: "var(--font-display), sans-serif", fontWeight: 800, textTransform: "uppercase" as const });
+const disp = (skin: SkinId) => (skin === "pitch" ? { fontFamily: "var(--font-inter), sans-serif", fontWeight: 800, letterSpacing: "-0.03em", textTransform: "none" as const } : skin === "clean" ? { fontFamily: "var(--font-wide), sans-serif", fontStretch: "125%", fontWeight: 900, textTransform: "uppercase" as const } : { fontFamily: "var(--font-display), sans-serif", fontWeight: 800, textTransform: "uppercase" as const });
 export const D = disp;
 
 export function Crest({ club, size = 56 }: { club: Pick<SiteClub, "name" | "logoKey" | "accent">; size?: number }) {
@@ -20,7 +20,7 @@ export function Crest({ club, size = 56 }: { club: Pick<SiteClub, "name" | "logo
 export function SectionTitle({ skin, children, href: to, cta = "View all", center }: { skin: SkinId; children: React.ReactNode; href?: string; cta?: string; center?: boolean }) {
   return (
     <div className={`mb-8 flex items-end gap-4 ${center ? "justify-center text-center" : "justify-between"}`}>
-      <h2 style={{ ...disp(skin), color: "var(--ink)" }} className={skin === "clean" ? "text-3xl md:text-5xl" : "text-4xl md:text-5xl"}>{children}</h2>
+      <h2 style={{ ...disp(skin), color: "var(--ink)" }} className={skin === "clean" || skin === "pitch" ? "text-3xl md:text-5xl" : "text-4xl md:text-5xl"}>{children}</h2>
       {to && !center && <Link href={to} className="inline-flex shrink-0 items-center gap-1.5 border-b-2 pb-0.5 text-sm font-bold uppercase tracking-wider" style={{ borderColor: "var(--hi)", color: "var(--ink)" }}>{cta} <ArrowRight className="size-4" /></Link>}
     </div>
   );

@@ -108,6 +108,27 @@ export function BroadcastHome(d: HomeData) {
   </>;
 }
 
+export function PitchHome(d: HomeData) {
+  const { club } = d; const next = d.events[0];
+  return <>
+    <section className="mx-auto max-w-7xl px-4 pt-4">
+      <div className="relative isolate overflow-hidden rounded-[2rem] text-white">
+        <img src={img(club.heroKey, STOCK.hero2)} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/35 to-black/20" />
+        <div className="flex min-h-[70vh] flex-col items-center justify-end px-6 pb-16 text-center">
+          <h1 style={D("pitch")} className="max-w-4xl text-5xl leading-[1.02] sm:text-7xl"><span style={{ background: "linear-gradient(transparent 62%, var(--accent) 62%)", color: "inherit" }}>{club.name}</span></h1>
+          {club.tagline && <p className="mt-5 max-w-xl text-lg text-white/85">{club.tagline}</p>}
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link href={next && !next.soldOut ? href(club, `/tickets/${next.id}`) : href(club, "/tickets")} style={{ background: "var(--accent)", color: "var(--on-accent)" }} className="inline-flex items-center gap-2 rounded-xl px-7 py-3.5 font-medium"><Ticket className="size-5" /> {next ? next.title : "Tickets"}</Link>
+            <Link href={href(club, "/shop")} className="rounded-xl bg-white px-7 py-3.5 font-medium text-black">Club shop</Link>
+          </div>
+        </div>
+      </div>
+    </section>
+    <News d={d} /><Fixtures d={d} /><Shop d={d} /><Team d={d} /><Results d={d} /><Support d={d} /><SponsorWall sponsors={d.sponsors} skin="pitch" />
+  </>;
+}
+
 export function CleanHome(d: HomeData) {
   const { club } = d; const next = d.events[0];
   return <>

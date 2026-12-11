@@ -24,7 +24,7 @@ export const clubs = pgTable("clubs", {
   about: text("about"),
   accent: text("accent").notNull().default("#00ff85"),
   plan: text("plan").notNull().default("free"), // "free" | "premium"
-  /** Website skin: "stadium" | "broadcast" | "clean" */
+  /** Website skin: "stadium" | "broadcast" | "clean" | "pitch" */
   template: text("template").notNull().default("stadium"),
   customDomain: text("custom_domain").unique(), // premium only
   tagline: text("tagline"),

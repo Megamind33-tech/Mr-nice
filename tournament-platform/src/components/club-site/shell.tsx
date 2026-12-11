@@ -50,6 +50,15 @@ function Header({ club, skin }: { club: SiteClub; skin: SkinId }) {
       </Wrap>
     </header>
   );
+  if (skin === "pitch") return (
+    <header className="relative z-30" style={{ background: "#000", color: "#fff" }}>
+      <Wrap className="flex h-16 items-center justify-between gap-6">
+        <Link href={href(club)} className="flex items-center gap-3" aria-label={`${club.name} home`}><Crest club={club} size={40} /><span style={D(skin)} className="hidden text-lg sm:block">{club.name}</span></Link>
+        <nav className="hidden items-center gap-7 text-[15px] lg:flex" aria-label="Main">{links("hover:text-[var(--hi)] hover:opacity-80")}</nav>
+        <div className="flex items-center gap-3"><Link href={href(club, "/tickets")} style={{ background: "var(--accent)", color: "var(--on-accent)" }} className="hidden rounded-xl px-5 py-2 text-[15px] font-medium sm:block">Buy tickets</Link><MobileMenu club={club} skin={skin} /></div>
+      </Wrap>
+    </header>
+  );
   return (
     <header className="relative z-30" style={{ background: "#fff", color: "#0b0b0f" }}>
       <div style={{ background: "#0b0b0f", color: "#fff" }} className="text-xs"><Wrap className="flex h-9 items-center justify-between"><span className="opacity-70">{[club.city, club.country].filter(Boolean).join(", ") || "Official club website"}</span><Socials club={club} className="[&_a]:size-6 [&_a]:text-[10px]" /></Wrap></div>
@@ -63,7 +72,7 @@ function Header({ club, skin }: { club: SiteClub; skin: SkinId }) {
 }
 
 function Footer({ club, skin }: { club: SiteClub; skin: SkinId }) {
-  const bg = skin === "broadcast" ? "color-mix(in srgb, var(--ground) 55%, #000)" : skin === "clean" ? "#0b0b0f" : "#0a0a0a";
+  const bg = skin === "broadcast" ? "color-mix(in srgb, var(--ground) 55%, #000)" : skin === "clean" || skin === "pitch" ? "#0b0b0f" : "#0a0a0a";
   const col = (title: string, items: [string, string][]) => (
     <div><h3 style={D(skin)} className="mb-3 border-b-2 pb-2 text-xl" >{title}</h3><ul className="space-y-1.5 text-sm text-white/75">{items.map(([p, l]) => <li key={l}><Link href={href(club, p)} className="hover:text-white">{l}</Link></li>)}</ul></div>
   );
@@ -94,7 +103,7 @@ export function ClubShell({ club, skin, children }: { club: SiteClub; skin: Skin
 /** Banner at the top of inner pages. */
 export function PageHero({ skin, title, kicker, image }: { skin: SkinId; title: string; kicker?: string; image?: string }) {
   return (
-    <section className="relative isolate overflow-hidden" style={{ background: skin === "clean" ? "#0b0b0f" : "color-mix(in srgb, var(--ground) 80%, #000)", color: "#fff" }}>
+    <section className="relative isolate overflow-hidden" style={{ background: skin === "clean" || skin === "pitch" ? "#0b0b0f" : "color-mix(in srgb, var(--ground) 80%, #000)", color: "#fff" }}>
       {image && <img src={image} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover opacity-35" />}
       <Wrap className="py-14 md:py-20">{kicker && <p className="mb-2 text-sm font-bold uppercase tracking-[.3em]" style={{ color: "var(--hi)" }}>{kicker}</p>}<h1 style={D(skin)} className="text-5xl md:text-7xl">{title}</h1></Wrap>
       <span className="absolute inset-x-0 bottom-0 h-1" style={{ background: "var(--accent)" }} />

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { getClubMatches, getClubNames, getPublicSquad } from "@/lib/data";
 import { getCampaigns, getPosts, getProducts, getSponsors, getTicketEvents } from "@/lib/site-data";
 import { loadSiteClub } from "@/lib/site-club";
-import { BroadcastHome, CleanHome, StadiumHome, type HomeData } from "@/components/club-site/home";
+import { BroadcastHome, CleanHome, PitchHome, StadiumHome, type HomeData } from "@/components/club-site/home";
 
 export async function loadResults(club: { id: string }) {
   const raw = (await getClubMatches(club.id, 12)).filter((m) => m.status !== "disputed");
@@ -26,5 +26,5 @@ export default async function ClubHome({ params }: PageProps<"/clubs/[slug]">) {
     squad: squad.filter((p) => p.team === "first").map((p) => ({ id: p.id, name: p.name, position: p.position, shirtNumber: p.shirtNumber, photoKey: p.photoKey })),
     sponsors, campaign: campaigns[0] ?? null,
   };
-  return <><title>{club.name}</title>{club.skinId === "broadcast" ? <BroadcastHome {...d} /> : club.skinId === "clean" ? <CleanHome {...d} /> : <StadiumHome {...d} />}</>;
+  return <><title>{club.name}</title>{club.skinId === "broadcast" ? <BroadcastHome {...d} /> : club.skinId === "pitch" ? <PitchHome {...d} /> : club.skinId === "clean" ? <CleanHome {...d} /> : <StadiumHome {...d} />}</>;
 }
