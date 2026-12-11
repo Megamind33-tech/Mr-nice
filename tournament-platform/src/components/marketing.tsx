@@ -29,10 +29,12 @@ const MENUS: { label: string; items: Item[] }[] = [
   ] },
   { label: "Competitions", items: [
     { t: "Tournaments", d: "Cups and leagues, brackets and fixtures", href: "/tournaments" },
+    { t: "Match library", d: "Every result, with video", href: "/matches" },
     { t: "Club ratings", d: "Elo ranking from confirmed results", href: "/clubs" },
     { t: "Run your own", d: "Open a tournament for any level", href: "/tournaments/new" },
   ] },
   { label: "Community", items: [
+    { t: "Videos", d: "Watch matches from every club", href: "/videos" },
     { t: "All clubs", d: "Every registered club", href: "/clubs" },
     { t: "Top players", d: "Ranked by verified results", href: "/players" },
     { t: "Live now", d: "Matches being played", href: "/live" },
@@ -85,7 +87,7 @@ export function MkHeader() {
         </div>
       </div>
       <nav className="flex gap-5 overflow-x-auto border-t border-white/10 px-5 py-2 text-sm lg:hidden" aria-label="Mobile">
-        {[["Clubs", "/clubs"], ["Live", "/live"], ["Player market", "/players"], ["Tournaments", "/tournaments"], ["Sign in", "/login"]].map(([n, h]) => <Link key={n} href={h} className="whitespace-nowrap text-white/80">{n}</Link>)}
+        {[["Videos", "/videos"], ["Matches", "/matches"], ["Clubs", "/clubs"], ["Live", "/live"], ["Player market", "/players"], ["Tournaments", "/tournaments"], ["Sign in", "/login"]].map(([n, h]) => <Link key={n} href={h} className="whitespace-nowrap text-white/80">{n}</Link>)}
       </nav>
     </header>
   );
@@ -120,8 +122,8 @@ export function BtnPair({ a = "Find out more", ah = "/register", b = "Register f
 
 const COLS: [string, [string, string][]][] = [
   ["Products", [["Club websites", "/#websites"], ["Shop and tickets", "/#sell"], ["Live matches", "/live"], ["Player market", "/players"], ["Team HQ", "/#teamhq"]]],
-  ["Competitions", [["Tournaments", "/tournaments"], ["Club ratings", "/clubs"], ["Run a tournament", "/tournaments/new"]]],
-  ["Community", [["All clubs", "/clubs"], ["Top players", "/players"], ["Live now", "/live"]]],
+  ["Competitions", [["Tournaments", "/tournaments"], ["Match library", "/matches"], ["Club ratings", "/clubs"], ["Run a tournament", "/tournaments/new"]]],
+  ["Community", [["Videos", "/videos"], ["All clubs", "/clubs"], ["Top players", "/players"], ["Live now", "/live"]]],
   ["Company", [["Pricing", "/#pricing"], ["Partners", "/#partners"], ["Register free", "/register"], ["Sign in", "/login"]]],
 ];
 

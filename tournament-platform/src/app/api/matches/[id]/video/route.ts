@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { getUser } from "@/lib/auth";
-import { getClubByOwner, getMatch, getMatchVideos } from "@/lib/data";
+import { getClubByOwner, getMatch, getMatchVideos, videoIsPublic } from "@/lib/data";
 import { storage } from "@/lib/storage";
 
 const MAX_BYTES = 300 * 1024 * 1024; // 300 MB per video
@@ -74,7 +74,33 @@ export async function POST(request: Request, ctx: RouteContext<"/api/matches/[id
   }
 
   const db = await getDb();
-  await db.insert(schema.matchVideos).values({ matchId: match.id, storageKey: key, mime: kind.mime, sizeBytes: total });
+  const [row] = await db.insert(schema.matchVideos).values({ matchId: match.id, storageKey: key, mime: kind.mime, sizeBytes: total }).returning({ id: schema.matchVideos.id });
+  return json({ ok: true, videoId: row.id });
+}
+
+/** Library details for a video the club owns: title, description, length and poster frame. */
+export async function PATCH(request: Request, ctx: RouteContext<"/api/matches/[id]/video">) {
+  const { id } = await ctx.params;
+  const user = await getUser();
+  if (!user) return json({ error: "Sign in." }, 401);
+  const club = await getClubByOwner(user.id);
+  const match = await getMatch(id);
+  if (!club || !match || match.clubId !== club.id) return json({ error: "Not found." }, 404);
+  const body = (await request.json().catch(() => null)) as { videoId?: string; title?: string; description?: string; durationSec?: number; thumbKey?: string } | null;
+  const v = (await getMatchVideos(match.id)).find((x) => x.id === body?.videoId);
+  if (!body || !v) return json({ error: "Not found." }, 404);
+  const patch: Partial<typeof schema.matchVideos.$inferInsert> = {};
+  if (typeof body.title === "string") patch.title = body.title.trim().slice(0, 120) || null;
+  if (typeof body.description === "string") patch.description = body.description.trim().slice(0, 2000) || null;
+  if (typeof body.durationSec === "number" && body.durationSec > 0 && body.durationSec < 6 * 3600) patch.durationSec = Math.round(body.durationSec);
+  // Posters are public images, so restricted footage (minors without guardian consent) never gets one.
+  if (typeof body.thumbKey === "string" && /^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(body.thumbKey) && videoIsPublic(match)) {
+    if (v.thumbKey) await storage.remove(v.thumbKey);
+    patch.thumbKey = body.thumbKey;
+  }
+  if (Object.keys(patch).length === 0) return json({ ok: true });
+  const db = await getDb();
+  await db.update(schema.matchVideos).set(patch).where(eq(schema.matchVideos.id, v.id));
   return json({ ok: true });
 }
 
@@ -92,5 +118,6 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/matches/[
   if (!v) return json({ error: "Not found." }, 404);
   await db.delete(schema.matchVideos).where(eq(schema.matchVideos.id, v.id));
   await storage.remove(v.storageKey);
+  if (v.thumbKey) await storage.remove(v.thumbKey);
   return json({ ok: true });
 }

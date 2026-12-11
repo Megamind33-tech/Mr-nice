@@ -51,3 +51,13 @@ The brand name lives in `src/lib/brand.ts`.
 - **Newsletter**: fans subscribe in the club site footer; clubs send from the dashboard (3 per day, unsubscribe link included). Messages are recorded and only delivered once an email provider is configured.
 - **Custom domains** (premium): `club.<ROOT_DOMAIN>` works for every club; a premium club connects its own domain and verifies it with a DNS TXT record. A proxy routes the host to the club site. TLS certificates and DNS for the platform and customer domains must be provided by your hosting setup (for example a platform that issues certificates on demand). Premium is granted by an admin until payments exist.
 - **Cloud storage**: set `S3_BUCKET` (and the other `S3_*` variables) to store images and videos in any S3-compatible bucket; otherwise local disk is used. Tested against an S3 mock, not yet against a live Cloudflare R2 bucket.
+
+## Video library and match library
+
+- `/videos`: YouTube-style grid of all public match videos (poster, length, views, club), search, competition chips, Latest / Most watched, "Show more".
+- `/watch/[id]`: player with range seeking, title, club row (channel and website links), share, view count, score and details, player contributions, report button, and an "Up next" sidebar (same match, same club, then latest).
+- `/channel/[slug]`: a club's channel with Videos and Matches tabs.
+- `/matches`: the match library, every posted result grouped by month with filters (with video, confirmed only, competition) and search.
+- Posters and video length are captured in the browser when a club uploads (no server video tools needed); clubs can add a title and description. Views count once per visitor per video per 30 minutes after play starts.
+- Footage taken down by an admin, from a suspended club, or involving under-18s without guardian consent never appears in the library and gets no public poster.
+- Not built: comments, likes, subscriptions, chapters/timestamps, adaptive streaming or transcoding (videos are served as uploaded).

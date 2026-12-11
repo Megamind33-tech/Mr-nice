@@ -82,7 +82,7 @@ async function Match({ params }: Props) {
           <p className="font-semibold">{home?.name} posted this result against your club. Is it correct?</p>
           <div className="mt-4 flex gap-3">
             <form action={confirmResult.bind(null, match.id, "confirmed")}><button className="mk-h bg-[#c9f53b] px-6 py-2.5 text-lg text-black hover:bg-black hover:text-white">Confirm result</button></form>
-            <form action={confirmResult.bind(null, match.id, "disputed")}><button className="mk-h border border-black px-6 py-2.5 text-lg text-red-600 hover:bg-black text-white hover:text-black">Dispute</button></form>
+            <form action={confirmResult.bind(null, match.id, "disputed")}><button className="mk-h border border-black px-6 py-2.5 text-lg text-red-600 hover:bg-black hover:text-white">Dispute</button></form>
           </div>
         </div>
       )}
@@ -97,7 +97,7 @@ async function Match({ params }: Props) {
             {videos.map((v) => (
               <div key={v.id}>
                 <video controls preload="metadata" className="aspect-video w-full bg-black" src={`/media/${v.storageKey}`} />
-                {isOwner && <div className="mt-2"><DeleteVideoButton matchId={match.id} videoId={v.id} /></div>}
+                <div className="mt-2 flex gap-5 text-sm">{!v.hidden && videoIsPublic(match) && <Link href={`/watch/${v.id}`} className="font-semibold underline">Watch in the video library</Link>}{isOwner && <DeleteVideoButton matchId={match.id} videoId={v.id} />}</div>
               </div>
             ))}
           </div>

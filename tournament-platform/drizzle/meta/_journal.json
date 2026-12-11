@@ -43,6 +43,13 @@
       "when": 1797014923666,
       "tag": "0005_spicy_phalanx",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797017319424,
+      "tag": "0006_funny_reavers",
+      "breakpoints": true
     }
   ]
 }

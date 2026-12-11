@@ -1,0 +1,84 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { BadgeCheck, CalendarDays, MapPin, ShieldAlert, Trophy } from "lucide-react";
+import { SiteHeader } from "@/components/site-header";
+import { Avatar, VideoCard, fmtDay, fmtViews } from "@/components/video-bits";
+import { ShareButton, ViewPing } from "@/components/watch-bits";
+import { ReportButton } from "@/components/report-button";
+import { getMatchPlayers } from "@/lib/data";
+import { clubVideoStats, getVideo, listVideos, videoTitle, videosForMatch } from "@/lib/library";
+import { ageOn } from "@/lib/slug";
+import { BRAND } from "@/lib/brand";
+
+type Props = { params: Promise<{ id: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const v = await getVideo((await params).id);
+  return { title: v ? `${videoTitle(v)} | ${BRAND.name}` : `Video | ${BRAND.name}` };
+}
+
+export default function WatchPage({ params }: Props) {
+  return (
+    <div className="min-h-screen bg-white text-black">
+      <SiteHeader />
+      <Suspense fallback={<p className="mx-auto max-w-[96rem] px-5 py-16 text-black/60">Loading video...</p>}><Watch params={params} /></Suspense>
+    </div>
+  );
+}
+
+async function Watch({ params }: Props) {
+  const { id } = await params;
+  const v = await getVideo(id);
+  if (!v) notFound();
+  const [scorers, siblings, more, stats] = await Promise.all([
+    getMatchPlayers(v.matchId), videosForMatch(v.matchId), listVideos({ clubId: v.clubId, excludeId: v.id, limit: 12 }), clubVideoStats(v.clubId),
+  ]);
+  const others = siblings.filter((s) => s.id !== v.id);
+  const sameClubIds = new Set([...others, ...more].map((x) => x.id));
+  const recent = (await listVideos({ excludeId: v.id, limit: 12 })).filter((x) => !sameClubIds.has(x.id));
+  const upNext = [...others, ...more, ...recent].slice(0, 14);
+  const visible = scorers.filter((s) => ageOn(s.dateOfBirth) >= 18 || s.guardianConsent);
+  const confirmed = v.status === "confirmed";
+
+  return (
+    <main className="mx-auto grid max-w-[96rem] gap-8 px-5 py-6 lg:grid-cols-[1fr_24rem] xl:grid-cols-[1fr_26rem]">
+      <div className="min-w-0">
+        <video id="main-player" key={v.id} controls preload="metadata" playsInline poster={v.thumbKey ? `/media/${v.thumbKey}` : undefined} src={`/media/${v.storageKey}`} className="aspect-video w-full rounded-2xl bg-black" />
+        <ViewPing id={v.id} />
+        <h1 className="mk-h mt-4 text-2xl md:text-3xl" style={{ letterSpacing: "-0.02em" }}>{videoTitle(v)}</h1>
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          <Link href={`/channel/${v.clubSlug}`} className="flex items-center gap-3"><Avatar name={v.clubName} logo={v.clubLogo} accent={v.clubAccent} size={44} />
+            <span><span className="flex items-center gap-1 font-semibold">{v.clubName}{confirmed && <BadgeCheck className="size-4" aria-label="Result confirmed by opponent" />}</span><span className="block text-xs text-black/55">{stats.n} video{stats.n === 1 ? "" : "s"} · {fmtViews(stats.views)}</span></span></Link>
+          <Link href={`/channel/${v.clubSlug}`} className="rounded-full bg-black px-5 py-2 text-sm font-semibold text-white hover:bg-[#c9f53b] hover:text-black">Visit channel</Link>
+          <Link href={`/clubs/${v.clubSlug}`} className="rounded-full bg-[#f4f5ef] px-5 py-2 text-sm font-semibold hover:bg-black/10">Club website</Link>
+          <span className="ml-auto flex items-center gap-2"><ShareButton /></span>
+        </div>
+
+        <section className="mt-5 rounded-2xl bg-[#f4f5ef] p-5 text-[15px]">
+          <p className="font-semibold">{fmtViews(v.views)} · Played {fmtDay(v.playedOn)}</p>
+          <div className="mt-3 flex items-center gap-4"><span className="mk-h text-3xl">{v.clubName}</span><span className="mk-h rounded-lg bg-black px-3 py-1 text-2xl text-white">{v.goalsFor} - {v.goalsAgainst}</span><span className="mk-h text-3xl">{v.opponent}</span></div>
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-black/70">
+            {v.competition && <span className="flex items-center gap-1"><Trophy className="size-4" />{v.competition}</span>}
+            <span className="flex items-center gap-1"><CalendarDays className="size-4" />{fmtDay(v.playedOn)}</span>
+            {v.venue && <span className="flex items-center gap-1"><MapPin className="size-4" />{v.venue}</span>}
+            {!confirmed && <span className="flex items-center gap-1"><ShieldAlert className="size-4" />{v.status === "disputed" ? "Result disputed by opponent" : "Result awaiting confirmation"}</span>}
+          </div>
+          {v.description && <p className="mt-4 whitespace-pre-line">{v.description}</p>}
+          {visible.length > 0 && (
+            <div className="mt-4"><h2 className="font-semibold">Player contributions</h2>
+              <ul className="mt-1 grid gap-x-6 sm:grid-cols-2">{visible.map((s) => <li key={s.playerId} className="flex justify-between border-b border-black/10 py-1.5"><Link href={`/players/${s.playerId}`} className="hover:underline">{s.name}</Link><span className="text-black/60">{[s.goals ? `${s.goals} goal${s.goals > 1 ? "s" : ""}` : "", s.assists ? `${s.assists} assist${s.assists > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ")}</span></li>)}</ul></div>
+          )}
+          <div className="mt-4 flex flex-wrap gap-5 text-sm"><Link href={`/matches/${v.matchId}`} className="font-semibold underline">Full match page</Link><ReportButton type="match" id={v.matchId} className="text-black/55" /></div>
+        </section>
+      </div>
+
+      <aside aria-label="More videos" className="min-w-0">
+        <h2 className="mk-h mb-4 text-xl">{others.length ? "Also from this match and club" : "Up next"}</h2>
+        {upNext.length === 0 ? <p className="text-sm text-black/55">No other videos yet.</p> : <div className="grid gap-4">{upNext.map((x) => <VideoCard key={x.id} v={x} compact />)}</div>}
+        <Link href="/videos" className="mt-6 inline-block text-sm font-semibold underline">Browse all videos</Link>
+      </aside>
+    </main>
+  );
+}

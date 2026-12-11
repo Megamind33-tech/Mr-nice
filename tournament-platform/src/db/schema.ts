@@ -95,6 +95,12 @@ export const matchVideos = pgTable("match_videos", {
   sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
   /** Taken down by a platform admin: no longer served to anyone but the posting club. */
   hidden: boolean("hidden").notNull().default(false),
+  /** Library fields: optional title/description, length, a poster frame (image storage key) and a view counter. */
+  title: text("title"),
+  description: text("description"),
+  durationSec: integer("duration_sec"),
+  thumbKey: text("thumb_key"),
+  views: integer("views").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
