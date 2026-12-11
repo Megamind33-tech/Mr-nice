@@ -74,12 +74,14 @@ def find_gaps(segments: list[tuple[int, int]], tolerance_ms: int = 500) -> list[
     return gaps
 
 
-def deletable(rows: list[dict], now_ms: int, retention_ms: int, need_space: bool) -> list[dict]:
+def deletable(rows: list[dict], now_ms: int, retention_ms: int, need_space: bool, keep: list[tuple[int, int]] = ()) -> list[dict]:
     """
-    Segments the rolling buffer may delete, oldest first. Footage of a recording that has not reached the platform
-    is never deleted. Past the retention window everything else goes; when the disk is short, the oldest go early.
+    Segments the rolling buffer may delete, oldest first. Never deleted: footage of a recording that has not reached
+    the platform, and footage inside a marked moment's window (`keep`). Past the retention window everything else
+    goes; when the disk is short, the oldest go early.
     """
-    safe = [r for r in rows if r["session_id"] is None or r["state"] in ("uploaded", "skipped")]
+    safe = [r for r in rows if (r["session_id"] is None or r["state"] in ("uploaded", "skipped"))
+            and not any(overlaps(r["start_ms"], r.get("duration_ms", 0), w) for w in keep)]
     safe.sort(key=lambda r: r["start_ms"])
     old = [r for r in safe if now_ms - r["start_ms"] > retention_ms]
     if old or not need_space:
@@ -87,11 +89,57 @@ def deletable(rows: list[dict], now_ms: int, retention_ms: int, need_space: bool
     return safe[: max(1, len(safe) // 10)]
 
 
-def piece_duration_ms(start_ms: int, probed_ms: int | None, next_start_ms: int | None) -> int | None:
+def piece_timing(start_ms: int, probed_ms: int | None, next_start_ms: int | None) -> tuple[int, int | None]:
     """
-    A piece's length. The next piece's start is exact (both are first-frame times); ffprobe can overstate the first
-    piece after a (re)connection, so the smaller wins when the next piece follows on directly.
+    A piece's (start, length). Pieces are stamped with the arrival time of their first frame, which is exact once a
+    stream runs. The first piece after a camera (re)connects can be stamped late (frames arrive in a burst while
+    the link starts up). Measured: its content is the full length, so when it overlaps the next piece, its start is
+    moved back to end exactly where the next one begins.
     """
-    if next_start_ms is not None and 0 < next_start_ms - start_ms and (probed_ms is None or next_start_ms - start_ms < probed_ms):
-        return next_start_ms - start_ms
-    return probed_ms
+    if probed_ms and next_start_ms is not None and next_start_ms - start_ms < probed_ms and next_start_ms > start_ms:
+        return next_start_ms - probed_ms, probed_ms
+    return start_ms, probed_ms
+
+
+# ------------------------------------------------------------------------------------------ replays
+
+# Seconds kept before and after the moment an operator marks, by kind of moment.
+KINDS = {
+    "goal": (20, 10), "chance": (12, 6), "save": (12, 6), "foul": (10, 6), "card": (10, 8),
+    "corner": (8, 10), "other": (10, 6),
+}
+
+
+def window(at_ms: int, pre_s: float, post_s: float) -> tuple[int, int]:
+    return at_ms - round(pre_s * 1000), at_ms + round(post_s * 1000)
+
+
+def overlaps(start_ms: int, dur_ms: int, win: tuple[int, int]) -> bool:
+    return start_ms < win[1] and start_ms + dur_ms > win[0]
+
+
+def plan_cut(pieces: list[tuple[int, int, str]], win: tuple[int, int]) -> dict | None:
+    """
+    Which recorded pieces (start_ms, duration_ms, path) make a replay of the window, and where to trim.
+    Pieces are joined end to end, so a hole in the footage is skipped and the replay is marked partial.
+    Returns None when no footage covers the window.
+    """
+    use = sorted(p for p in pieces if overlaps(p[0], p[1], win))
+    if not use:
+        return None
+    start = max(win[0], use[0][0])
+    end = min(win[1], use[-1][0] + use[-1][1])
+    gaps = sum(g for _, g in find_gaps([(s, d) for s, d, _ in use], tolerance_ms=100))
+    holes_inside = sum(max(0, min(b[0], end) - max(a[0] + a[1], start)) for a, b in zip(use, use[1:]))
+    return {
+        "files": [(path, dur) for _, dur, path in use],
+        "offset_ms": start - use[0][0],
+        "duration_ms": end - start - holes_inside,
+        "start_ms": start,
+        "partial": start > win[0] or end < win[1] or gaps > 0,
+    }
+
+
+def cut_ready(now_ms: int, win: tuple[int, int], indexed_end_ms: int | None, give_up_after_ms: int = 20_000) -> bool:
+    """A replay can be cut once footage past the window's end is indexed, or after waiting a while (camera lost)."""
+    return (indexed_end_ms is not None and indexed_end_ms >= win[1]) or now_ms > win[1] + give_up_after_ms

@@ -1,4 +1,4 @@
-# Rondo venue box (Football Production Engine, Phase 1b)
+# Rondo venue box (Football Production Engine, Phases 1b and 2)
 
 Software for the computer at the ground. It records every camera on site and sends the recording to the
 platform. **Recording does not depend on the internet**: during an outage the box keeps recording and queues
@@ -17,6 +17,22 @@ camera ──RTSP / SRT / HDMI──► MediaMTX ──► 2-second MPEG-TS piec
   seconds, measures the box's clock offset from the platform, and runs the rolling buffer.
 - The **rolling buffer** keeps `retentionHours` of footage and deletes the oldest first when the disk runs low.
   **Footage of a recording that has not reached the platform is never deleted.**
+
+## Replays (Phase 2, no AI)
+
+Set `operatorPin` (and optionally `operatorPort`, default 8080) in `box.json`. On any phone, tablet or laptop on the
+venue network, open `http://BOX:8080` and enter the PIN.
+
+- **Mark a moment**: Goal, Chance, Save, Foul, Card, Corner, Other (keys G C S F Y K O), optionally "it happened
+  5/10/20/30 seconds ago" and a note. Works with no internet.
+- The box keeps the footage around each mark (goal: 20 s before, 10 s after; others shorter), even past the rolling
+  buffer, and cuts an MP4 replay for every camera as soon as the footage after the mark is recorded.
+- Watch replays on the page, **Recut** with other before/after seconds, or **Delete** (also removed from the platform).
+- During a recording, replays upload to the platform (organisation → Match recording → the recording), where members
+  watch, filter by kind, download, and delete. Replay files are never public.
+- The live preview uses MediaMTX's WebRTC page on port 8889.
+
+Serve the operator page on the venue network only (it is plain HTTP behind a PIN).
 
 ## Set up a box
 
@@ -59,6 +75,15 @@ python3 -m unittest discover -s tests
 ```
 
 ## What has been demonstrated (and what has not)
+
+Phase 2, simulated with a camera that writes its frame number into the picture:
+- Marks through the operator page (wrong PIN refused), including one during a 25-second internet outage: replays were
+  cut on the box during the outage and uploaded within seconds of reconnection.
+- Replay timing: each replay's first frame is within one frame (−1 ms and −35 ms at 25 fps) of the time it claims.
+- Recut (20+10 s → 4+2 s) replaced the replay on the platform; Delete removed it there too.
+- Replay files play for organisation members (HTTP range) and answer 404 when signed out.
+
+Phase 1b:
 
 Simulated on a development machine (FFmpeg test source → MediaMTX → rondo_box → platform, 2 minutes):
 - 28-second internet outage: recording continued, 14 pieces queued, all uploaded within seconds of reconnection;

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replays · Rondo venue box</title>
+<style>
+  :root { --lime: #c9f53b; --paper: #f4f5ef; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: #fff; color: #000; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; background: #000; color: #fff; padding: 12px 20px; }
+  h1, h2, .h { font-weight: 800; letter-spacing: -0.02em; margin: 0; }
+  h1 { font-size: 22px; } h2 { font-size: 24px; margin-bottom: 12px; }
+  main { max-width: 1200px; margin: 0 auto; padding: 20px; display: grid; gap: 20px; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+  section { background: var(--paper); border: 1px solid rgba(0,0,0,.1); padding: 18px; min-width: 0; }
+  .pill { font-weight: 800; font-size: 13px; text-transform: uppercase; padding: 2px 8px; background: rgba(255,255,255,.15); }
+  .pill.ok { background: var(--lime); color: #000; } .pill.bad { background: #fecaca; color: #7f1d1d; }
+  .preview { width: 100%; aspect-ratio: 16/9; border: 0; background: #000; display: block; }
+  .kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-top: 12px; }
+  button { font: inherit; cursor: pointer; }
+  .kind { height: 64px; font-size: 20px; font-weight: 800; text-transform: capitalize; background: var(--lime); border: 0; }
+  .kind:hover, .kind:focus-visible { background: #000; color: #fff; outline: none; }
+  .kind.goal { grid-column: span 2; height: 80px; font-size: 26px; }
+  label { font-size: 14px; font-weight: 600; color: rgba(0,0,0,.8); display: grid; gap: 4px; }
+  input, select { font: inherit; height: 44px; border: 1px solid rgba(0,0,0,.2); background: #fff; padding: 0 10px; width: 100%; }
+  input:focus, select:focus { outline: 2px solid var(--lime); border-color: #000; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .mark { border-top: 1px solid rgba(0,0,0,.1); padding: 12px 0; }
+  .mark video { width: 100%; background: #000; margin-top: 8px; }
+  .quiet { color: rgba(0,0,0,.6); font-size: 14px; }
+  .link { background: none; border: 0; padding: 0; text-decoration: underline; color: rgba(0,0,0,.6); font-size: 14px; }
+  .link:hover { color: #b91c1c; }
+  .trim { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 8px; }
+  .trim .link { border: 0; background: none; padding: 0; height: auto; font-weight: 400; }
+  .trim label { width: 110px; } .trim button { height: 44px; padding: 0 14px; border: 1px solid rgba(0,0,0,.4); background: #fff; font-weight: 700; }
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #000; color: #fff; padding: 12px 18px; font-weight: 700; display: none; }
+  .empty { border: 1px dashed rgba(0,0,0,.25); padding: 16px; color: rgba(0,0,0,.6); }
+  #login { max-width: 360px; margin: 80px auto; }
+  #login button { margin-top: 12px; height: 48px; width: 100%; background: var(--lime); border: 0; font-weight: 800; font-size: 18px; }
+  [role=alert] { color: #b91c1c; font-size: 14px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header><h1>Replays</h1><div id="status" aria-live="polite"></div></header>
+
+<form id="login" hidden>
+  <section>
+    <h2>Operator PIN</h2>
+    <label for="pin">PIN from the box's config</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
+    <p role="alert" id="loginErr"></p>
+    <button type="submit">Open</button>
+  </section>
+</form>
+
+<main id="app" hidden>
+  <div style="display:grid;gap:20px;min-width:0">
+    <section>
+      <h2 id="camName">Camera</h2>
+      <iframe id="preview" class="preview" title="Live camera" allow="autoplay"></iframe>
+      <p class="quiet" id="camPick"></p>
+    </section>
+    <section>
+      <h2>Mark a moment</h2>
+      <div class="row">
+        <label for="ago">It happened
+          <select id="ago"><option value="0">Just now</option><option value="5">5 seconds ago</option><option value="10">10 seconds ago</option><option value="20">20 seconds ago</option><option value="30">30 seconds ago</option></select></label>
+        <label for="note">Note (optional)
+          <input id="note" maxlength="200" placeholder="Number 9, left foot"></label>
+      </div>
+      <div class="kinds" id="kinds"></div>
+      <p class="quiet">Keys: G goal, C chance, S save, F foul, Y card, K corner, O other.</p>
+    </section>
+  </div>
+  <section>
+    <h2>Marked moments</h2>
+    <div id="marks"></div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const KEYS = { g: "goal", c: "chance", s: "save", f: "foul", y: "card", k: "corner", o: "other" };
+let state = null, cam = 0, shownMarks = "";
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "class" ? (e.className = v) : k.startsWith("on") ? e.addEventListener(k.slice(2), v) : e.setAttribute(k, v);
+  for (const c of kids) e.append(c);
+  return e;
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = "none"), 2200); }
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  if (r.status === 401) { showLogin(); throw new Error("PIN"); }
+  return r.json();
+}
+function showLogin() { $("login").hidden = false; $("app").hidden = true; $("pin").focus(); }
+
+$("login").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: $("pin").value }) });
+  if (!r.ok) { $("loginErr").textContent = "That PIN is not right. Check operatorPin in box.json."; return; }
+  $("login").hidden = true; $("app").hidden = false; refresh();
+});
+
+async function mark(kind) {
+  const r = await api("/api/marks", { kind, note: $("note").value, offsetSec: Number($("ago").value) });
+  if (r.error) return toast(r.error);
+  $("note").value = ""; $("ago").value = "0";
+  toast(`Marked ${kind}. The replay is cut when the footage after it is recorded.`);
+  refresh();
+}
+document.addEventListener("keydown", (e) => {
+  if ($("app").hidden || e.target.closest("input, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = KEYS[e.key.toLowerCase()];
+  if (k) { e.preventDefault(); mark(k); }
+});
+
+function renderStatic() {
+  if (!$("kinds").children.length) $("kinds").replaceChildren(...state.kinds.map((k) => el("button", { type: "button", class: `kind ${k}`, onclick: () => mark(k) }, k)));
+  const cams = state.cameras;
+  if (!cams.length) { $("camName").textContent = "No cameras yet"; $("preview").removeAttribute("src"); return; }
+  const c = cams[Math.min(cam, cams.length - 1)];
+  $("camName").textContent = c.name;
+  const src = `${location.protocol}//${location.hostname}:${state.previewPort}/${encodeURIComponent(c.streamPath)}`;
+  if ($("preview").getAttribute("src") !== src) $("preview").src = src;
+  $("camPick").replaceChildren(...(cams.length > 1 ? cams.map((x, i) => el("button", { type: "button", class: "link", onclick: () => { cam = i; renderStatic(); } }, x.name + " ")) : []));
+}
+
+function renderMarks() {
+  const key = JSON.stringify(state.marks);
+  if (key === shownMarks) return; // keep players and inputs steady while nothing changed
+  shownMarks = key;
+  if (!state.marks.length) return $("marks").replaceChildren(el("p", { class: "empty" }, "Nothing marked yet. Press a button the moment something happens."));
+  $("marks").replaceChildren(...state.marks.map((m) => {
+    const at = new Date(m.at).toLocaleTimeString();
+    const kids = [el("div", {}, el("b", { class: "h" }, m.kind[0].toUpperCase() + m.kind.slice(1)), ` · ${at}${m.note ? " · " + m.note : ""}`)];
+    if (m.state === "waiting") kids.push(el("p", { class: "quiet" }, `Cutting ${m.preSec + m.postSec} s of replay once the footage after it is in...`));
+    for (const r of m.replays) {
+      const camName = (state.cameras.find((c) => c.id === r.cameraId) || {}).name || "Camera";
+      if (!r.url) { kids.push(el("p", { class: "quiet" }, `${camName}: no footage for this moment.`)); continue; }
+      kids.push(el("video", { src: r.url, controls: "", preload: "metadata", playsinline: "" }));
+      const sync = { uploaded: "on the platform", queued: "waiting to upload", local: "on this box only (no recording running)" }[r.state] || r.state;
+      kids.push(el("p", { class: "quiet" }, `${camName} · ${(r.durationMs / 1000).toFixed(1)} s${r.partial ? " · part of the footage was missing" : ""} · ${sync}`));
+    }
+    if (m.state !== "waiting") {
+      const pre = el("input", { type: "number", min: "1", max: "120", step: "1", value: String(m.preSec), id: `pre-${m.id}` });
+      const post = el("input", { type: "number", min: "1", max: "120", step: "1", value: String(m.postSec), id: `post-${m.id}` });
+      kids.push(el("div", { class: "trim" },
+        el("label", { for: `pre-${m.id}` }, "Seconds before", pre), el("label", { for: `post-${m.id}` }, "Seconds after", post),
+        el("button", { type: "button", onclick: async () => { await api(`/api/marks/${m.id}/trim`, { preSec: Number(pre.value), postSec: Number(post.value) }); toast("Recutting the replay"); refresh(); } }, "Recut"),
+        el("button", { type: "button", class: "link", onclick: async () => { if (confirm(`Delete the ${m.kind} replay from ${at}? This also removes it from the platform.`)) { await api(`/api/marks/${m.id}/delete`, {}); refresh(); } } }, "Delete")));
+    }
+    return el("div", { class: "mark" }, ...kids);
+  }));
+}
+
+async function refresh() {
+  try { state = await api("/api/state"); } catch { return; }
+  $("app").hidden = false; $("login").hidden = true;
+  const s = state.session;
+  $("status").replaceChildren(
+    el("span", { class: `pill ${s ? "ok" : ""}` }, s ? `Recording: ${s.title}` : "No recording running"), " ",
+    el("span", { class: `pill ${state.online ? "" : "bad"}` }, state.online ? "Platform connected" : "Offline: replays upload later"));
+  renderStatic(); renderMarks();
+}
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>

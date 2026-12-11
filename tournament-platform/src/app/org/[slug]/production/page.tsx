@@ -72,7 +72,7 @@ async function Body({ params }: { params: Promise<{ slug: string }> }) {
             {sessions.length === 0 ? <p className="mt-3 border border-dashed border-black/20 p-5 text-black/60">No recordings planned. Add a venue with a camera and a box, then plan one.</p> : (
               <ul className="mt-3 divide-y divide-black/10">{sessions.map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <div><b>{s.title}</b> <StatusPill status={s.status} />
+                  <div><Link href={`/org/${slug}/production/${s.id}`} className="font-bold underline-offset-2 hover:underline">{s.title}</Link> <StatusPill status={s.status} />
                     <p className="text-sm text-black/60">{venueName.get(s.venueId)} · kick-off {when(s.startsAt)}{s.startedAt ? ` · started ${when(s.startedAt)}` : ""}{s.endedAt ? ` · ended ${when(s.endedAt)}` : ""}</p>
                     {uploaded.get(s.id) && <p className="text-sm text-black/60">Uploaded: {minutes(uploaded.get(s.id)!.ms)} of video in {uploaded.get(s.id)!.n} pieces · {(uploaded.get(s.id)!.bytes / 1e6).toFixed(0)} MB</p>}</div>
                   {can && <ActionButtons items={nextSessionStatuses(s.status).map((to) => ({ label: SESSION_VERB[to] ?? to, quiet: to === "cancelled", act: setSessionStatus.bind(null, slug, s.id, to) }))} />}

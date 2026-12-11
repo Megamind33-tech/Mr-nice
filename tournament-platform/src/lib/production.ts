@@ -73,3 +73,17 @@ export function segmentInSession(at: Date, s: { status: string; startedAt: Date 
   if (at.getTime() < s.startedAt.getTime() - 5_000) return false;
   return !s.endedAt || at.getTime() <= s.endedAt.getTime();
 }
+
+export const REPLAY_KINDS = ["goal", "chance", "save", "foul", "card", "corner", "other"] as const;
+export const MAX_REPLAY_BYTES = 200 * 1024 * 1024;
+export const replayQuerySchema = z.object({
+  session: z.string().uuid(),
+  camera: z.string().uuid(),
+  kind: z.enum(REPLAY_KINDS),
+  note: z.string().max(200).optional(),
+  eventAt: iso,
+  startedAt: iso,
+  durationMs: z.coerce.number().int().min(1).max(300_000),
+  partial: z.enum(["0", "1"]).default("0"),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+});

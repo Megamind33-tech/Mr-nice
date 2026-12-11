@@ -68,3 +68,12 @@ test("uploaded pieces must fall inside the recording", async () => {
   assert.ok(!segmentInSession(new Date("2026-12-13T16:51:00Z"), s));
   assert.ok(!segmentInSession(new Date("2026-12-13T15:30:00Z"), { ...s, status: "planned" }));
 });
+
+test("replay uploads are validated", async () => {
+  const { replayQuerySchema } = await import("../src/lib/production.ts");
+  const ok = { session: "6f1c2b8e-1d1a-4b7e-9c3e-2a7d4b5c6e7f", camera: "6f1c2b8e-1d1a-4b7e-9c3e-2a7d4b5c6e7f", kind: "goal", eventAt: "2026-12-13T15:20:00.000Z",
+    startedAt: "2026-12-13T15:19:40.000Z", durationMs: "30000", sha256: "a".repeat(64) };
+  assert.ok(replayQuerySchema.safeParse(ok).success);
+  assert.ok(!replayQuerySchema.safeParse({ ...ok, kind: "penalty" }).success);
+  assert.ok(!replayQuerySchema.safeParse({ ...ok, durationMs: "400000" }).success);
+});

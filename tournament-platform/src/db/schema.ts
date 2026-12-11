@@ -802,3 +802,34 @@ export const recordingSegments = pgTable("recording_segments", {
   uniqueIndex("recording_segments_cam_start_idx").on(t.sessionId, t.cameraId, t.startedAt),
   check("recording_segments_duration_chk", sql`${t.durationMs} > 0 and ${t.durationMs} <= 60000`),
 ]);
+
+/**
+ * A replay cut by a venue box around a moment an operator marked (one per camera). Made by people, not AI.
+ * The id is the box's bookmark id together with the camera, so re-sending or re-trimming replaces it.
+ */
+export const replays = pgTable("replays", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  bookmarkId: uuid("bookmark_id").notNull(),
+  sessionId: uuid("session_id").notNull().references(() => productionSessions.id, { onDelete: "cascade" }),
+  cameraId: uuid("camera_id").notNull().references(() => cameras.id, { onDelete: "cascade" }),
+  /** goal | chance | save | foul | card | corner | other */
+  kind: text("kind").notNull(),
+  note: text("note"),
+  /** The moment the operator marked (box clock). */
+  eventAt: timestamp("event_at", { withTimezone: true, precision: 3 }).notNull(),
+  /** First frame of the replay (box clock) and its length. */
+  startedAt: timestamp("started_at", { withTimezone: true, precision: 3 }).notNull(),
+  durationMs: integer("duration_ms").notNull(),
+  /** Some footage inside the window was missing (camera dropped). */
+  partial: boolean("partial").notNull().default(false),
+  storageKey: text("storage_key").notNull().unique(),
+  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+  sha256: text("sha256").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("replays_bookmark_camera_idx").on(t.bookmarkId, t.cameraId),
+  index("replays_session_idx").on(t.sessionId, t.eventAt),
+  check("replays_kind_chk", sql`${t.kind} in ('goal','chance','save','foul','card','corner','other')`),
+  check("replays_duration_chk", sql`${t.durationMs} > 0 and ${t.durationMs} <= 300000`),
+]);

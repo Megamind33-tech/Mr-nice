@@ -17,13 +17,15 @@ import shutil
 import subprocess
 import threading
 import time
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 from . import __version__
-from .core import clock_offset_ms, deletable, finished, in_session, iso_ms, parse_iso_ms, piece_duration_ms, segment_start_ms, stream_info
+from .core import KINDS, clock_offset_ms, cut_ready, deletable, finished, in_session, iso_ms, parse_iso_ms, piece_timing, segment_start_ms, stream_info
+from .replay import cut
 from .store import Store
 
 log = logging.getLogger("rondo_box")
@@ -34,9 +36,9 @@ class Api:
     def __init__(self, base: str, secret: str, timeout: float = 10):
         self.base, self.secret, self.timeout = base.rstrip("/"), secret, timeout
 
-    def call(self, path: str, body: bytes, content_type: str, query: dict | None = None) -> tuple[int, dict]:
+    def call(self, path: str, body: bytes, content_type: str, query: dict | None = None, method: str = "POST") -> tuple[int, dict]:
         url = self.base + path + ("?" + urllib.parse.urlencode(query) if query else "")
-        req = urllib.request.Request(url, data=body, method="POST",
+        req = urllib.request.Request(url, data=body, method=method,
                                      headers={"Authorization": f"Bearer {self.secret}", "Content-Type": content_type})
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
@@ -140,7 +142,7 @@ class Box:
                     continue
                 start = segment_start_ms(p.name)
                 nxt = next((s for s in starts if s > start), None)
-                dur = piece_duration_ms(start, probe_duration_ms(p), nxt)
+                start, dur = piece_timing(start, probe_duration_ms(p), nxt)
                 size = p.stat().st_size
                 if not dur or size == 0:
                     p.unlink(missing_ok=True)  # an empty piece from a dropped connection
@@ -236,11 +238,96 @@ class Box:
         retention = int(float(self.cfg.get("retentionHours", 12)) * 3600_000)
         need = shutil.disk_usage(self.data).free // (1024 * 1024) < int(self.cfg.get("minFreeMb", 2048))
         gone = 0
-        for r in deletable(self.store.all_rows(), now_ms(), retention, need):
+        for r in deletable(self.store.all_rows(), now_ms(), retention, need, keep=self.store.keep_windows()):
             Path(r["path"]).unlink(missing_ok=True)
             self.store.forget(r["path"])
             gone += 1
         return gone
+
+    # ---------------------------------------------------------------- replays
+    def mark(self, kind: str, note: str = "", offset_s: float = 0, pre_s: float | None = None, post_s: float | None = None) -> dict:
+        """The operator marks a moment (now, or offset_s seconds ago). Works with or without the internet."""
+        if kind not in KINDS:
+            raise ValueError(f"unknown kind {kind}")
+        dpre, dpost = KINDS[kind]
+        b = {"id": str(uuid.uuid4()), "kind": kind, "note": (note or "")[:200], "at_ms": now_ms() - round(max(0, min(offset_s, 120)) * 1000),
+             "pre_ms": round(1000 * (dpre if pre_s is None else max(1, min(pre_s, 120)))),
+             "post_ms": round(1000 * (dpost if post_s is None else max(1, min(post_s, 120)))),
+             "session_id": (self.session or {}).get("id"), "created_ms": now_ms()}
+        self.store.add_bookmark(**b)
+        log.info("marked %s at %s", kind, iso_ms(b["at_ms"]))
+        return b
+
+    def retrim(self, bid: str, pre_s: float, post_s: float) -> bool:
+        b = self.store.bookmark(bid)
+        if not b or b["state"] == "deleted":
+            return False
+        self.store.update_bookmark(bid, pre_ms=round(max(1, min(pre_s, 120)) * 1000), post_ms=round(max(1, min(post_s, 120)) * 1000), state="waiting")
+        return True
+
+    def delete_mark(self, bid: str) -> bool:
+        b = self.store.bookmark(bid)
+        if not b:
+            return False
+        self.store.update_bookmark(bid, state="deleted")
+        for r in self.store.replays(bid):
+            if r["path"]:
+                Path(r["path"]).unlink(missing_ok=True)
+            # Uploaded replays are removed from the platform too (retried until it answers).
+            self.store.mark_replay(bid, r["camera_id"], "delete_queued" if r["state"] in ("uploaded", "queued") and b["session_id"] else "skipped")
+        return True
+
+    def replay_file(self, bid: str, cid: str) -> Path:
+        return self.data / "replays" / f"{bid}_{cid}.mp4"
+
+    def replay_once(self) -> None:
+        for b in self.store.bookmarks("waiting"):
+            win = (b["at_ms"] - b["pre_ms"], b["at_ms"] + b["post_ms"])
+            cams = list(self.recorders.items())
+            if not all(cut_ready(now_ms(), win, self.store.indexed_end(cid)) for cid, _ in cams):
+                continue
+            for cid, _ in cams:
+                out = self.replay_file(b["id"], cid)
+                plan = cut(self.store.pieces(cid, *win), win, out)
+                if not plan:
+                    self.store.put_replay(bookmark_id=b["id"], camera_id=cid, path=None, start_ms=None, duration_ms=None, size=None,
+                                          sha256=None, partial=1, state="missing")
+                    continue
+                self.store.put_replay(bookmark_id=b["id"], camera_id=cid, path=str(out), start_ms=plan["start_ms"], duration_ms=plan["duration_ms"],
+                                      size=out.stat().st_size, sha256=sha256_file(out), partial=int(plan["partial"]),
+                                      state="queued" if b["session_id"] else "local")
+                log.info("replay ready: %s %s, %.1f s%s", b["kind"], iso_ms(plan["start_ms"]), plan["duration_ms"] / 1000, " (partial)" if plan["partial"] else "")
+            self.store.update_bookmark(b["id"], state="cut")
+
+    def upload_replays_once(self) -> bool:
+        for r in self.store.replays():
+            if r["state"] != "delete_queued":
+                continue
+            try:
+                status, _ = self.api.call(f"/api/production/v1/replays/{r['bookmark_id']}", b"", "application/json", {"camera": r["camera_id"]}, method="DELETE")
+            except (urllib.error.URLError, OSError, TimeoutError):
+                return False
+            if status in (200, 404):
+                self.store.mark_replay(r["bookmark_id"], r["camera_id"], "skipped")
+        for r in self.store.next_replay_upload():
+            q = {"session": r["session_id"], "camera": r["camera_id"], "kind": r["kind"], "note": r["note"] or "",
+                 "eventAt": iso_ms(r["at_ms"]), "startedAt": iso_ms(r["start_ms"]), "durationMs": r["duration_ms"],
+                 "partial": "1" if r["partial"] else "0", "sha256": r["sha256"]}
+            try:
+                status, body = self.api.call(f"/api/production/v1/replays/{r['bookmark_id']}", Path(r["path"]).read_bytes(), "video/mp4", q, method="PUT")
+            except FileNotFoundError:
+                self.store.mark_replay(r["bookmark_id"], r["camera_id"], "skipped")
+                continue
+            except (urllib.error.URLError, OSError, TimeoutError):
+                return False
+            if status in (200, 201):
+                self.store.mark_replay(r["bookmark_id"], r["camera_id"], "uploaded")
+            elif status in (400, 403, 409):
+                log.warning("platform refused replay %s: %s", r["bookmark_id"], body.get("error"))
+                self.store.mark_replay(r["bookmark_id"], r["camera_id"], "skipped")
+            else:
+                return False
+        return True
 
     # ---------------------------------------------------------------- run
     def loop(self, fn, every: float, name: str, backoff_max: float = 5) -> threading.Thread:
@@ -265,5 +352,10 @@ class Box:
         self.loop(self.scan_once, 1, "scanner")
         self.loop(self.upload_once, 0.2, "uploader")
         self.loop(self.clean_once, 60, "janitor")
+        self.loop(self.replay_once, 1, "replays")
+        self.loop(self.upload_replays_once, 1, "replay-uploader")
+        if self.cfg.get("operatorPin"):
+            from .server import serve
+            serve(self, int(self.cfg.get("operatorPort", 8080)))
         while not self.stop.wait(1):
             pass

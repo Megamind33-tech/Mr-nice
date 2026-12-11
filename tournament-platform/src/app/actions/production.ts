@@ -126,3 +126,19 @@ export async function setSessionStatus(slug: string, sessionId: string, to: stri
   page(slug);
   return {};
 }
+
+/** Removes a replay from the platform (the box keeps its own copy). */
+export async function deleteReplay(slug: string, replayId: string): Promise<{ error?: string }> {
+  const ctx = await orgFor(slug, "run_production");
+  if (!ctx || !UUID.test(replayId)) return { error: "Not allowed." };
+  const db = await getDb();
+  const [r] = await db.select({ id: S.replays.id, key: S.replays.storageKey, sessionId: S.replays.sessionId }).from(S.replays)
+    .innerJoin(S.productionSessions, eq(S.productionSessions.id, S.replays.sessionId)).innerJoin(S.venues, eq(S.venues.id, S.productionSessions.venueId))
+    .where(and(eq(S.replays.id, replayId), eq(S.venues.organizationId, ctx.org.id)));
+  if (!r) return { error: "Replay not found." };
+  await db.delete(S.replays).where(eq(S.replays.id, r.id));
+  const { storage } = await import("@/lib/storage");
+  await storage.remove(r.key);
+  revalidatePath(`/org/${slug}/production/${r.sessionId}`);
+  return {};
+}

@@ -22,6 +22,15 @@ class Store:
             attempts integer not null default 0, created_ms integer not null)""")
         self.db.execute("create index if not exists segments_queue on segments(state, start_ms)")
         self.db.execute("create table if not exists kv (k text primary key, v text not null)")
+        self.db.execute("""create table if not exists bookmarks (
+            id text primary key, kind text not null, note text, at_ms integer not null, pre_ms integer not null,
+            post_ms integer not null, session_id text, created_ms integer not null,
+            state text not null default 'waiting')  -- waiting | cut | deleted""")
+        self.db.execute("""create table if not exists replays (
+            bookmark_id text not null, camera_id text not null, path text, start_ms integer, duration_ms integer,
+            size integer, sha256 text, partial integer not null default 0,
+            state text not null default 'local',  -- local | queued | uploaded | skipped | missing (no footage)
+            primary key (bookmark_id, camera_id))""")
 
     def get(self, key: str, default=None):
         with self.lock:
@@ -73,3 +82,62 @@ class Store:
     def forget(self, path: str) -> None:
         with self.lock:
             self.db.execute("delete from segments where path=?", (path,))
+
+    # ---------------------------------------------------------------- bookmarks and replays
+    def _rows(self, q: str, a=()) -> list[dict]:
+        with self.lock:
+            cur = self.db.execute(q, a)
+            cols = [c[0] for c in cur.description]
+            return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+    def add_bookmark(self, **b) -> None:
+        with self.lock:
+            self.db.execute("""insert into bookmarks(id,kind,note,at_ms,pre_ms,post_ms,session_id,created_ms)
+                values(:id,:kind,:note,:at_ms,:pre_ms,:post_ms,:session_id,:created_ms)""", b)
+
+    def bookmarks(self, state: str | None = None, limit: int = 200) -> list[dict]:
+        if state:
+            return self._rows("select * from bookmarks where state=? order by at_ms limit ?", (state, limit))
+        return self._rows("select * from bookmarks where state!='deleted' order by at_ms desc limit ?", (limit,))
+
+    def bookmark(self, bid: str) -> dict | None:
+        rows = self._rows("select * from bookmarks where id=?", (bid,))
+        return rows[0] if rows else None
+
+    def update_bookmark(self, bid: str, **fields) -> None:
+        sets = ",".join(f"{k}=:{k}" for k in fields)
+        with self.lock:
+            self.db.execute(f"update bookmarks set {sets} where id=:id", {**fields, "id": bid})
+
+    def keep_windows(self) -> list[tuple[int, int]]:
+        """Footage the rolling buffer must keep: every marked moment that has not been deleted."""
+        return [(r["at_ms"] - r["pre_ms"], r["at_ms"] + r["post_ms"]) for r in self._rows("select at_ms,pre_ms,post_ms from bookmarks where state!='deleted'")]
+
+    def pieces(self, camera_id: str, start_ms: int, end_ms: int) -> list[tuple[int, int, str]]:
+        rows = self._rows("select start_ms,duration_ms,path from segments where camera_id=? and start_ms<? and start_ms+duration_ms>? order by start_ms",
+                          (camera_id, end_ms, start_ms))
+        return [(r["start_ms"], r["duration_ms"], r["path"]) for r in rows]
+
+    def indexed_end(self, camera_id: str) -> int | None:
+        rows = self._rows("select max(start_ms+duration_ms) e from segments where camera_id=?", (camera_id,))
+        return rows[0]["e"] if rows else None
+
+    def put_replay(self, **r) -> None:
+        with self.lock:
+            self.db.execute("""insert into replays(bookmark_id,camera_id,path,start_ms,duration_ms,size,sha256,partial,state)
+                values(:bookmark_id,:camera_id,:path,:start_ms,:duration_ms,:size,:sha256,:partial,:state)
+                on conflict(bookmark_id,camera_id) do update set path=excluded.path,start_ms=excluded.start_ms,duration_ms=excluded.duration_ms,
+                size=excluded.size,sha256=excluded.sha256,partial=excluded.partial,state=excluded.state""", r)
+
+    def replays(self, bookmark_id: str | None = None) -> list[dict]:
+        if bookmark_id:
+            return self._rows("select * from replays where bookmark_id=?", (bookmark_id,))
+        return self._rows("select * from replays")
+
+    def next_replay_upload(self) -> list[dict]:
+        return self._rows("""select r.*, b.kind, b.note, b.at_ms, b.session_id from replays r join bookmarks b on b.id=r.bookmark_id
+            where r.state='queued' order by b.at_ms limit 5""")
+
+    def mark_replay(self, bookmark_id: str, camera_id: str, state: str) -> None:
+        with self.lock:
+            self.db.execute("update replays set state=? where bookmark_id=? and camera_id=?", (state, bookmark_id, camera_id))
