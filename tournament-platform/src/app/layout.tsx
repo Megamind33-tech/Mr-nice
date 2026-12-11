@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { Geist, Barlow_Condensed } from "next/font/google";
 import "./globals.css";
+import { BRAND } from "@/lib/brand";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const display = Barlow_Condensed({ variable: "--font-display", subsets: ["latin"], weight: ["600", "700", "800"] });
 
 export const metadata: Metadata = {
-  title: "SouthernLeague | Free football platform for Malawi, Zambia and Zimbabwe",
+  title: `${BRAND.name} | Free club websites, player market and tournaments`,
   description:
-    "Register your club free. Manage your squad, nutrition and training, enter tournaments and build a ranking that scouts and sponsors can see. For independent football in Malawi, Zambia and Zimbabwe.",
+    "Every club gets a free website. Post match results with video evidence, get your players seen and signed, run your squad, and enter tournaments. Football for every club, everywhere.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
