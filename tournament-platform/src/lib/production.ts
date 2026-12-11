@@ -87,3 +87,31 @@ export const replayQuerySchema = z.object({
   partial: z.enum(["0", "1"]).default("0"),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
 });
+
+export const AI_KINDS = ["dangerous_attack", "shot", "goal", "save", "near_miss", "corner", "foul"] as const;
+export const AI_DEFAULT_THRESHOLDS: Record<(typeof AI_KINDS)[number], number> = {
+  dangerous_attack: 0.6, shot: 0.55, goal: 0.5, save: 0.5, near_miss: 0.5, corner: 0.6, foul: 0.7,
+};
+export const suggestionsSchema = z.object({
+  items: z.array(z.object({
+    id: z.string().uuid(),
+    sessionId: z.string().uuid(),
+    cameraId: z.string().uuid().nullable(),
+    kind: z.enum(AI_KINDS),
+    confidence: z.number().min(0).max(1),
+    at: iso,
+    why: z.string().min(1).max(300),
+    model: z.string().min(1).max(80),
+    status: z.enum(["pending", "accepted", "rejected"]),
+    decidedAt: iso.nullable().optional(),
+  })).max(200),
+});
+
+/**
+ * Merging a suggestion's status from the box with the platform's. A decision is final: the first one wins.
+ * Returns the status to store and whether the box must be told about a platform decision.
+ */
+export function mergeDecision(platform: { status: string; decidedVia: string | null } | undefined, box: string): { status: string; tellBox: boolean } {
+  if (!platform || platform.status === "pending") return { status: box, tellBox: false };
+  return { status: platform.status, tellBox: box === "pending" && platform.decidedVia === "platform" };
+}

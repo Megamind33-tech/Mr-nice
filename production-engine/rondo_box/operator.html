@@ -35,6 +35,11 @@
   .trim .link { border: 0; background: none; padding: 0; height: auto; font-weight: 400; }
   .trim label { width: 110px; } .trim button { height: 44px; padding: 0 14px; border: 1px solid rgba(0,0,0,.4); background: #fff; font-weight: 700; }
   .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #000; color: #fff; padding: 12px 18px; font-weight: 700; display: none; }
+  .sugg { border-top: 1px solid rgba(0,0,0,.1); padding: 10px 0; display: grid; gap: 6px; }
+  .sugg .acts { display: flex; gap: 8px; }
+  .sugg .acts button { height: 44px; padding: 0 16px; font-weight: 800; border: 0; }
+  .accept { background: var(--lime); } .reject { background: #fff; border: 1px solid rgba(0,0,0,.4) !important; }
+  .conf { font-weight: 800; }
   .empty { border: 1px dashed rgba(0,0,0,.25); padding: 16px; color: rgba(0,0,0,.6); }
   #login { max-width: 360px; margin: 80px auto; }
   #login button { margin-top: 12px; height: 48px; width: 100%; background: var(--lime); border: 0; font-weight: 800; font-size: 18px; }
@@ -74,7 +79,10 @@
     </section>
   </div>
   <section>
-    <h2>Marked moments</h2>
+    <h2>AI suggestions</h2>
+    <p class="quiet">The detector only suggests. Accept to mark the moment and cut its replay; nothing reaches the score, the broadcast or the platform's public pages.</p>
+    <div id="sugg"></div>
+    <h2 style="margin-top:24px">Marked moments</h2>
     <div id="marks"></div>
   </section>
 </main>
@@ -158,6 +166,24 @@ function renderMarks() {
   }));
 }
 
+let shownSugg = "";
+const AI_NAME = { dangerous_attack: "Dangerous attack", shot: "Shot", goal: "Goal", save: "Save", near_miss: "Near miss", corner: "Corner", foul: "Foul" };
+function renderSugg() {
+  const key = JSON.stringify(state.suggestions);
+  if (key === shownSugg) return;
+  shownSugg = key;
+  const pending = state.suggestions.filter((x) => x.state === "pending"), done = state.suggestions.filter((x) => x.state !== "pending").slice(0, 5);
+  if (!state.suggestions.length) return $("sugg").replaceChildren(el("p", { class: "empty" }, "No suggestions yet. They appear here while the detector runs."));
+  $("sugg").replaceChildren(
+    ...pending.map((x) => el("div", { class: "sugg" },
+      el("div", {}, el("b", {}, AI_NAME[x.kind] || x.kind), ` · ${new Date(x.at).toLocaleTimeString()} · `, el("span", { class: "conf" }, `${Math.round(x.confidence * 100)}%`)),
+      el("p", { class: "quiet" }, x.why),
+      el("div", { class: "acts" },
+        el("button", { type: "button", class: "accept", onclick: async () => { await api(`/api/suggestions/${x.id}/accept`, {}); toast("Accepted: the replay is being cut"); refresh(); } }, "Accept"),
+        el("button", { type: "button", class: "reject", onclick: async () => { await api(`/api/suggestions/${x.id}/reject`, {}); refresh(); } }, "Reject")))),
+    ...(done.length ? [el("p", { class: "quiet" }, "Recently decided: " + done.map((x) => `${AI_NAME[x.kind] || x.kind} ${x.state}${x.via === "platform" ? " on the platform" : ""}`).join(" · "))] : []));
+}
+
 async function refresh() {
   try { state = await api("/api/state"); } catch { return; }
   $("app").hidden = false; $("login").hidden = true;
@@ -165,7 +191,7 @@ async function refresh() {
   $("status").replaceChildren(
     el("span", { class: `pill ${s ? "ok" : ""}` }, s ? `Recording: ${s.title}` : "No recording running"), " ",
     el("span", { class: `pill ${state.online ? "" : "bad"}` }, state.online ? "Platform connected" : "Offline: replays upload later"));
-  renderStatic(); renderMarks();
+  renderStatic(); renderSugg(); renderMarks();
 }
 refresh(); setInterval(refresh, 2000);
 </script>

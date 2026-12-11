@@ -230,6 +230,9 @@ class Box:
             log.info("recording session now: %s", (reply.get("recording") or {}).get("title", "none"))
         self.session = reply.get("recording")
         self.store.put("session", self.session)
+        self.store.put("thresholds", reply.get("thresholds") or {})
+        for sid, state in (reply.get("decisions") or {}).items():
+            self.decide(sid, state == "accepted", via="platform")
         self.sync_recorders()
         return True
 
@@ -245,12 +248,12 @@ class Box:
         return gone
 
     # ---------------------------------------------------------------- replays
-    def mark(self, kind: str, note: str = "", offset_s: float = 0, pre_s: float | None = None, post_s: float | None = None) -> dict:
+    def mark(self, kind: str, note: str = "", offset_s: float = 0, pre_s: float | None = None, post_s: float | None = None, at_ms: int | None = None) -> dict:
         """The operator marks a moment (now, or offset_s seconds ago). Works with or without the internet."""
         if kind not in KINDS:
             raise ValueError(f"unknown kind {kind}")
         dpre, dpost = KINDS[kind]
-        b = {"id": str(uuid.uuid4()), "kind": kind, "note": (note or "")[:200], "at_ms": now_ms() - round(max(0, min(offset_s, 120)) * 1000),
+        b = {"id": str(uuid.uuid4()), "kind": kind, "note": (note or "")[:200], "at_ms": at_ms if at_ms is not None else now_ms() - round(max(0, min(offset_s, 120)) * 1000),
              "pre_ms": round(1000 * (dpre if pre_s is None else max(1, min(pre_s, 120)))),
              "post_ms": round(1000 * (dpost if post_s is None else max(1, min(post_s, 120)))),
              "session_id": (self.session or {}).get("id"), "created_ms": now_ms()}
@@ -329,6 +332,40 @@ class Box:
                 return False
         return True
 
+    # ---------------------------------------------------------------- AI suggestions (Phase 3)
+    AI_TO_REPLAY = {"goal": "goal", "shot": "chance", "near_miss": "chance", "dangerous_attack": "chance", "save": "save", "corner": "corner", "foul": "foul"}
+
+    def decide(self, sid: str, accept: bool, via: str = "venue") -> dict | None:
+        """A person accepts or rejects a suggestion. Accepting marks the moment, so a replay is cut as for any mark."""
+        s = self.store.suggestion(sid)
+        if not s or s["state"] != "pending":
+            return None
+        mark_id = None
+        if accept:
+            mark_id = self.mark(self.AI_TO_REPLAY[s["kind"]], f"AI: {s['kind'].replace('_', ' ')} ({round(s['confidence'] * 100)}%)", at_ms=s["at_ms"])["id"]
+        self.store.decide_suggestion(sid, "accepted" if accept else "rejected", via, mark_id, now_ms())
+        return self.store.suggestion(sid)
+
+    def sync_suggestions_once(self) -> bool:
+        rows = self.store.unsynced_suggestions()
+        if not rows:
+            return True
+        items = [{"id": r["id"], "sessionId": r["session_id"], "cameraId": r["camera_id"], "kind": r["kind"], "confidence": r["confidence"],
+                  "at": iso_ms(r["at_ms"]), "why": r["why"], "model": r["model"], "status": r["state"],
+                  "decidedAt": iso_ms(r["decided_ms"]) if r["decided_ms"] else None} for r in rows]
+        try:
+            status, body = self.api.call("/api/production/v1/suggestions", json.dumps({"items": items}).encode(), "application/json")
+        except (urllib.error.URLError, OSError, TimeoutError):
+            return False
+        if status != 200:
+            log.warning("suggestion sync refused: %s %s", status, body.get("error"))
+            return False
+        self.store.mark_synced([r["id"] for r in rows])
+        # Decisions an organiser made on the platform come back here; accepting there also cuts the replay.
+        for sid, state in (body.get("decisions") or {}).items():
+            self.decide(sid, state == "accepted", via="platform")
+        return True
+
     # ---------------------------------------------------------------- run
     def loop(self, fn, every: float, name: str, backoff_max: float = 5) -> threading.Thread:
         def run():
@@ -354,6 +391,7 @@ class Box:
         self.loop(self.clean_once, 60, "janitor")
         self.loop(self.replay_once, 1, "replays")
         self.loop(self.upload_replays_once, 1, "replay-uploader")
+        self.loop(self.sync_suggestions_once, 3, "suggestions")
         if self.cfg.get("operatorPin"):
             from .server import serve
             serve(self, int(self.cfg.get("operatorPort", 8080)))

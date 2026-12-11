@@ -77,3 +77,31 @@ test("replay uploads are validated", async () => {
   assert.ok(!replayQuerySchema.safeParse({ ...ok, kind: "penalty" }).success);
   assert.ok(!replayQuerySchema.safeParse({ ...ok, durationMs: "400000" }).success);
 });
+
+test("the first decision on a suggestion stands", async () => {
+  const { mergeDecision, suggestionsSchema } = await import("../src/lib/production.ts");
+  assert.deepEqual(mergeDecision(undefined, "pending"), { status: "pending", tellBox: false });
+  assert.deepEqual(mergeDecision({ status: "pending", decidedVia: null }, "accepted"), { status: "accepted", tellBox: false });
+  assert.deepEqual(mergeDecision({ status: "rejected", decidedVia: "platform" }, "pending"), { status: "rejected", tellBox: true });
+  assert.deepEqual(mergeDecision({ status: "accepted", decidedVia: "venue" }, "rejected"), { status: "accepted", tellBox: false });
+  const item = { id: "6f1c2b8e-1d1a-4b7e-9c3e-2a7d4b5c6e7f", sessionId: "6f1c2b8e-1d1a-4b7e-9c3e-2a7d4b5c6e7f", cameraId: null, kind: "goal",
+    confidence: 0.8, at: "2026-12-13T15:20:00.000Z", why: "ball crossed the line", model: "rtdetr-r18vd-coco", status: "pending" };
+  assert.ok(suggestionsSchema.safeParse({ items: [item] }).success);
+  assert.ok(!suggestionsSchema.safeParse({ items: [{ ...item, confidence: 1.5 }] }).success);
+  assert.ok(!suggestionsSchema.safeParse({ items: [{ ...item, kind: "offside" }] }).success);
+});
+
+test("database: AI suggestions are checked", async () => {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const pg = new PGlite();
+  await migrate(drizzle(pg), { migrationsFolder: path.join(import.meta.dirname, "..", "drizzle") });
+  const one = async (q: string, p: unknown[] = []) => (await pg.query<Record<string, string>>(q, p)).rows[0];
+  const org = (await one(`insert into organizations (kind,name,slug) values ('league_operator','L','l') returning id`)).id;
+  const venue = (await one(`insert into venues (organization_id,name,detector_thresholds) values ($1,'V','{"goal":0.7}') returning id`, [org])).id;
+  const s = (await one(`insert into production_sessions (venue_id,title,starts_at) values ($1,'M',now()) returning id`, [venue])).id;
+  const ins = `insert into ai_events (id,session_id,kind,confidence,event_at,why,model,status) values (gen_random_uuid(),$1,$2,$3,now(),'x','m',$4)`;
+  await pg.query(ins, [s, "goal", 0.8, "pending"]);
+  await assert.rejects(pg.query(ins, [s, "offside", 0.8, "pending"]));
+  await assert.rejects(pg.query(ins, [s, "goal", 1.2, "pending"]));
+  await assert.rejects(pg.query(ins, [s, "goal", 0.8, "maybe"]));
+});

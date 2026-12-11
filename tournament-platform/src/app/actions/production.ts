@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getDb, schema as S } from "@/db";
 import { rawValues } from "@/lib/form";
 import { orgFor } from "@/lib/org-data";
-import { CAMERA_KINDS, STREAM_PATH_RE, canMoveSession } from "@/lib/production";
+import { AI_KINDS, CAMERA_KINDS, STREAM_PATH_RE, canMoveSession } from "@/lib/production";
 import { hashSecret, newDeviceSecret } from "@/lib/production-data";
 import type { FormState } from "./auth";
 
@@ -141,4 +141,36 @@ export async function deleteReplay(slug: string, replayId: string): Promise<{ er
   await storage.remove(r.key);
   revalidatePath(`/org/${slug}/production/${r.sessionId}`);
   return {};
+}
+
+/** An organiser accepts or rejects an AI suggestion. The box learns of it on its next heartbeat and, if accepted, cuts the replay. */
+export async function decideSuggestion(slug: string, id: string, accept: boolean): Promise<{ error?: string }> {
+  const ctx = await orgFor(slug, "run_production");
+  if (!ctx || !UUID.test(id)) return { error: "Not allowed." };
+  const db = await getDb();
+  const [e] = await db.select({ id: S.aiEvents.id, status: S.aiEvents.status, sessionId: S.aiEvents.sessionId }).from(S.aiEvents)
+    .innerJoin(S.productionSessions, eq(S.productionSessions.id, S.aiEvents.sessionId)).innerJoin(S.venues, eq(S.venues.id, S.productionSessions.venueId))
+    .where(and(eq(S.aiEvents.id, id), eq(S.venues.organizationId, ctx.org.id)));
+  if (!e) return { error: "Suggestion not found." };
+  if (e.status !== "pending") return { error: "This suggestion was already decided." };
+  await db.update(S.aiEvents).set({ status: accept ? "accepted" : "rejected", decidedAt: new Date(), decidedVia: "platform", decidedBy: ctx.user.id, sentToBox: false })
+    .where(and(eq(S.aiEvents.id, e.id), eq(S.aiEvents.status, "pending")));
+  revalidatePath(`/org/${slug}/production/${e.sessionId}`);
+  return {};
+}
+
+/** Confidence thresholds for AI suggestions at a venue (0-100 % per kind). Sent to the box on its next heartbeat. */
+export async function saveThresholds(slug: string, venueId: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await orgFor(slug, "run_production");
+  if (!ctx) return { error: "You cannot manage recording for this organisation." };
+  if (!(await ownVenue(ctx.org.id, venueId))) return { error: "Venue not found." };
+  const t: Record<string, number> = {};
+  for (const k of AI_KINDS) {
+    const v = Number(fd.get(k));
+    if (!Number.isFinite(v) || v < 0 || v > 100) return { error: "Each threshold is a percentage from 0 to 100.", values: rawValues(fd) };
+    t[k] = Math.round(v) / 100;
+  }
+  await (await getDb()).update(S.venues).set({ detectorThresholds: t }).where(eq(S.venues.id, venueId));
+  page(slug);
+  return ok();
 }

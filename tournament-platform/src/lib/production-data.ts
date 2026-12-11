@@ -46,5 +46,11 @@ export async function deviceConfig(venueId: string) {
     .from(S.cameras).where(eq(S.cameras.venueId, venueId)).orderBy(asc(S.cameras.name));
   const [session] = await db.select({ id: S.productionSessions.id, title: S.productionSessions.title, startedAt: S.productionSessions.startedAt })
     .from(S.productionSessions).where(and(eq(S.productionSessions.venueId, venueId), eq(S.productionSessions.status, "recording")));
-  return { venue, cameras, recording: session ?? null };
+  const [v] = await db.select({ t: S.venues.detectorThresholds }).from(S.venues).where(eq(S.venues.id, venueId));
+  // Decisions organisers made on the platform that the box has not confirmed yet (it then cuts the replays). Sent on every
+  // heartbeat until the box reports the suggestion as decided; deciding is idempotent on the box.
+  const owed = await db.select({ id: S.aiEvents.id, status: S.aiEvents.status }).from(S.aiEvents)
+    .innerJoin(S.productionSessions, eq(S.productionSessions.id, S.aiEvents.sessionId))
+    .where(and(eq(S.productionSessions.venueId, venueId), eq(S.aiEvents.decidedVia, "platform"), eq(S.aiEvents.sentToBox, false))).limit(100);
+  return { venue, cameras, recording: session ?? null, thresholds: v?.t ?? {}, decisions: Object.fromEntries(owed.map((o) => [o.id, o.status])) };
 }

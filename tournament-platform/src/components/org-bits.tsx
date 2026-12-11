@@ -11,6 +11,9 @@ export const VERBS: Record<string, string> = {
   approved: "Approve", rejected: "Reject", remove: "Remove", revoke: "Cancel invitation", ended: "End registration", suspended: "Suspend", pending: "Reconsider", accepted: "Accept", withdrawn: "Withdraw",
 };
 
+/** Names of the AI event kinds (venue box detector). */
+export const AI_NAME: Record<string, string> = { dangerous_attack: "Dangerous attack", shot: "Shot", goal: "Goal", save: "Save", near_miss: "Near miss", corner: "Corner", foul: "Foul" };
+
 export const QUIET = ["cancelled", "archived", "rejected", "suspended", "withdrawn", "remove", "revoke", "ended"];
 
 export function StatusPill({ status }: { status: string }) {

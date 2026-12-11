@@ -31,6 +31,7 @@ class Store:
             size integer, sha256 text, partial integer not null default 0,
             state text not null default 'local',  -- local | queued | uploaded | skipped | missing (no footage)
             primary key (bookmark_id, camera_id))""")
+        self._suggestions_table()
 
     def get(self, key: str, default=None):
         with self.lock:
@@ -141,3 +142,42 @@ class Store:
     def mark_replay(self, bookmark_id: str, camera_id: str, state: str) -> None:
         with self.lock:
             self.db.execute("update replays set state=? where bookmark_id=? and camera_id=?", (state, bookmark_id, camera_id))
+
+    # ---------------------------------------------------------------- AI suggestions (Phase 3)
+    def _suggestions_table(self) -> None:
+        with self.lock:
+            self.db.execute("""create table if not exists suggestions (
+                id text primary key, kind text not null, confidence real not null, at_ms integer not null,
+                camera_id text, session_id text, model text not null, why text not null,
+                state text not null default 'pending',  -- pending | accepted | rejected
+                decided_ms integer, decided_via text, mark_id text, synced integer not null default 0, created_ms integer not null)""")
+
+    def add_suggestion(self, **s) -> None:
+        self._suggestions_table()
+        with self.lock:
+            self.db.execute("""insert into suggestions(id,kind,confidence,at_ms,camera_id,session_id,model,why,created_ms)
+                values(:id,:kind,:confidence,:at_ms,:camera_id,:session_id,:model,:why,:created_ms)""", s)
+
+    def suggestions(self, state: str | None = None, limit: int = 100) -> list[dict]:
+        self._suggestions_table()
+        if state:
+            return self._rows("select * from suggestions where state=? order by at_ms desc limit ?", (state, limit))
+        return self._rows("select * from suggestions order by at_ms desc limit ?", (limit,))
+
+    def suggestion(self, sid: str) -> dict | None:
+        self._suggestions_table()
+        rows = self._rows("select * from suggestions where id=?", (sid,))
+        return rows[0] if rows else None
+
+    def decide_suggestion(self, sid: str, state: str, via: str, mark_id: str | None, now_ms: int) -> None:
+        with self.lock:
+            self.db.execute("update suggestions set state=?, decided_ms=?, decided_via=?, mark_id=?, synced=0 where id=? and state='pending'",
+                            (state, now_ms, via, mark_id, sid))
+
+    def unsynced_suggestions(self, limit: int = 50) -> list[dict]:
+        self._suggestions_table()
+        return self._rows("select * from suggestions where synced=0 and session_id is not null order by at_ms limit ?", (limit,))
+
+    def mark_synced(self, ids: list[str]) -> None:
+        with self.lock:
+            self.db.executemany("update suggestions set synced=1 where id=?", [(i,) for i in ids])

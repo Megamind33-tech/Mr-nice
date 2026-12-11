@@ -34,6 +34,17 @@ venue network, open `http://BOX:8080` and enter the PIN.
 
 Serve the operator page on the venue network only (it is plain HTTP behind a PIN).
 
+## AI suggestions (Phase 3)
+
+`python -m rondo_box detect --config box.json` watches one camera and files **suggestions** — dangerous attack, shot, goal, save, near miss, corner, foul — into the operator's review queue. Nothing happens to a suggestion until a person accepts it, at the venue (operator page) or on the platform. Accepting one marks a replay; **no suggestion ever changes a score**.
+
+- Detector: RT-DETR R18 (Apache-2.0, COCO-trained) as ONNX, listed in `rondo_box/vision/models.json`. The box refuses any model that is not listed, approved and matching its SHA-256. No Ultralytics code or weights.
+- Calibration: click at least 4 pitch landmarks per camera and put pixel ↔ metre pairs in `box.json` → `calibration.<camera>`; the detector prints the mean reprojection error at start.
+- Thresholds per kind are set on the platform (venue → "AI suggestion thresholds") and reach the box on its next heartbeat.
+- `detector.latencyMs`: how far behind real time the camera feed reaches the detector (default 300). Measure it once per camera; event times are moved back by it.
+- On CPU (≈150 ms per frame on 4 cores) use `fps: 5`. A GPU has not been tested.
+- `python -m rondo_box evaluate --truth t.json --found f.json` scores suggestions against hand-annotated events.
+
 ## Set up a box
 
 Ubuntu 22.04/24.04 or Debian 12. FFmpeg is needed for `ffprobe` and HDMI capture.
@@ -75,6 +86,9 @@ python3 -m unittest discover -s tests
 ```
 
 ## What has been demonstrated (and what has not)
+
+Phase 3, simulated match (scripted ball, colour-blob stand-in for the detector): every kind scored precision 1.0 and recall 1.0 within 2 s, mean time error under 300 ms; venue and platform accept/reject both work and an accepted goal or save becomes an uploaded replay. **Not yet demonstrated:** the real model on real football footage, accuracy at a real match, fouls (rule present, not exercised by the simulation), GPU speed.
+
 
 Phase 2, simulated with a camera that writes its frame number into the picture:
 - Marks through the operator page (wrong PIN refused), including one during a 25-second internet outage: replays were

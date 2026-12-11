@@ -86,3 +86,7 @@ Status: audit complete. No production-engine code has been written yet. Nothing 
 1. **Hosting** for the cloud app (Vercel or a server/VM) — decides whether a cloud WebSocket gateway is possible.
 2. **Venue hardware** for the first pilot: number of cameras, capture devices, whether a GPU machine is available.
 3. **Pilot venue and competition** to record test matches and build the annotated set.
+
+## Phase 3 status
+
+AI event detector built (`production-engine/rondo_box/vision`, platform review at Production → recording → "AI suggestions"). Model: RT-DETR R18, Apache-2.0 code and weights, COCO training data (CC BY 4.0 annotations) — added to the licence register in `models.json`. All suggestions go to human review; none touch scores; replay insertion still needs a person. Simulation results and open limits are in `production-engine/README.md`.

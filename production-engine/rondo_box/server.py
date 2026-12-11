@@ -66,7 +66,9 @@ def serve(box, port: int) -> ThreadingHTTPServer:
                          "url": f"/replays/{b['id']}/{r['camera_id']}.mp4" if r["path"] else None} for r in box.store.replays(b["id"])]
                 marks.append({"id": b["id"], "kind": b["kind"], "note": b["note"], "at": iso_ms(b["at_ms"]), "preSec": b["pre_ms"] / 1000,
                               "postSec": b["post_ms"] / 1000, "state": b["state"], "replays": reps})
-            return {"online": box.online, "session": box.session, "cameras": cams, "marks": marks, "kinds": list(KINDS),
+            sugg = [{"id": x["id"], "kind": x["kind"], "confidence": x["confidence"], "at": iso_ms(x["at_ms"]), "why": x["why"], "state": x["state"],
+                     "via": x["decided_via"], "model": x["model"]} for x in box.store.suggestions(limit=40)]
+            return {"suggestions": sugg, "online": box.online, "session": box.session, "cameras": cams, "marks": marks, "kinds": list(KINDS),
                     "previewPort": int(box.cfg.get("previewPort", 8889))}
 
         def do_GET(self):
@@ -121,6 +123,10 @@ def serve(box, port: int) -> ThreadingHTTPServer:
                 except (ValueError, TypeError) as e:
                     return self.send(400, {"error": str(e)})
                 return self.send(201, {"id": mark["id"], "at": iso_ms(mark["at_ms"])})
+            m = re.fullmatch(rf"/api/suggestions/({ID})/(accept|reject)", path)
+            if m:
+                done = box.decide(m.group(1), m.group(2) == "accept")
+                return self.send(200 if done else 409, done or {"error": "already decided or not found"})
             m = re.fullmatch(rf"/api/marks/({ID})/(trim|delete)", path)
             if m and m.group(2) == "trim":
                 try:

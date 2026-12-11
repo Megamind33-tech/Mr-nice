@@ -700,6 +700,8 @@ export const venues = pgTable("venues", {
   organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   city: text("city"),
+  /** Organiser's confidence thresholds for AI suggestions at this venue, by kind (0-1). Sent to the box. */
+  detectorThresholds: jsonb("detector_thresholds").$type<Record<string, number>>(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("venues_org_idx").on(t.organizationId)]);
 
@@ -832,4 +834,35 @@ export const replays = pgTable("replays", {
   index("replays_session_idx").on(t.sessionId, t.eventAt),
   check("replays_kind_chk", sql`${t.kind} in ('goal','chance','save','foul','card','corner','other')`),
   check("replays_duration_chk", sql`${t.durationMs} > 0 and ${t.durationMs} <= 300000`),
+]);
+
+/**
+ * An event the venue box's detector suggested. Only a suggestion: a person accepts or rejects it (at the ground or
+ * here). Accepting marks the moment so the box cuts a replay. Nothing here touches scores or publishes anything.
+ */
+export const aiEvents = pgTable("ai_events", {
+  /** Chosen by the box, so re-sending is idempotent. */
+  id: uuid("id").primaryKey(),
+  sessionId: uuid("session_id").notNull().references(() => productionSessions.id, { onDelete: "cascade" }),
+  cameraId: uuid("camera_id").references(() => cameras.id, { onDelete: "set null" }),
+  /** dangerous_attack | shot | goal | save | near_miss | corner | foul */
+  kind: text("kind").notNull(),
+  confidence: real("confidence").notNull(),
+  eventAt: timestamp("event_at", { withTimezone: true, precision: 3 }).notNull(),
+  why: text("why").notNull(),
+  model: text("model").notNull(),
+  /** pending | accepted | rejected */
+  status: text("status").notNull().default("pending"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  /** venue | platform */
+  decidedVia: text("decided_via"),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  /** A decision made on the platform has been passed to the box (which then cuts the replay). */
+  sentToBox: boolean("sent_to_box").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("ai_events_session_idx").on(t.sessionId, t.eventAt),
+  check("ai_events_kind_chk", sql`${t.kind} in ('dangerous_attack','shot','goal','save','near_miss','corner','foul')`),
+  check("ai_events_status_chk", sql`${t.status} in ('pending','accepted','rejected')`),
+  check("ai_events_confidence_chk", sql`${t.confidence} >= 0 and ${t.confidence} <= 1`),
 ]);

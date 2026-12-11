@@ -8,11 +8,11 @@ import { SiteHeader } from "@/components/site-header";
 import { Field } from "@/components/form-bits";
 import { ActionForm } from "@/components/manager-bits";
 import { ActionButtons, DeviceForm, Select } from "@/components/org-forms";
-import { StatusPill } from "@/components/org-bits";
-import { addCamera, createDevice, createSession, createVenue, revokeDevice, setSessionStatus } from "@/app/actions/production";
+import { AI_NAME, StatusPill } from "@/components/org-bits";
+import { addCamera, createDevice, createSession, createVenue, revokeDevice, saveThresholds, setSessionStatus } from "@/app/actions/production";
 import { getDb, schema as S } from "@/db";
 import { orgFor } from "@/lib/org-data";
-import { cameraState, nextSessionStatuses, STALE_AFTER_MS, type CameraState } from "@/lib/production";
+import { AI_DEFAULT_THRESHOLDS, AI_KINDS, cameraState, nextSessionStatuses, STALE_AFTER_MS, type CameraState } from "@/lib/production";
 import { getProduction } from "@/lib/production-data";
 import { BRAND } from "@/lib/brand";
 
@@ -106,6 +106,14 @@ async function Body({ params }: { params: Promise<{ slug: string }> }) {
                         {can && !d.revokedAt && <ActionButtons items={[{ label: "Revoke", quiet: true, act: revokeDevice.bind(null, slug, d.id) }]} />}
                       </li>);
                   })}</ul>)}
+                {can && (
+                  <details className="mt-5">
+                    <summary className="mk-h cursor-pointer text-2xl">AI suggestion thresholds</summary>
+                    <p className="mt-2 text-sm text-black/60">How sure the detector must be before it suggests an event to the operator. Higher means fewer, surer suggestions. Every suggestion still needs a person to accept it.</p>
+                    <ActionForm action={saveThresholds.bind(null, slug, v.id)} submit="Save thresholds" className="mt-4 grid gap-4 sm:grid-cols-2">
+                      {AI_KINDS.map((k) => <Field key={k} label={`${AI_NAME[k]} (%)`} name={k} type="number" min="0" max="100" step="1" required defaultValue={String(Math.round(100 * (v.detectorThresholds?.[k] ?? AI_DEFAULT_THRESHOLDS[k])))} />)}
+                    </ActionForm>
+                  </details>)}
               </section>);
           })}
         </div>
