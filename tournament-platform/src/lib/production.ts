@@ -1,0 +1,59 @@
+import { z } from "zod";
+
+/**
+ * Pure rules for the venue recording link. No database or server imports, so tests and the API share them.
+ *
+ * A device secret is "rpd_" + 43 base64url characters (32 random bytes). The platform stores only its SHA-256.
+ */
+export const DEVICE_SECRET_RE = /^rpd_[A-Za-z0-9_-]{43}$/;
+
+/** Reads "Authorization: Bearer rpd_..." and returns the secret, or null. */
+export function bearerSecret(header: string | null): string | null {
+  const m = /^Bearer\s+(\S+)$/.exec(header?.trim() ?? "");
+  return m && DEVICE_SECRET_RE.test(m[1]) ? m[1] : null;
+}
+
+export const STREAM_PATH_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+export const CAMERA_KINDS = ["rtsp", "srt", "hdmi"] as const;
+
+const iso = z.string().datetime({ offset: true });
+export const heartbeatSchema = z.object({
+  agentVersion: z.string().max(40).optional(),
+  /** Device clock minus server clock, measured by the box from the round trip of the previous heartbeat. */
+  clockOffsetMs: z.number().int().min(-86_400_000).max(86_400_000).optional(),
+  cameras: z.array(z.object({
+    cameraId: z.string().uuid(),
+    online: z.boolean(),
+    recording: z.boolean().default(false),
+    fps: z.number().min(0).max(240).optional(),
+    bitrateKbps: z.number().int().min(0).max(1_000_000).optional(),
+    width: z.number().int().min(0).max(8192).optional(),
+    height: z.number().int().min(0).max(8192).optional(),
+    lastSegmentAt: iso.optional(),
+    pendingUploads: z.number().int().min(0).max(10_000_000).default(0),
+    freeDiskMb: z.number().int().min(0).optional(),
+  })).max(32),
+});
+export type Heartbeat = z.infer<typeof heartbeatSchema>;
+
+/** How long after the last report a camera or device counts as offline in the control room. */
+export const STALE_AFTER_MS = 30_000;
+
+export type CameraState = "offline" | "no_signal" | "live" | "recording" | "stale";
+/** What the organiser sees for a camera, from its latest health row (or none). */
+export function cameraState(h: { online: boolean; recording: boolean; reportedAt: Date } | null | undefined, now = new Date()): CameraState {
+  if (!h) return "offline";
+  if (now.getTime() - h.reportedAt.getTime() > STALE_AFTER_MS) return "stale";
+  if (!h.online) return "no_signal";
+  return h.recording ? "recording" : "live";
+}
+
+/** Session status flow. An ended or cancelled recording cannot be restarted: open a new session. */
+const SESSION_FLOW: Record<string, readonly string[]> = {
+  planned: ["recording", "cancelled"],
+  recording: ["ended"],
+  ended: [],
+  cancelled: [],
+};
+export const canMoveSession = (from: string, to: string) => SESSION_FLOW[from]?.includes(to) ?? false;
+export const nextSessionStatuses = (from: string) => SESSION_FLOW[from] ?? [];

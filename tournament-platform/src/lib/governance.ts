@@ -188,14 +188,14 @@ export const CLUB_ROLES = ["admin", "secretary", "coach", "team_manager", "media
 export type OrgRole = (typeof ORG_ROLES)[number];
 export type ClubRole = (typeof CLUB_ROLES)[number];
 
-export type OrgAction = "manage_members" | "manage_seasons" | "manage_competitions" | "approve_affiliations"
+export type OrgAction = "manage_members" | "run_production" | "manage_seasons" | "manage_competitions" | "approve_affiliations"
   | "approve_registrations" | "confirm_results" | "assign_officials" | "view";
 
 const orgGrants: Record<OrgRole, readonly OrgAction[]> = {
-  admin: ["manage_members", "manage_seasons", "manage_competitions", "approve_affiliations", "approve_registrations", "confirm_results", "assign_officials", "view"],
+  admin: ["manage_members", "manage_seasons", "manage_competitions", "approve_affiliations", "approve_registrations", "confirm_results", "assign_officials", "run_production", "view"],
   secretary: ["manage_seasons", "approve_affiliations", "view"],
   registrar: ["approve_registrations", "view"],
-  competitions: ["manage_competitions", "confirm_results", "view"],
+  competitions: ["manage_competitions", "confirm_results", "run_production", "view"],
   referee_coordinator: ["assign_officials", "view"],
   viewer: ["view"],
 };

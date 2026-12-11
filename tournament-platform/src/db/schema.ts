@@ -1,4 +1,4 @@
-import { type AnyPgColumn, bigint, boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, check, date, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const users = pgTable("users", {
@@ -691,3 +691,93 @@ export const playerFollows = pgTable("player_follows", {
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.playerId, t.userId] }), index("player_follows_user_idx").on(t.userId)]);
+
+/* ----------------------------------------------------------------------------- Football production (venue recording) */
+
+/** A ground where an organisation records matches. */
+export const venues = pgTable("venues", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  city: text("city"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("venues_org_idx").on(t.organizationId)]);
+
+/**
+ * A recording box at a venue. It signs API calls with a secret shown once; only its SHA-256 is kept.
+ * Revoked devices are refused.
+ */
+export const productionDevices = pgTable("production_devices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  venueId: uuid("venue_id").notNull().references(() => venues.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  secretHash: text("secret_hash").notNull().unique(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  /** Device clock minus server clock at the last heartbeat, in milliseconds. */
+  clockOffsetMs: integer("clock_offset_ms"),
+  agentVersion: text("agent_version"),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("production_devices_venue_idx").on(t.venueId)]);
+
+/**
+ * A camera at a venue. Its address and login stay on the venue box; the platform keeps only the stream name
+ * the box publishes it under (a MediaMTX path).
+ */
+export const cameras = pgTable("cameras", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  venueId: uuid("venue_id").notNull().references(() => venues.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  /** rtsp | srt | hdmi */
+  kind: text("kind").notNull(),
+  streamPath: text("stream_path").notNull(),
+  /** "Main stand, halfway line". */
+  position: text("position"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("cameras_venue_path_idx").on(t.venueId, t.streamPath),
+  check("cameras_kind_chk", sql`${t.kind} in ('rtsp','srt','hdmi')`),
+  check("cameras_path_chk", sql`${t.streamPath} ~ '^[a-z0-9][a-z0-9_-]{0,39}$'`),
+]);
+
+/** Latest health a venue box reported for a camera (one row per camera, overwritten by each heartbeat). */
+export const cameraHealth = pgTable("camera_health", {
+  cameraId: uuid("camera_id").primaryKey().references(() => cameras.id, { onDelete: "cascade" }),
+  deviceId: uuid("device_id").notNull().references(() => productionDevices.id, { onDelete: "cascade" }),
+  online: boolean("online").notNull(),
+  recording: boolean("recording").notNull().default(false),
+  fps: real("fps"),
+  bitrateKbps: integer("bitrate_kbps"),
+  width: integer("width"),
+  height: integer("height"),
+  /** Wall-clock time of the newest recorded segment on the box. */
+  lastSegmentAt: timestamp("last_segment_at", { withTimezone: true }),
+  /** Segments recorded but not yet uploaded (grows during an internet outage). */
+  pendingUploads: integer("pending_uploads").notNull().default(0),
+  freeDiskMb: integer("free_disk_mb"),
+  reportedAt: timestamp("reported_at", { withTimezone: true }).notNull(),
+});
+
+/**
+ * Recording a match at a venue. Tied to a governed fixture or to a club's match. The production engine
+ * never writes official scores: results stay with the fixture/match workflow.
+ */
+export const productionSessions = pgTable("production_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  venueId: uuid("venue_id").notNull().references(() => venues.id, { onDelete: "cascade" }),
+  fixtureId: uuid("fixture_id").references(() => fixtures.id, { onDelete: "set null" }),
+  matchId: uuid("match_id").references(() => matches.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  /** planned | recording | ended | cancelled */
+  status: text("status").notNull().default("planned"),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("production_sessions_venue_idx").on(t.venueId, t.startsAt),
+  uniqueIndex("production_sessions_one_live_idx").on(t.venueId).where(sql`${t.status} = 'recording'`),
+  check("production_sessions_status_chk", sql`${t.status} in ('planned','recording','ended','cancelled')`),
+]);

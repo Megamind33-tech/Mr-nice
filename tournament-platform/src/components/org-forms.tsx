@@ -77,3 +77,24 @@ export function ClaimLinkButton({ act, name }: { act: () => Promise<{ url?: stri
     </span>
   );
 }
+
+/** Registers a venue box and shows its secret once, to paste into the box's config. */
+export function DeviceForm({ action, venues }: { action: (p: FormState, fd: FormData) => Promise<FormState>; venues: [string, string][] }) {
+  const [state, dispatch] = useActionState(action, undefined);
+  const [copied, setCopied] = useState(false);
+  const secret = state?.values?.secret;
+  return (
+    <form action={dispatch} className="mt-5 grid gap-4">
+      <Select label="Venue" name="venueId" required options={venues} />
+      <Field label="Box name" name="name" required placeholder="Main stand box" autoComplete="off" />
+      <FormError message={state?.error} />
+      {secret && (
+        <div role="status" className="grid gap-2 border-l-4 border-black bg-[#c9f53b]/30 px-4 py-3 text-sm">
+          <b>Copy this secret into the box&apos;s config now. It is not shown again.</b>
+          <input readOnly value={secret} aria-label="Device secret" className="h-10 border border-black/20 bg-white px-2 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+          <button type="button" className="justify-self-start underline" onClick={async () => { await navigator.clipboard.writeText(secret); setCopied(true); }}>{copied ? "Copied" : "Copy secret"}</button>
+        </div>)}
+      <Submit pendingText="Registering...">Register box</Submit>
+    </form>
+  );
+}

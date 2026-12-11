@@ -2,6 +2,7 @@ const LABELS: Record<string, string> = {
   planning: "Planning", registration: "Registration open", active: "In play", completed: "Finished", archived: "Archived",
   draft: "Draft", scheduled: "Fixtures out", in_progress: "In progress", cancelled: "Cancelled",
   pending: "Waiting", approved: "Approved", rejected: "Rejected", suspended: "Suspended", accepted: "Accepted", withdrawn: "Withdrawn",
+  planned: "Planned", recording: "Recording", ended: "Ended", online: "Online", offline: "Offline", revoked: "Revoked",
 };
 /** What the button that moves a record to a status says. */
 export const VERBS: Record<string, string> = {
