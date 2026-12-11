@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Grassroots Cup | Local to National to International Football",
+  title: "SouthernLeague | Free football platform for Malawi, Zambia and Zimbabwe",
   description: "The home of independent football: tournaments, leagues, team registration, player rankings and sponsorship for non-commissioned clubs.",
 };
 
@@ -21,7 +21,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
