@@ -1,4 +1,5 @@
-import { type AnyPgColumn, bigint, boolean, date, integer, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -385,3 +386,240 @@ export const tournamentMatches = pgTable("tournament_matches", {
   playOn: date("play_on"),
   done: boolean("done").notNull().default(false),
 });
+
+/* ------------------------------------------------------------------------------------------------
+ * Governance model: sports, associations, competitions, seasons, teams and registrations.
+ *
+ *   sport ─┐
+ *          ├─ organization (federation → association → region/league operator, any depth)
+ *          │     ├─ organization_members (user roles)
+ *          │     ├─ seasons ── competition_seasons (an edition of a competition in a season)
+ *          │     │                 ├─ competition_entries (teams taking part)
+ *          │     │                 └─ fixtures (optionally linked to a posted match)
+ *          │     ├─ competitions (the recurring league or cup)
+ *          │     └─ club_affiliations (club belongs to the organization for a season)
+ *          └─ teams (a club's side for one sport, gender and age group)
+ *   club_staff (user roles inside a club) · player_registrations (player registered for a club,
+ *   with an organization, for a season: the base the transfer workflow builds on)
+ *
+ * Statuses and roles are text checked by constraints; the allowed values and their transitions
+ * live in src/lib/governance.ts.
+ * ---------------------------------------------------------------------------------------------- */
+
+/** A sport and its rules profile: periods, positions, points and squad limits. See SportProfile. */
+export const sports = pgTable("sports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  /** SportProfile JSON. */
+  profile: jsonb("profile").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/** A governing body. parentId builds the hierarchy (federation → association → region). */
+export const organizations = pgTable("organizations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  parentId: uuid("parent_id").references((): AnyPgColumn => organizations.id, { onDelete: "restrict" }),
+  /** Null for a multi-sport body. */
+  sportId: uuid("sport_id").references(() => sports.id, { onDelete: "restrict" }),
+  kind: text("kind").notNull(), // federation | association | region | league_operator
+  name: text("name").notNull(),
+  shortName: text("short_name"),
+  slug: text("slug").notNull().unique(),
+  country: text("country"),
+  logoKey: text("logo_key"),
+  website: text("website"),
+  email: text("email"),
+  suspended: boolean("suspended").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("organizations_parent_idx").on(t.parentId),
+  check("organizations_kind_chk", sql`${t.kind} in ('federation','association','region','league_operator')`),
+  check("organizations_not_own_parent_chk", sql`${t.parentId} is null or ${t.parentId} <> ${t.id}`),
+]);
+
+export const organizationMembers = pgTable("organization_members", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  role: text("role").notNull(), // admin | secretary | registrar | competitions | referee_coordinator | viewer
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.organizationId, t.userId, t.role] }),
+  index("organization_members_user_idx").on(t.userId),
+  check("organization_members_role_chk", sql`${t.role} in ('admin','secretary','registrar','competitions','referee_coordinator','viewer')`),
+]);
+
+/** People who run a club besides the owner. The owner stays clubs.owner_id. */
+export const clubStaff = pgTable("club_staff", {
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  role: text("role").notNull(), // admin | secretary | coach | team_manager | media | finance
+  /** Coach or team manager of one team only; null means the whole club. */
+  teamId: uuid("team_id").references((): AnyPgColumn => teams.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("club_staff_unique_idx").on(t.clubId, t.userId, t.role, sql`coalesce(${t.teamId}, '00000000-0000-0000-0000-000000000000'::uuid)`),
+  index("club_staff_user_idx").on(t.userId),
+  check("club_staff_role_chk", sql`${t.role} in ('admin','secretary','coach','team_manager','media','finance')`),
+]);
+
+/** A club's side in one sport, gender and age group: "Lusaka FC Women U17". */
+export const teams = pgTable("teams", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  sportId: uuid("sport_id").notNull().references(() => sports.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  gender: text("gender").notNull(), // men | women | mixed
+  /** "open" or "U<n>" (under n on the season's age cutoff date), e.g. U13, U17, U20. */
+  ageGroup: text("age_group").notNull().default("open"),
+  archived: boolean("archived").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("teams_club_name_uq").on(t.clubId, t.name),
+  check("teams_gender_chk", sql`${t.gender} in ('men','women','mixed')`),
+  check("teams_age_group_chk", sql`${t.ageGroup} = 'open' or ${t.ageGroup} ~ '^U[0-9]{1,2}$'`),
+]);
+
+/** A season of an organization, e.g. "2026/27". */
+export const seasons = pgTable("seasons", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  startsOn: date("starts_on").notNull(),
+  endsOn: date("ends_on").notNull(),
+  /** Age groups are measured on this date (often 1 January of the starting year). */
+  ageCutoffOn: date("age_cutoff_on").notNull(),
+  status: text("status").notNull().default("planning"), // planning | registration | active | completed | archived
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("seasons_org_name_uq").on(t.organizationId, t.name),
+  check("seasons_dates_chk", sql`${t.endsOn} > ${t.startsOn}`),
+  check("seasons_status_chk", sql`${t.status} in ('planning','registration','active','completed','archived')`),
+]);
+
+/** A club's membership of an organization for a season. */
+export const clubAffiliations = pgTable("club_affiliations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  seasonId: uuid("season_id").notNull().references(() => seasons.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("pending"), // pending | approved | rejected | suspended
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at"),
+  note: text("note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("club_affiliations_uq").on(t.organizationId, t.clubId, t.seasonId),
+  index("club_affiliations_club_idx").on(t.clubId),
+  check("club_affiliations_status_chk", sql`${t.status} in ('pending','approved','rejected','suspended')`),
+]);
+
+/** A recurring league or cup run by an organization ("Super League", "Women's Cup"). */
+export const competitions = pgTable("competitions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  sportId: uuid("sport_id").notNull().references(() => sports.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  slug: text("slug").notNull(),
+  format: text("format").notNull(), // league | knockout | groups_knockout
+  gender: text("gender").notNull(), // men | women | mixed
+  ageGroup: text("age_group").notNull().default("open"),
+  /** 1 = top division. Null for cups. Used for promotion and relegation between competitions. */
+  tier: integer("tier"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("competitions_org_slug_uq").on(t.organizationId, t.slug),
+  check("competitions_format_chk", sql`${t.format} in ('league','knockout','groups_knockout')`),
+  check("competitions_gender_chk", sql`${t.gender} in ('men','women','mixed')`),
+  check("competitions_age_group_chk", sql`${t.ageGroup} = 'open' or ${t.ageGroup} ~ '^U[0-9]{1,2}$'`),
+]);
+
+/** One edition of a competition in a season, with its rules. */
+export const competitionSeasons = pgTable("competition_seasons", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  competitionId: uuid("competition_id").notNull().references(() => competitions.id, { onDelete: "cascade" }),
+  seasonId: uuid("season_id").notNull().references(() => seasons.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("draft"), // draft | registration | scheduled | in_progress | completed | cancelled
+  /** CompetitionRules JSON: points, tiebreakers, squad size, legs, promotion/relegation places. */
+  rules: jsonb("rules").notNull(),
+  registrationOpensAt: timestamp("registration_opens_at"),
+  registrationClosesAt: timestamp("registration_closes_at"),
+  maxTeams: integer("max_teams"),
+  entryFeeCents: integer("entry_fee_cents").notNull().default(0),
+  currency: text("currency").notNull().default("USD"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("competition_seasons_uq").on(t.competitionId, t.seasonId),
+  index("competition_seasons_season_idx").on(t.seasonId),
+  check("competition_seasons_status_chk", sql`${t.status} in ('draft','registration','scheduled','in_progress','completed','cancelled')`),
+]);
+
+export const competitionEntries = pgTable("competition_entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  competitionSeasonId: uuid("competition_season_id").notNull().references(() => competitionSeasons.id, { onDelete: "cascade" }),
+  teamId: uuid("team_id").notNull().references(() => teams.id, { onDelete: "restrict" }),
+  status: text("status").notNull().default("pending"), // pending | accepted | rejected | withdrawn
+  /** Group label in a groups_knockout format ("A", "B"). */
+  groupLabel: text("group_label"),
+  seed: integer("seed"),
+  /** Points deducted by the organization (sanctions). */
+  pointsDeducted: integer("points_deducted").notNull().default(0),
+  paid: boolean("paid").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("competition_entries_uq").on(t.competitionSeasonId, t.teamId),
+  check("competition_entries_status_chk", sql`${t.status} in ('pending','accepted','rejected','withdrawn')`),
+  check("competition_entries_deduction_chk", sql`${t.pointsDeducted} >= 0`),
+]);
+
+/** A scheduled game in a competition edition. Linked to a posted match (and its video) once played. */
+export const fixtures = pgTable("fixtures", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  competitionSeasonId: uuid("competition_season_id").notNull().references(() => competitionSeasons.id, { onDelete: "cascade" }),
+  round: integer("round").notNull(),
+  /** "Matchday 3", "Quarter-final", "Group A". */
+  stage: text("stage"),
+  homeTeamId: uuid("home_team_id").references(() => teams.id, { onDelete: "restrict" }),
+  awayTeamId: uuid("away_team_id").references(() => teams.id, { onDelete: "restrict" }),
+  kickoffAt: timestamp("kickoff_at", { withTimezone: true }),
+  venue: text("venue"),
+  status: text("status").notNull().default("scheduled"), // scheduled | live | played | postponed | abandoned | cancelled | forfeit
+  homeScore: integer("home_score"),
+  awayScore: integer("away_score"),
+  /** Knockout draws: winner on penalties or by forfeit. */
+  winnerTeamId: uuid("winner_team_id").references(() => teams.id, { onDelete: "set null" }),
+  /** Set when the result is official. Only official results count in standings. */
+  confirmedAt: timestamp("confirmed_at"),
+  matchId: uuid("match_id").references(() => matches.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("fixtures_edition_round_idx").on(t.competitionSeasonId, t.round),
+  index("fixtures_home_idx").on(t.homeTeamId),
+  index("fixtures_away_idx").on(t.awayTeamId),
+  check("fixtures_status_chk", sql`${t.status} in ('scheduled','live','played','postponed','abandoned','cancelled','forfeit')`),
+  check("fixtures_distinct_teams_chk", sql`${t.homeTeamId} is null or ${t.awayTeamId} is null or ${t.homeTeamId} <> ${t.awayTeamId}`),
+  check("fixtures_scores_chk", sql`(${t.homeScore} is null) = (${t.awayScore} is null) and coalesce(${t.homeScore}, 0) >= 0 and coalesce(${t.awayScore}, 0) >= 0`),
+]);
+
+/**
+ * A player's registration with an organization for a season, for one team.
+ * At most one approved registration per player, organization and season: the transfer workflow ends one and approves another.
+ */
+export const playerRegistrations = pgTable("player_registrations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  teamId: uuid("team_id").notNull().references(() => teams.id, { onDelete: "restrict" }),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  seasonId: uuid("season_id").notNull().references(() => seasons.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("pending"), // pending | approved | rejected | ended
+  /** Federation/association registration number. */
+  registrationNumber: text("registration_number"),
+  approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+  approvedAt: timestamp("approved_at"),
+  endedAt: timestamp("ended_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("player_registrations_one_approved_idx").on(t.playerId, t.organizationId, t.seasonId).where(sql`${t.status} = 'approved'`),
+  index("player_registrations_team_idx").on(t.teamId, t.seasonId),
+  check("player_registrations_status_chk", sql`${t.status} in ('pending','approved','rejected','ended')`),
+]);
