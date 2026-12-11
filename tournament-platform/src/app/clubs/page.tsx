@@ -12,12 +12,12 @@ export const metadata: Metadata = { title: `Clubs | ${BRAND.name}` };
 
 export default function ClubsPage() {
   return (
-    <div className="min-h-screen bg-[#0d0710] text-white">
+    <div className="min-h-screen bg-white text-black">
       <SiteHeader />
       <main className="mx-auto max-w-7xl px-5 py-14">
-        <h1 className="display text-6xl">Clubs</h1>
-        <p className="mt-3 max-w-xl text-white/65">Every club registered on {BRAND.name} has its own free website. Clubs are ordered by Elo rating, built from confirmed results and tournament matches.</p>
-        <Suspense fallback={<p className="mt-10 text-white/60">Loading clubs...</p>}><Directory /></Suspense>
+        <h1 className="mk-h text-6xl">Clubs</h1>
+        <p className="mt-3 max-w-xl text-black/65">Every club registered on {BRAND.name} has its own free website. Clubs are ordered by Elo rating, built from confirmed results and tournament matches.</p>
+        <Suspense fallback={<p className="mt-10 text-black/60">Loading clubs...</p>}><Directory /></Suspense>
       </main>
     </div>
   );
@@ -29,10 +29,10 @@ async function Directory() {
   const clubs = [...list].sort((a, b) => (ratings.get(b.id)?.rating ?? 1000) - (ratings.get(a.id)?.rating ?? 1000));
   if (clubs.length === 0) {
     return (
-      <div className="mt-10 border border-dashed border-white/25 p-10 text-center">
-        <p className="display text-3xl">No clubs yet</p>
-        <p className="mt-2 text-white/60">Be the first club on {BRAND.name}.</p>
-        <Link href="/register" className="display mt-6 inline-flex items-center gap-2 bg-[#00ff85] px-6 py-3 text-lg text-[#2a0a33] hover:bg-white">Register your club free <ArrowRight className="size-5" /></Link>
+      <div className="mt-10 border border-dashed border-black/25 p-10 text-center">
+        <p className="mk-h text-3xl">No clubs yet</p>
+        <p className="mt-2 text-black/60">Be the first club on {BRAND.name}.</p>
+        <Link href="/register" className="mk-h mt-6 inline-flex items-center gap-2 bg-[#c9f53b] px-6 py-3 text-lg text-black hover:bg-black hover:text-white">Register your club free <ArrowRight className="size-5" /></Link>
       </div>
     );
   }
@@ -40,11 +40,11 @@ async function Directory() {
     <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
       {clubs.map((c) => (
         <li key={c.id}>
-          <Link href={`/clubs/${c.slug}`} className="group flex h-full flex-col border-t-4 bg-[#17101c] p-6 transition hover:bg-[#21172a]" style={{ borderColor: c.accent }}>
+          <Link href={`/clubs/${c.slug}`} className="group flex h-full flex-col border-t-4 bg-[#f4f5ef] p-6 transition hover:bg-[#f4f5ef]" style={{ borderColor: c.accent }}>
             <span className="flex size-14 items-center justify-center rounded-full" style={{ background: c.accent, color: "#2a0a33" }}><Shield className="size-7" /></span>
-            <span className="display mt-4 text-3xl">{c.name}</span>
-            <span className="mt-1 text-sm text-white/60">{[c.city, c.country].filter(Boolean).join(", ") || "Independent club"}</span>
-            <span className="mt-4 flex items-baseline gap-2 border-t border-white/10 pt-3"><b className="display text-3xl text-[#00ff85]">{Math.round(ratings.get(c.id)?.rating ?? 1000)}</b><span className="text-xs uppercase tracking-widest text-white/50">{(ratings.get(c.id)?.games ?? 0) > 0 ? `Rating · ${ratings.get(c.id)!.games} rated games` : "Unrated"}</span></span>
+            <span className="mk-h mt-4 text-3xl">{c.name}</span>
+            <span className="mt-1 text-sm text-black/60">{[c.city, c.country].filter(Boolean).join(", ") || "Independent club"}</span>
+            <span className="mt-4 flex items-baseline gap-2 border-t border-black/10 pt-3"><b className="mk-h text-3xl text-black">{Math.round(ratings.get(c.id)?.rating ?? 1000)}</b><span className="text-xs uppercase tracking-widest text-black/50">{(ratings.get(c.id)?.games ?? 0) > 0 ? `Rating · ${ratings.get(c.id)!.games} rated games` : "Unrated"}</span></span>
           </Link>
         </li>
       ))}

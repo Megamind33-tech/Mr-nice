@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { getUser } from "@/lib/auth";
+import { logout } from "@/app/actions/auth";
 import { ArrowRight, ArrowUpRight, ChevronDown, User } from "lucide-react";
 import { BRAND } from "@/lib/brand";
 import { Mark } from "@/components/brand";
@@ -40,6 +43,26 @@ const MENUS: { label: string; items: Item[] }[] = [
   ] },
 ];
 
+const CTA = "inline-flex items-center gap-2 rounded-xl bg-[#c9f53b] px-5 py-2.5 text-[15px] font-medium text-black hover:bg-white";
+function Guest() {
+  return (
+    <>
+      <Link href="/register" className={CTA}>Register free <ArrowRight className="size-4" /></Link>
+      <Link href="/login" aria-label="Sign in" className="flex size-10 items-center justify-center rounded-full bg-white text-black hover:bg-[#c9f53b]"><User className="size-5" /></Link>
+    </>
+  );
+}
+async function Auth() {
+  const user = await getUser();
+  if (!user) return <Guest />;
+  return (
+    <>
+      <Link href="/dashboard" className={CTA}>Dashboard <ArrowRight className="size-4" /></Link>
+      <form action={logout}><button className="rounded-xl px-3 py-2.5 text-[15px] text-white/80 hover:text-[#c9f53b]">Sign out</button></form>
+    </>
+  );
+}
+
 export function MkHeader() {
   return (
     <header className="mk relative z-40 bg-black text-white">
@@ -58,8 +81,7 @@ export function MkHeader() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-3">
-          <Link href="/register" className="inline-flex items-center gap-2 rounded-xl bg-[#c9f53b] px-5 py-2.5 text-[15px] font-medium text-black hover:bg-white">Register free <ArrowRight className="size-4" /></Link>
-          <Link href="/login" aria-label="Sign in" className="flex size-10 items-center justify-center rounded-full bg-white text-black hover:bg-[#c9f53b]"><User className="size-5" /></Link>
+          <Suspense fallback={<Guest />}><Auth /></Suspense>
         </div>
       </div>
       <nav className="flex gap-5 overflow-x-auto border-t border-white/10 px-5 py-2 text-sm lg:hidden" aria-label="Mobile">

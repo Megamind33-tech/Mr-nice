@@ -35,7 +35,7 @@ export function LoginForm() {
 
 export function ForgotForm() {
   const [state, action] = useActionState(requestReset, undefined);
-  if (state?.values?.sent) return <p role="status" className="border-l-4 border-[#00ff85] bg-[#00ff85]/10 px-4 py-3 text-sm">If an account exists for that email, a reset link is on its way. It is valid for one hour.</p>;
+  if (state?.values?.sent) return <p role="status" className="border-l-4 border-black bg-[#c9f53b]/30 px-4 py-3 text-sm">If an account exists for that email, a reset link is on its way. It is valid for one hour.</p>;
   return (
     <form action={action} className="grid gap-5">
       <FormError message={state?.error} />

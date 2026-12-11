@@ -10,13 +10,13 @@ export const metadata: Metadata = { title: `Live matches | ${BRAND.name}`, descr
 
 export default function LiveHub() {
   return (
-    <div className="min-h-screen bg-[#0d0710] text-white">
+    <div className="min-h-screen bg-white text-black">
       <SiteHeader />
       <main className="mx-auto max-w-6xl px-5 py-12">
-        <p className="display text-lg text-[#ff2d78]">Live</p>
-        <h1 className="display text-5xl md:text-6xl">Matches happening now</h1>
-        <p className="mt-3 max-w-2xl text-white/70">Clubs stream on YouTube and Facebook and show the score and key moments here, so fans, scouts and sponsors can follow every game.</p>
-        <Suspense fallback={<p className="mt-10 text-white/60">Loading matches...</p>}><Feed /></Suspense>
+        <p className="mk-h text-lg text-red-600">Live</p>
+        <h1 className="mk-h text-5xl md:text-6xl">Matches happening now</h1>
+        <p className="mt-3 max-w-2xl text-black/70">Clubs stream on YouTube and Facebook and show the score and key moments here, so fans, scouts and sponsors can follow every game.</p>
+        <Suspense fallback={<p className="mt-10 text-black/60">Loading matches...</p>}><Feed /></Suspense>
       </main>
     </div>
   );
@@ -25,8 +25,8 @@ export default function LiveHub() {
 type Rows = Awaited<ReturnType<typeof getLiveFeed>>;
 function Block({ title, rows, empty }: { title: string; rows: Rows; empty: string }) {
   return (
-    <section className="mt-12"><h2 className="display mb-5 text-3xl">{title}</h2>
-      {rows.length ? <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">{rows.map((r) => <LiveCard key={r.m.id} r={r} />)}</div> : <p className="border border-dashed border-white/20 p-8 text-center text-white/60">{empty}</p>}</section>
+    <section className="mt-12"><h2 className="mk-h mb-5 text-3xl">{title}</h2>
+      {rows.length ? <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">{rows.map((r) => <LiveCard key={r.m.id} r={r} />)}</div> : <p className="border border-dashed border-black/20 p-8 text-center text-black/60">{empty}</p>}</section>
   );
 }
 

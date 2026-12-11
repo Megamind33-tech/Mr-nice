@@ -17,9 +17,9 @@ export function PostResultForm({ opponents, squad }: { opponents: Opp[]; squad: 
   if (matchId) {
     return (
       <div className="grid gap-5">
-        <p role="status" className="border-l-4 border-[#00ff85] bg-[#00ff85]/10 px-4 py-3">Result posted. Now add video evidence so your result and players can be verified.</p>
+        <p role="status" className="border-l-4 border-black bg-[#c9f53b]/30 px-4 py-3">Result posted. Now add video evidence so your result and players can be verified.</p>
         <VideoUploader matchId={matchId} />
-        <Link href={`/matches/${matchId}`} className="display w-fit border border-white/50 px-5 py-2.5 text-lg hover:border-[#00ff85] hover:text-[#00ff85]">View match page</Link>
+        <Link href={`/matches/${matchId}`} className="mk-h w-fit border border-black/50 px-5 py-2.5 text-lg hover:border-black hover:text-black">View match page</Link>
       </div>
     );
   }
@@ -28,12 +28,12 @@ export function PostResultForm({ opponents, squad }: { opponents: Opp[]; squad: 
     <form key={JSON.stringify(v)} action={action} className="grid gap-5">
       <FormError message={state?.error} />
       <div className="grid gap-1.5">
-        <label htmlFor="f-opp" className="text-sm font-semibold text-white/80">Opponent</label>
-        <select id="f-opp" name="opponentClubId" defaultValue={v.opponentClubId ?? ""} className="h-12 border border-white/20 bg-[#17101c] px-4 text-white focus:border-[#00ff85] focus:outline-none">
+        <label htmlFor="f-opp" className="text-sm font-semibold text-black/80">Opponent</label>
+        <select id="f-opp" name="opponentClubId" defaultValue={v.opponentClubId ?? ""} className="h-12 border border-black/20 bg-[#f4f5ef] px-4 text-black focus:border-black focus:outline-none">
           <option value="">Opponent is not registered here</option>
           {opponents.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>
-        <p className="text-xs text-white/50">If your opponent is registered, they can confirm the result, which verifies it.</p>
+        <p className="text-xs text-black/50">If your opponent is registered, they can confirm the result, which verifies it.</p>
       </div>
       <Field label="Opponent name (if not registered)" name="opponentName" defaultValue={v.opponentName} />
       <div className="grid gap-5 sm:grid-cols-2">
@@ -46,23 +46,23 @@ export function PostResultForm({ opponents, squad }: { opponents: Opp[]; squad: 
 
       {squad.length > 0 && (
         <fieldset className="grid gap-2">
-          <legend className="mb-1 text-sm font-semibold text-white/80">Who scored and assisted</legend>
+          <legend className="mb-1 text-sm font-semibold text-black/80">Who scored and assisted</legend>
           <div className="grid gap-2 sm:grid-cols-2">
             {squad.map((p) => (
-              <div key={p.id} className="flex items-center gap-2 bg-[#0d0710] p-2">
+              <div key={p.id} className="flex items-center gap-2 bg-white p-2">
                 <span className="min-w-0 flex-1 truncate text-sm">{p.shirtNumber != null ? `${p.shirtNumber}. ` : ""}{p.name}</span>
-                <input aria-label={`Goals by ${p.name}`} name={`g_${p.id}`} type="number" min={0} max={20} placeholder="G" defaultValue={v[`g_${p.id}`]} className="h-9 w-14 border border-white/20 bg-[#17101c] px-2 text-center" />
-                <input aria-label={`Assists by ${p.name}`} name={`a_${p.id}`} type="number" min={0} max={20} placeholder="A" defaultValue={v[`a_${p.id}`]} className="h-9 w-14 border border-white/20 bg-[#17101c] px-2 text-center" />
+                <input aria-label={`Goals by ${p.name}`} name={`g_${p.id}`} type="number" min={0} max={20} placeholder="G" defaultValue={v[`g_${p.id}`]} className="h-9 w-14 border border-black/20 bg-[#f4f5ef] px-2 text-center" />
+                <input aria-label={`Assists by ${p.name}`} name={`a_${p.id}`} type="number" min={0} max={20} placeholder="A" defaultValue={v[`a_${p.id}`]} className="h-9 w-14 border border-black/20 bg-[#f4f5ef] px-2 text-center" />
               </div>
             ))}
           </div>
         </fieldset>
       )}
 
-      <fieldset className="grid gap-3 border border-white/15 p-4">
-        <legend className="px-2 text-sm font-semibold text-white/80">Video and players under 18</legend>
-        <label className="flex items-start gap-3 text-sm text-white/80"><input type="checkbox" name="involvesMinors" defaultChecked={v.involvesMinors === "on"} className="mt-1 size-4 accent-[#00ff85]" /><span>Players under 18 appear in the footage.</span></label>
-        <label className="flex items-start gap-3 text-sm text-white/80"><input type="checkbox" name="guardianConsentVideo" defaultChecked={v.guardianConsentVideo === "on"} className="mt-1 size-4 accent-[#00ff85]" /><span>I confirm parents or guardians have agreed to this footage being shown publicly. Without this, footage with under-18 players is visible only to our club.</span></label>
+      <fieldset className="grid gap-3 border border-black/15 p-4">
+        <legend className="px-2 text-sm font-semibold text-black/80">Video and players under 18</legend>
+        <label className="flex items-start gap-3 text-sm text-black/80"><input type="checkbox" name="involvesMinors" defaultChecked={v.involvesMinors === "on"} className="mt-1 size-4 accent-[#00ff85]" /><span>Players under 18 appear in the footage.</span></label>
+        <label className="flex items-start gap-3 text-sm text-black/80"><input type="checkbox" name="guardianConsentVideo" defaultChecked={v.guardianConsentVideo === "on"} className="mt-1 size-4 accent-[#00ff85]" /><span>I confirm parents or guardians have agreed to this footage being shown publicly. Without this, footage with under-18 players is visible only to our club.</span></label>
       </fieldset>
       <Submit pendingText="Posting...">Post result</Submit>
     </form>

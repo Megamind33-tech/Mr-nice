@@ -26,7 +26,7 @@ export function PlayerPhotoButton({ playerId, current, name }: { playerId: strin
       </button>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-hidden tabIndex={-1} onChange={(e) => pick(e.target.files?.[0])} />
       {busy && <span className="sr-only">Saving</span>}
-      {err && <span role="alert" className="absolute left-0 top-full z-10 mt-1 whitespace-nowrap bg-black px-2 py-1 text-xs text-[#ff2d78]">{err}</span>}
+      {err && <span role="alert" className="absolute left-0 top-full z-10 mt-1 whitespace-nowrap bg-black px-2 py-1 text-xs text-white">{err}</span>}
     </span>
   );
 }

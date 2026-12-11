@@ -13,11 +13,11 @@ export function ClubSettingsForm({ club }: { club: Club }) {
   return (
     <form key={JSON.stringify(v)} action={action} className="grid gap-5">
       <FormError message={state?.error} />
-      {state?.values?.saved && <p role="status" className="border-l-4 border-[#00ff85] bg-[#00ff85]/10 px-4 py-3 text-sm">Saved. Your website is updated.</p>}
+      {state?.values?.saved && <p role="status" className="border-l-4 border-black bg-[#c9f53b]/30 px-4 py-3 text-sm">Saved. Your website is updated.</p>}
       <div className="grid gap-1.5">
-        <label htmlFor="f-about" className="text-sm font-semibold text-white/80">About your club</label>
+        <label htmlFor="f-about" className="text-sm font-semibold text-black/80">About your club</label>
         <textarea id="f-about" name="about" rows={4} maxLength={1000} defaultValue={v.about ?? club.about ?? ""} placeholder="Your story, where you play, who you are."
-          className="border border-white/20 bg-[#17101c] p-4 text-white placeholder:text-white/35 focus:border-[#00ff85] focus:outline-none" />
+          className="border border-black/20 bg-[#f4f5ef] p-4 text-black placeholder:text-black/35 focus:border-black focus:outline-none" />
       </div>
       <div className="grid gap-5 sm:grid-cols-3">
         <Field label="City or town" name="city" defaultValue={v.city ?? club.city ?? ""} />
@@ -25,15 +25,15 @@ export function ClubSettingsForm({ club }: { club: Club }) {
         <Field label="Club colour" name="accent" type="color" defaultValue={v.accent ?? club.accent} className="[&_input]:p-1" />
       </div>
       <fieldset className="grid gap-3">
-        <legend className="mb-1 text-sm font-semibold text-white/80">Website design</legend>
+        <legend className="mb-1 text-sm font-semibold text-black/80">Website design</legend>
         <div className="grid gap-3 sm:grid-cols-3">
           {(Object.keys(SKINS) as SkinId[]).map((id) => (
             <label key={id} className="group relative cursor-pointer">
               <input type="radio" name="template" value={id} defaultChecked={asSkin(v.template ?? club.template) === id} className="peer sr-only" />
-              <span className="block border-2 border-white/15 p-2 transition peer-checked:border-[#00ff85] peer-checked:bg-[#00ff85]/10 peer-focus-visible:outline-2 peer-focus-visible:outline-[#00ff85] group-hover:border-white/40">
+              <span className="block border-2 border-black/15 p-2 transition peer-checked:border-black peer-checked:bg-[#c9f53b]/30 peer-focus-visible:outline-2 peer-focus-visible:outline-[#00ff85] group-hover:border-black/40">
                 <SkinThumb id={id} accent={v.accent ?? club.accent} />
-                <span className="display mt-2 block text-xl">{SKINS[id].label}</span>
-                <span className="block text-xs text-white/55">{SKINS[id].blurb}</span>
+                <span className="mk-h mt-2 block text-xl">{SKINS[id].label}</span>
+                <span className="block text-xs text-black/55">{SKINS[id].blurb}</span>
               </span>
             </label>
           ))}
@@ -50,19 +50,19 @@ export function AddPlayerForm() {
   return (
     <form key={JSON.stringify(v)} action={action} className="grid gap-5">
       <FormError message={state?.error} />
-      {state?.values?.added && <p role="status" className="border-l-4 border-[#00ff85] bg-[#00ff85]/10 px-4 py-3 text-sm">Added {state.values.added}.</p>}
+      {state?.values?.added && <p role="status" className="border-l-4 border-black bg-[#c9f53b]/30 px-4 py-3 text-sm">Added {state.values.added}.</p>}
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Player name" name="name" required defaultValue={v.name} />
         <div className="grid gap-1.5">
-          <label htmlFor="f-position" className="text-sm font-semibold text-white/80">Position<span className="text-[#ff2d78]"> *</span></label>
-          <select id="f-position" name="position" required defaultValue={v.position ?? ""} className="h-12 border border-white/20 bg-[#17101c] px-4 text-white focus:border-[#00ff85] focus:outline-none">
+          <label htmlFor="f-position" className="text-sm font-semibold text-black/80">Position<span className="text-red-600"> *</span></label>
+          <select id="f-position" name="position" required defaultValue={v.position ?? ""} className="h-12 border border-black/20 bg-[#f4f5ef] px-4 text-black focus:border-black focus:outline-none">
             <option value="" disabled>Choose</option><option value="GK">Goalkeeper</option><option value="DEF">Defender</option><option value="MID">Midfielder</option><option value="FWD">Forward</option>
           </select>
         </div>
         <Field label="Date of birth" name="dateOfBirth" type="date" required defaultValue={v.dateOfBirth} />
         <Field label="Shirt number" name="shirtNumber" type="number" min={0} max={99} defaultValue={v.shirtNumber} />
       </div>
-      <label className="flex items-start gap-3 text-sm text-white/75">
+      <label className="flex items-start gap-3 text-sm text-black/75">
         <input type="checkbox" name="guardianConsent" defaultChecked={v.guardianConsent === "on"} className="mt-1 size-4 accent-[#00ff85]" />
         <span>For players under 18: a parent or guardian has agreed to this player&apos;s profile being shown publicly. Without this, under-18 players stay hidden from the public.</span>
       </label>

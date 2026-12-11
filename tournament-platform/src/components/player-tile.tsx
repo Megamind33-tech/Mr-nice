@@ -10,7 +10,7 @@ export const initials = (n: string) => n.split(/\s+/).map((x) => x[0]).slice(0, 
 
 export function PlayerTile({ p, rank }: { p: RankedPlayer; rank?: number }) {
   return (
-    <Link href={`/players/${p.id}`} className="group block overflow-hidden border border-white/10 bg-[#17101c] transition hover:-translate-y-1 hover:border-[#00ff85]">
+    <Link href={`/players/${p.id}`} className="group block overflow-hidden border border-white/10 text-white bg-[#17101c] transition hover:-translate-y-1 hover:border-[#00ff85]">
       <div className="relative flex h-56 items-end overflow-hidden p-4" style={{ background: `linear-gradient(135deg, ${p.accent}, #0d0710 85%)` }}>
         {p.photoKey && <><img src={`/media/${p.photoKey}`} alt={p.name} className="absolute inset-0 h-full w-full object-cover" /><span className="absolute inset-0 bg-gradient-to-t from-[#17101c] via-transparent to-black/30" /></>}
         <span className="display absolute -right-2 -top-3 text-[9rem] leading-none opacity-15" style={{ color: inkOn(p.accent) }}>{p.shirtNumber ?? initials(p.name)}</span>

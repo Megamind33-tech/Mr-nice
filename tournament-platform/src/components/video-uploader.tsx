@@ -31,13 +31,13 @@ export function VideoUploader({ matchId, onDone }: { matchId: string; onDone?: (
     <div className="grid gap-3">
       <input ref={input} id={`video-${matchId}`} type="file" accept="video/mp4,video/quicktime,video/webm" className="sr-only"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) { setDone(false); upload(f); } e.target.value = ""; }} />
-      <label htmlFor={`video-${matchId}`} className="display flex h-12 cursor-pointer items-center justify-center gap-2 border-2 border-dashed border-[#00ff85]/60 px-6 text-xl text-[#00ff85] hover:bg-[#00ff85]/10 focus-within:outline-2">
+      <label htmlFor={`video-${matchId}`} className="mk-h flex h-12 cursor-pointer items-center justify-center gap-2 border-2 border-dashed border-black/30 px-6 text-xl text-black hover:bg-[#c9f53b]/30 focus-within:outline-2">
         <Upload className="size-5" /> {progress === null ? "Choose a match video" : `Uploading ${progress}%`}
       </label>
-      {progress !== null && <div className="h-2 bg-white/10"><div className="h-full bg-[#00ff85] transition-all" style={{ width: `${progress}%` }} /></div>}
-      {error && <p role="alert" className="border-l-4 border-[#ff2d78] bg-[#ff2d78]/10 px-4 py-3 text-sm">{error}</p>}
-      {done && <p role="status" className="border-l-4 border-[#00ff85] bg-[#00ff85]/10 px-4 py-3 text-sm">Video uploaded.</p>}
-      <p className="text-xs text-white/50">MP4, MOV or WebM, up to {MAX_MB} MB. Use a clear recording of the full match or the key moments.</p>
+      {progress !== null && <div className="h-2 bg-black/10"><div className="h-full bg-[#c9f53b] transition-all" style={{ width: `${progress}%` }} /></div>}
+      {error && <p role="alert" className="border-l-4 border-black bg-black/5 px-4 py-3 text-sm">{error}</p>}
+      {done && <p role="status" className="border-l-4 border-black bg-[#c9f53b]/30 px-4 py-3 text-sm">Video uploaded.</p>}
+      <p className="text-xs text-black/50">MP4, MOV or WebM, up to {MAX_MB} MB. Use a clear recording of the full match or the key moments.</p>
     </div>
   );
 }
@@ -45,7 +45,7 @@ export function VideoUploader({ matchId, onDone }: { matchId: string; onDone?: (
 export function DeleteVideoButton({ matchId, videoId }: { matchId: string; videoId: string }) {
   const router = useRouter();
   return (
-    <button type="button" className="text-sm text-white/55 underline hover:text-[#ff2d78]"
+    <button type="button" className="text-sm text-black/55 underline hover:text-red-600"
       onClick={async () => { if (confirm("Delete this video?")) { await fetch(`/api/matches/${matchId}/video?videoId=${videoId}`, { method: "DELETE" }); router.refresh(); } }}>
       Delete video
     </button>

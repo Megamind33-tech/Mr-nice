@@ -14,8 +14,8 @@ export function ActionForm({ action, children, submit = "Save", className }: { a
     <form key={ok ?? "form"} className={className ?? "grid gap-4"} onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); start(() => dispatch(fd)); }}>
       {children}
       <FormError message={state?.error} />
-      {ok && <p role="status" className="border-l-4 border-[#00ff85] bg-[#00ff85]/10 px-4 py-3 text-sm">Saved.</p>}
-      <button type="submit" disabled={pending} className="display h-12 bg-[#00ff85] px-6 text-xl text-[#2a0a33] transition hover:bg-white disabled:opacity-60">{pending ? "Saving..." : submit}</button>
+      {ok && <p role="status" className="border-l-4 border-black bg-[#c9f53b]/30 px-4 py-3 text-sm">Saved.</p>}
+      <button type="submit" disabled={pending} className="mk-h h-12 bg-[#c9f53b] px-6 text-xl text-black transition hover:bg-black hover:text-white disabled:opacity-60">{pending ? "Saving..." : submit}</button>
     </form>
   );
 }
@@ -38,14 +38,14 @@ export function ImagePicker({ name, label, current }: { name: string; label: str
   }
   return (
     <div className="grid gap-1.5">
-      <span className="text-sm font-semibold text-white/80">{label}</span>
+      <span className="text-sm font-semibold text-black/80">{label}</span>
       <input type="hidden" name={name} value={key} />
-      <button type="button" onClick={() => input.current?.click()} className="flex h-28 items-center justify-center gap-3 overflow-hidden border border-dashed border-white/30 bg-[#17101c] text-white/70 hover:border-[#00ff85]">
+      <button type="button" onClick={() => input.current?.click()} className="flex h-28 items-center justify-center gap-3 overflow-hidden border border-dashed border-black/30 bg-[#f4f5ef] text-black/70 hover:border-black">
         {key ? <img src={`/media/${key}`} alt="" className="h-full w-full object-cover" /> : busy ? <Loader2 className="animate-spin" /> : <><ImagePlus /> Upload image (JPG, PNG, WebP)</>}
       </button>
-      {key && <button type="button" onClick={() => setKey("")} className="justify-self-start text-xs text-white/55 underline">Remove image</button>}
+      {key && <button type="button" onClick={() => setKey("")} className="justify-self-start text-xs text-black/55 underline">Remove image</button>}
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} aria-label={label} />
-      {err && <p role="alert" className="text-xs text-[#ff2d78]">{err}</p>}
+      {err && <p role="alert" className="text-xs text-red-600">{err}</p>}
     </div>
   );
 }
@@ -53,9 +53,9 @@ export function ImagePicker({ name, label, current }: { name: string; label: str
 export function Area({ name, label, rows = 4, hint, defaultValue }: { name: string; label: string; rows?: number; hint?: string; defaultValue?: string }) {
   return (
     <div className="grid gap-1.5">
-      <label htmlFor={`f-${name}`} className="text-sm font-semibold text-white/80">{label}</label>
-      <textarea id={`f-${name}`} name={name} rows={rows} defaultValue={defaultValue} className="border border-white/20 bg-[#17101c] p-4 text-white focus:border-[#00ff85] focus:outline-none" />
-      {hint && <p className="text-xs text-white/50">{hint}</p>}
+      <label htmlFor={`f-${name}`} className="text-sm font-semibold text-black/80">{label}</label>
+      <textarea id={`f-${name}`} name={name} rows={rows} defaultValue={defaultValue} className="border border-black/20 bg-[#f4f5ef] p-4 text-black focus:border-black focus:outline-none" />
+      {hint && <p className="text-xs text-black/50">{hint}</p>}
     </div>
   );
 }
