@@ -35,6 +35,7 @@ const MENUS: { label: string; items: Item[] }[] = [
   ] },
   { label: "Community", items: [
     { t: "Videos", d: "Watch matches from every club", href: "/videos" },
+    { t: "Subscriptions", d: "New videos from channels you follow", href: "/subscriptions" },
     { t: "All clubs", d: "Every registered club", href: "/clubs" },
     { t: "Top players", d: "Ranked by verified results", href: "/players" },
     { t: "Live now", d: "Matches being played", href: "/live" },

@@ -5,35 +5,43 @@ import { notFound } from "next/navigation";
 import { BadgeCheck, CalendarDays, MapPin, ShieldAlert, Trophy } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { Avatar, VideoCard, fmtDay, fmtViews } from "@/components/video-bits";
-import { ShareButton, ViewPing } from "@/components/watch-bits";
+import { CommentForm, ShareButton, ViewPing } from "@/components/watch-bits";
+import { VideoPlayer } from "@/components/video-player";
+import { LikeButton, SubscribeButton, Comments } from "@/components/engage";
+import { getUser } from "@/lib/auth";
+import { getClubByOwner } from "@/lib/data";
 import { ReportButton } from "@/components/report-button";
 import { getMatchPlayers } from "@/lib/data";
-import { clubVideoStats, getVideo, listVideos, videoTitle, videosForMatch } from "@/lib/library";
+import { clubVideoStats, countComments, getComments, getLikes, getPlayback, getSubscription, getVideo, listVideos, videoTitle, videosForMatch } from "@/lib/library";
 import { ageOn } from "@/lib/slug";
 import { BRAND } from "@/lib/brand";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const v = await getVideo((await params).id);
   return { title: v ? `${videoTitle(v)} | ${BRAND.name}` : `Video | ${BRAND.name}` };
 }
 
-export default function WatchPage({ params }: Props) {
+export default function WatchPage({ params, searchParams }: Props) {
   return (
     <div className="min-h-screen bg-white text-black">
       <SiteHeader />
-      <Suspense fallback={<p className="mx-auto max-w-[96rem] px-5 py-16 text-black/60">Loading video...</p>}><Watch params={params} /></Suspense>
+      <Suspense fallback={<p className="mx-auto max-w-[96rem] px-5 py-16 text-black/60">Loading video...</p>}><Watch params={params} searchParams={searchParams} /></Suspense>
     </div>
   );
 }
 
-async function Watch({ params }: Props) {
+async function Watch({ params, searchParams }: Props) {
   const { id } = await params;
+  const startAt = Math.max(0, Math.min(Number((await searchParams).t) || 0, 6 * 3600));
   const v = await getVideo(id);
   if (!v) notFound();
-  const [scorers, siblings, more, stats] = await Promise.all([
+  const user = await getUser();
+  const myClub = user ? await getClubByOwner(user.id) : null;
+  const [scorers, siblings, more, stats, playback, likes, sub, comments, commentCount] = await Promise.all([
     getMatchPlayers(v.matchId), videosForMatch(v.matchId), listVideos({ clubId: v.clubId, excludeId: v.id, limit: 12 }), clubVideoStats(v.clubId),
+    getPlayback(v.id), getLikes(v.id, user?.id), getSubscription(v.clubId, user?.id), getComments(v.id), countComments(v.id),
   ]);
   const others = siblings.filter((s) => s.id !== v.id);
   const sameClubIds = new Set([...others, ...more].map((x) => x.id));
@@ -45,15 +53,16 @@ async function Watch({ params }: Props) {
   return (
     <main className="mx-auto grid max-w-[96rem] gap-8 px-5 py-6 lg:grid-cols-[1fr_24rem] xl:grid-cols-[1fr_26rem]">
       <div className="min-w-0">
-        <video id="main-player" key={v.id} controls preload="metadata" playsInline poster={v.thumbKey ? `/media/${v.thumbKey}` : undefined} src={`/media/${v.storageKey}`} className="aspect-video w-full rounded-2xl bg-black" />
+        <VideoPlayer videoId={v.id} poster={v.thumbKey ? `/media/${v.thumbKey}` : undefined} original={{ key: v.storageKey, mime: v.mime, height: v.sourceHeight }} renditions={playback.renditions} chapters={playback.chapters} startAt={startAt || undefined} />
         <ViewPing id={v.id} />
         <h1 className="mk-h mt-4 text-2xl md:text-3xl" style={{ letterSpacing: "-0.02em" }}>{videoTitle(v)}</h1>
         <div className="mt-3 flex flex-wrap items-center gap-4">
           <Link href={`/channel/${v.clubSlug}`} className="flex items-center gap-3"><Avatar name={v.clubName} logo={v.clubLogo} accent={v.clubAccent} size={44} />
             <span><span className="flex items-center gap-1 font-semibold">{v.clubName}{confirmed && <BadgeCheck className="size-4" aria-label="Result confirmed by opponent" />}</span><span className="block text-xs text-black/55">{stats.n} video{stats.n === 1 ? "" : "s"} · {fmtViews(stats.views)}</span></span></Link>
-          <Link href={`/channel/${v.clubSlug}`} className="rounded-full bg-black px-5 py-2 text-sm font-semibold text-white hover:bg-[#c9f53b] hover:text-black">Visit channel</Link>
+          <SubscribeButton clubId={v.clubId} videoId={v.id} count={sub.count} subscribed={sub.subscribed} signedIn={!!user} own={myClub?.id === v.clubId} />
+          <Link href={`/channel/${v.clubSlug}`} className="rounded-full bg-[#f4f5ef] px-5 py-2 text-sm font-semibold hover:bg-black/10">Visit channel</Link>
           <Link href={`/clubs/${v.clubSlug}`} className="rounded-full bg-[#f4f5ef] px-5 py-2 text-sm font-semibold hover:bg-black/10">Club website</Link>
-          <span className="ml-auto flex items-center gap-2"><ShareButton /></span>
+          <span className="ml-auto flex flex-wrap items-center gap-3"><LikeButton videoId={v.id} count={likes.count} liked={likes.liked} signedIn={!!user} /><ShareButton /></span>
         </div>
 
         <section className="mt-5 rounded-2xl bg-[#f4f5ef] p-5 text-[15px]">
@@ -71,6 +80,12 @@ async function Watch({ params }: Props) {
               <ul className="mt-1 grid gap-x-6 sm:grid-cols-2">{visible.map((s) => <li key={s.playerId} className="flex justify-between border-b border-black/10 py-1.5"><Link href={`/players/${s.playerId}`} className="hover:underline">{s.name}</Link><span className="text-black/60">{[s.goals ? `${s.goals} goal${s.goals > 1 ? "s" : ""}` : "", s.assists ? `${s.assists} assist${s.assists > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ")}</span></li>)}</ul></div>
           )}
           <div className="mt-4 flex flex-wrap gap-5 text-sm"><Link href={`/matches/${v.matchId}`} className="font-semibold underline">Full match page</Link><ReportButton type="match" id={v.matchId} className="text-black/55" /></div>
+        </section>
+
+        <section className="mt-8" aria-label="Comments">
+          <h2 className="mk-h mb-4 text-xl">{commentCount} comment{commentCount === 1 ? "" : "s"}</h2>
+          {user ? <CommentForm videoId={v.id} /> : <p className="mb-6 rounded-xl bg-[#f4f5ef] px-4 py-3 text-sm"><Link href="/login" className="font-semibold underline">Sign in</Link> or <Link href="/register" className="font-semibold underline">register your club free</Link> to comment.</p>}
+          <Comments comments={comments} viewerId={user?.id} videoOwnerId={myClub?.id === v.clubId ? user?.id : undefined} />
         </section>
       </div>
 

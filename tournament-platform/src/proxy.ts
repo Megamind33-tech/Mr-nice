@@ -22,11 +22,38 @@ async function slugFor(host: string, origin: string): Promise<string | null> {
   } catch { return null; }
 }
 
+/** Pages whose id or slug must exist. A missing one is answered with a real 404 before any streaming starts. */
+const CHECKED: [RegExp, string][] = [
+  [/^\/watch\/([^/]+)\/?$/, "watch"], [/^\/channel\/([^/]+)\/?$/, "channel"], [/^\/clubs\/([^/]+)/, "club"], [/^\/matches\/([^/]+)\/?$/, "match"],
+  [/^\/players\/([^/]+)\/?$/, "player"], [/^\/tournaments\/(?!new\/?$)([^/]+)\/?$/, "tournament"], [/^\/live\/([^/]+)\/?$/, "live"],
+];
+const exists = new Map<string, { found: boolean; at: number }>();
+async function pageExists(kind: string, key: string, origin: string) {
+  const id = `${kind}:${key}`; const hit = exists.get(id);
+  if (hit && Date.now() - hit.at < (hit.found ? 5_000 : 3_000)) return hit.found;
+  try {
+    const res = await fetch(`${origin}/api/internal/exists?kind=${kind}&key=${encodeURIComponent(key)}`, { cache: "no-store" });
+    const found = ((await res.json()) as { found: boolean }).found;
+    if (exists.size > 2000) exists.clear();
+    exists.set(id, { found, at: Date.now() });
+    return found;
+  } catch { return true; }
+}
+
 export async function proxy(request: NextRequest) {
   const host = (request.headers.get("host") ?? "").split(":")[0].toLowerCase();
   const { pathname, search } = request.nextUrl;
-  if (PASS.some((p) => pathname.startsWith(p)) && pathname !== "/") return NextResponse.next();
-  const slug = await slugFor(host, request.nextUrl.origin);
+  const origin = request.nextUrl.origin;
+  const slug = PASS.some((p) => pathname.startsWith(p)) && pathname !== "/" ? null : await slugFor(host, origin);
+  // Check the page that will actually be served (a club domain serves /clubs/<slug>/...).
+  const target = slug ? `/clubs/${slug}${pathname === "/" ? "" : pathname}` : pathname;
+  for (const [re, kind] of CHECKED) {
+    const m = re.exec(target);
+    if (m && !(await pageExists(kind, decodeURIComponent(m[1]), origin))) {
+      const miss = request.nextUrl.clone(); miss.pathname = "/_missing"; miss.search = "";
+      return NextResponse.rewrite(miss, { status: 404 });
+    }
+  }
   if (!slug) return NextResponse.next();
   const url = request.nextUrl.clone();
   url.pathname = `/clubs/${slug}${pathname === "/" ? "" : pathname}`;

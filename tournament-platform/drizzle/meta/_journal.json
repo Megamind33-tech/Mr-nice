@@ -50,6 +50,13 @@
       "when": 1797017319424,
       "tag": "0006_funny_reavers",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797018345887,
+      "tag": "0007_greedy_chronomancer",
+      "breakpoints": true
     }
   ]
 }

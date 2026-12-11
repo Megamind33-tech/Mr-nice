@@ -5,6 +5,10 @@ import { notFound } from "next/navigation";
 import { BadgeCheck, CalendarDays, Lock, MapPin, ShieldAlert, Trophy } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { DeleteVideoButton, VideoUploader } from "@/components/video-uploader";
+import { ChapterForm } from "@/components/watch-bits";
+import { removeChapter } from "@/app/actions/video";
+import { fmtClock } from "@/lib/time";
+import { getPlayback } from "@/lib/library";
 import { getUser } from "@/lib/auth";
 import { getClubByOwner, getClubNames, getMatch, getMatchPlayers, getMatchVideos, videoIsPublic } from "@/lib/data";
 import { ReportButton } from "@/components/report-button";
@@ -53,6 +57,8 @@ async function Match({ params }: Props) {
   const StIcon = st.icon;
 
   const canWatch = videoIsPublic(match) || isOwner;
+  const chapterSets = isOwner ? await Promise.all(videos.map(async (v) => [v.id, (await getPlayback(v.id)).chapters] as const)) : [];
+  const chaptersOf = new Map(chapterSets);
   const visibleScorers = scorers.filter((s) => ageOn(s.dateOfBirth) >= 18 || s.guardianConsent);
 
   return (
@@ -97,6 +103,14 @@ async function Match({ params }: Props) {
             {videos.map((v) => (
               <div key={v.id}>
                 <video controls preload="metadata" className="aspect-video w-full bg-black" src={`/media/${v.storageKey}`} />
+                {isOwner && (
+                  <div className="mt-4 rounded-xl bg-[#f4f5ef] p-4">
+                    <h3 className="mk-h text-xl">Chapters</h3>
+                    <p className="mb-3 text-xs text-black/55">Mark key moments so viewers can jump to them. Use minutes and seconds, like 12:30.</p>
+                    <ul className="mb-3 grid gap-1 text-sm">{(chaptersOf.get(v.id) ?? []).map((c) => <li key={c.id} className="flex items-center gap-3"><span className="w-14 font-semibold tabular-nums">{fmtClock(c.atSec)}</span><span className="flex-1">{c.label}</span><form action={removeChapter.bind(null, v.id, c.id)}><button className="text-black/50 underline hover:text-red-600">Remove</button></form></li>)}</ul>
+                    <ChapterForm videoId={v.id} />
+                  </div>
+                )}
                 <div className="mt-2 flex gap-5 text-sm">{!v.hidden && videoIsPublic(match) && <Link href={`/watch/${v.id}`} className="font-semibold underline">Watch in the video library</Link>}{isOwner && <DeleteVideoButton matchId={match.id} videoId={v.id} />}</div>
               </div>
             ))}

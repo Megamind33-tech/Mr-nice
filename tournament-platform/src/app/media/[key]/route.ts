@@ -21,8 +21,14 @@ export async function GET(request: Request, ctx: RouteContext<"/media/[key]">) {
   }
 
   const db = await getDb();
-  const [video] = await db.select().from(schema.matchVideos).where(eq(schema.matchVideos.storageKey, key));
-  if (!video) return new Response("Not found", { status: 404 });
+  let [video] = await db.select().from(schema.matchVideos).where(eq(schema.matchVideos.storageKey, key));
+  if (!video) {
+    // A rendition inherits the visibility rules of the video it belongs to.
+    const [r] = await db.select().from(schema.videoRenditions).where(eq(schema.videoRenditions.storageKey, key));
+    const [parent] = r ? await db.select().from(schema.matchVideos).where(eq(schema.matchVideos.id, r.videoId)) : [];
+    if (!r || !parent) return new Response("Not found", { status: 404 });
+    video = { ...parent, storageKey: r.storageKey, mime: r.mime, sizeBytes: r.sizeBytes };
+  }
   const match = await getMatch(video.matchId);
   if (!match) return new Response("Not found", { status: 404 });
 

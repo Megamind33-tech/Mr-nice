@@ -101,8 +101,53 @@ export const matchVideos = pgTable("match_videos", {
   durationSec: integer("duration_sec"),
   thumbKey: text("thumb_key"),
   views: integer("views").notNull().default(0),
+  /** Server-side processing: none (not attempted) | processing | done | failed | unavailable (no ffmpeg on the server). */
+  processing: text("processing").notNull().default("none"),
+  sourceHeight: integer("source_height"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+/** Extra web-playable versions of a video at lower resolutions (and a re-encoded copy when the upload is not browser friendly). */
+export const videoRenditions = pgTable("video_renditions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  videoId: uuid("video_id").notNull().references(() => matchVideos.id, { onDelete: "cascade" }),
+  storageKey: text("storage_key").notNull().unique(),
+  height: integer("height").notNull(),
+  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+  mime: text("mime").notNull().default("video/mp4"),
+});
+
+/** Timestamps a club adds to a video ("Kick-off", "1-0", "Second half"). */
+export const videoChapters = pgTable("video_chapters", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  videoId: uuid("video_id").notNull().references(() => matchVideos.id, { onDelete: "cascade" }),
+  atSec: integer("at_sec").notNull(),
+  label: text("label").notNull(),
+}, (t) => [unique().on(t.videoId, t.atSec)]);
+
+export const videoComments = pgTable("video_comments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  videoId: uuid("video_id").notNull().references(() => matchVideos.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  hidden: boolean("hidden").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const videoLikes = pgTable("video_likes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  videoId: uuid("video_id").notNull().references(() => matchVideos.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [unique().on(t.videoId, t.userId)]);
+
+/** A signed-in account following a club's channel. */
+export const clubSubscriptions = pgTable("club_subscriptions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [unique().on(t.clubId, t.userId)]);
 
 export const matchPlayers = pgTable(
   "match_players",
@@ -233,7 +278,7 @@ export const liveEvents = pgTable("live_events", {
 /** Reports from the public about a club or player. Reviewed by platform admins. */
 export const reports = pgTable("reports", {
   id: uuid("id").primaryKey().defaultRandom(),
-  targetType: text("target_type").notNull(), // club | player
+  targetType: text("target_type").notNull(), // club | player | match | comment
   targetId: uuid("target_id").notNull(),
   reason: text("reason").notNull(),
   details: text("details"),

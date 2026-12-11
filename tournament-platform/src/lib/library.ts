@@ -6,7 +6,7 @@ import { getDb, schema } from "@/db";
 const { matchVideos: mv, matches: m, clubs: c } = schema;
 
 export type LibVideo = {
-  id: string; matchId: string; storageKey: string; title: string | null; description: string | null;
+  id: string; matchId: string; storageKey: string; mime: string; sourceHeight: number | null; title: string | null; description: string | null;
   durationSec: number | null; thumbKey: string | null; views: number; createdAt: Date;
   clubId: string; clubName: string; clubSlug: string; clubAccent: string; clubLogo: string | null;
   opponent: string; goalsFor: number; goalsAgainst: number; playedOn: string; competition: string | null; venue: string | null; status: string;
@@ -16,7 +16,7 @@ export type LibVideo = {
 const visible = and(eq(mv.hidden, false), eq(c.suspended, false), or(eq(m.involvesMinors, false), eq(m.guardianConsentVideo, true)))!;
 
 const cols = {
-  id: mv.id, matchId: mv.matchId, storageKey: mv.storageKey, title: mv.title, description: mv.description, durationSec: mv.durationSec,
+  id: mv.id, matchId: mv.matchId, storageKey: mv.storageKey, mime: mv.mime, sourceHeight: mv.sourceHeight, title: mv.title, description: mv.description, durationSec: mv.durationSec,
   thumbKey: mv.thumbKey, views: mv.views, createdAt: mv.createdAt,
   clubId: c.id, clubName: c.name, clubSlug: c.slug, clubAccent: c.accent, clubLogo: c.logoKey,
   opponent: m.opponentName, goalsFor: m.goalsFor, goalsAgainst: m.goalsAgainst, playedOn: m.playedOn, competition: m.competition, venue: m.venue, status: m.status,
@@ -97,4 +97,54 @@ export async function listCompetitions() {
   const db = await getDb();
   const r = await db.selectDistinct({ c: m.competition }).from(m).where(sql`${m.competition} is not null and ${m.competition} <> ''`).orderBy(m.competition).limit(30);
   return r.map((x) => x.c!).filter(Boolean);
+}
+
+// ---------- Engagement: renditions, chapters, likes, comments, subscriptions ----------
+const { videoRenditions: vr, videoChapters: vc, videoComments: vm, videoLikes: vl, clubSubscriptions: cs, users: u } = schema;
+
+export async function getPlayback(videoId: string) {
+  const db = await getDb();
+  const [renditions, chapters] = await Promise.all([
+    db.select({ key: vr.storageKey, height: vr.height, mime: vr.mime }).from(vr).where(eq(vr.videoId, videoId)).orderBy(vr.height),
+    db.select({ id: vc.id, atSec: vc.atSec, label: vc.label }).from(vc).where(eq(vc.videoId, videoId)).orderBy(vc.atSec),
+  ]);
+  return { renditions, chapters };
+}
+
+export async function getLikes(videoId: string, userId?: string) {
+  const db = await getDb();
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(vl).where(eq(vl.videoId, videoId));
+  const liked = userId ? (await db.select({ id: vl.id }).from(vl).where(and(eq(vl.videoId, videoId), eq(vl.userId, userId)))).length > 0 : false;
+  return { count: n, liked };
+}
+
+export async function getSubscription(clubId: string, userId?: string) {
+  const db = await getDb();
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(cs).where(eq(cs.clubId, clubId));
+  const subscribed = userId ? (await db.select({ id: cs.id }).from(cs).where(and(eq(cs.clubId, clubId), eq(cs.userId, userId)))).length > 0 : false;
+  return { count: n, subscribed };
+}
+
+export type LibComment = { id: string; body: string; createdAt: Date; userId: string; clubName: string; clubSlug: string; clubAccent: string; clubLogo: string | null };
+export async function getComments(videoId: string, limit = 100): Promise<LibComment[]> {
+  const db = await getDb();
+  return db.select({ id: vm.id, body: vm.body, createdAt: vm.createdAt, userId: vm.userId, clubName: c.name, clubSlug: c.slug, clubAccent: c.accent, clubLogo: c.logoKey })
+    .from(vm).innerJoin(u, eq(u.id, vm.userId)).innerJoin(c, eq(c.ownerId, u.id))
+    .where(and(eq(vm.videoId, videoId), eq(vm.hidden, false), eq(c.suspended, false))).orderBy(desc(vm.createdAt)).limit(limit);
+}
+export async function countComments(videoId: string) {
+  const db = await getDb();
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(vm).where(and(eq(vm.videoId, videoId), eq(vm.hidden, false)));
+  return n;
+}
+
+/** Latest public videos from the channels an account follows. */
+export async function listSubscribedVideos(userId: string, limit = 48): Promise<LibVideo[]> {
+  const db = await getDb();
+  const rows = await base(db).innerJoin(cs, eq(cs.clubId, c.id)).where(and(visible, eq(cs.userId, userId))).orderBy(desc(m.playedOn), desc(mv.createdAt)).limit(limit);
+  return rows as LibVideo[];
+}
+export async function listSubscriptions(userId: string) {
+  const db = await getDb();
+  return db.select({ id: c.id, name: c.name, slug: c.slug, accent: c.accent, logoKey: c.logoKey }).from(cs).innerJoin(c, eq(c.id, cs.clubId)).where(and(eq(cs.userId, userId), eq(c.suspended, false))).orderBy(c.name);
 }

@@ -5,7 +5,10 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/site-header";
 import { Avatar, VideoGrid, fmtViews } from "@/components/video-bits";
-import { clubBySlug, clubVideoStats, listMatches, listVideos } from "@/lib/library";
+import { clubBySlug, clubVideoStats, getSubscription, listMatches, listVideos } from "@/lib/library";
+import { SubscribeButton } from "@/components/engage";
+import { getUser } from "@/lib/auth";
+import { getClubByOwner } from "@/lib/data";
 import { MatchRow } from "@/components/match-bits";
 import { BRAND } from "@/lib/brand";
 import { cn } from "@/lib/utils";
@@ -28,7 +31,8 @@ async function Body({ params, searchParams }: Props) {
   const club = await clubBySlug(slug);
   if (!club) notFound();
   const tab = sp.tab === "matches" ? "matches" : "videos"; const sort = sp.sort === "top" ? "top" : "new";
-  const stats = await clubVideoStats(club.id);
+  const user = await getUser();
+  const [stats, sub, mine] = await Promise.all([clubVideoStats(club.id), getSubscription(club.id, user?.id), user ? getClubByOwner(user.id) : null]);
   const tabCls = (on: boolean) => cn("border-b-2 px-1 pb-3 font-semibold", on ? "border-black" : "border-transparent text-black/55 hover:text-black");
   return (
     <>
@@ -40,7 +44,7 @@ async function Body({ params, searchParams }: Props) {
           <span className="rounded-full bg-white p-1"><Avatar name={club.name} logo={club.logoKey} accent={club.accent} size={96} /></span>
           <div className="pb-1"><h1 className="mk-h text-3xl md:text-4xl">{club.name}</h1>
             <p className="text-sm text-black/60">{stats.n} video{stats.n === 1 ? "" : "s"} · {fmtViews(stats.views)}{club.tagline ? ` · ${club.tagline}` : ""}</p></div>
-          <Link href={`/clubs/${club.slug}`} className="mb-1 ml-auto rounded-full bg-black px-5 py-2 text-sm font-semibold text-white hover:bg-[#c9f53b] hover:text-black">Club website</Link>
+          <span className="mb-1 ml-auto flex items-center gap-3"><SubscribeButton clubId={club.id} count={sub.count} subscribed={sub.subscribed} signedIn={!!user} own={mine?.id === club.id} /><Link href={`/clubs/${club.slug}`} className="rounded-full bg-black px-5 py-2 text-sm font-semibold text-white hover:bg-[#c9f53b] hover:text-black">Club website</Link></span>
         </div>
         <nav className="mt-6 flex gap-8 border-b border-black/10" aria-label="Channel">
           <Link href={`/channel/${club.slug}`} className={tabCls(tab === "videos")}>Videos</Link>

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { requireClub } from "@/lib/guard";
 import { getMatch, getMatchVideos, getSquad } from "@/lib/data";
+import { removeDerivedFiles } from "@/lib/video-process";
 import { storage } from "@/lib/storage";
 import { rawValues } from "@/lib/form";
 import type { FormState } from "./auth";
@@ -85,7 +86,9 @@ export async function deleteMatch(matchId: string) {
   const club = await requireClub();
   const match = await getMatch(matchId);
   if (!match || match.clubId !== club.id) return;
-  for (const v of await getMatchVideos(match.id)) await storage.remove(v.storageKey);
+  const vids = await getMatchVideos(match.id);
+  await removeDerivedFiles(vids.map((v) => v.id));
+  for (const v of vids) { await storage.remove(v.storageKey); if (v.thumbKey) await storage.remove(v.thumbKey); }
   const db = await getDb();
   await db.delete(schema.matches).where(eq(schema.matches.id, match.id));
   revalidatePath("/dashboard");
