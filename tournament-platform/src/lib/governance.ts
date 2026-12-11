@@ -176,6 +176,11 @@ export function canTransition<F extends Flow>(flow: F, from: StatusOf<F>, to: St
   return next?.includes(to) ?? false;
 }
 
+/** The statuses a record can move to next, in the order they are listed. */
+export function nextStatuses<F extends Flow>(flow: F, from: StatusOf<F>): StatusOf<F>[] {
+  return [...((flows[flow] as Record<string, readonly string[]>)[from] ?? [])] as StatusOf<F>[];
+}
+
 /* ----------------------------------------------------------------------------- Roles */
 
 export const ORG_ROLES = ["admin", "secretary", "registrar", "competitions", "referee_coordinator", "viewer"] as const;

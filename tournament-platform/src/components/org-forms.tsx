@@ -1,0 +1,45 @@
+"use client";
+import { useActionState } from "react";
+import { registerOrganisation } from "@/app/actions/org";
+import type { FormState } from "@/app/actions/auth";
+import { Field, FormError, Submit } from "@/components/form-bits";
+
+export const SELECT = "h-12 w-full border border-black/20 bg-[#f4f5ef] px-3 focus:border-black focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c9f53b]";
+
+export function Select({ label, name, options, defaultValue, required }: { label: string; name: string; options: [string, string][]; defaultValue?: string; required?: boolean }) {
+  return (
+    <div className="grid gap-1.5">
+      <label htmlFor={`f-${name}`} className="text-sm font-semibold text-black/80">{label}{required && <span className="text-red-600"> *</span>}</label>
+      <select id={`f-${name}`} name={name} defaultValue={defaultValue} required={required} className={SELECT}>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
+    </div>
+  );
+}
+
+export function OrganiserForm({ sports, signedInAs }: { sports: { id: string; name: string }[]; signedInAs: string | null }) {
+  const [state, action] = useActionState<FormState, FormData>(registerOrganisation, undefined);
+  const v = state?.values ?? {};
+  const football = sports.find((s) => s.name === "Football")?.id;
+  return (
+    <form action={action} className="grid gap-5">
+      <FormError message={state?.error} />
+      <Field label="Organisation name" name="name" required defaultValue={v.name} placeholder="e.g. Lusaka Province Football Association" autoComplete="organization" />
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field label="Short name" name="shortName" defaultValue={v.shortName} placeholder="e.g. LPFA" />
+        <Field label="Country" name="country" defaultValue={v.country} autoComplete="country-name" />
+      </div>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Select label="You are" name="kind" required defaultValue={v.kind ?? "association"} options={[["association", "An association or federation"], ["league_operator", "A league or tournament organiser"]]} />
+        <Select label="Sport" name="sportId" required defaultValue={v.sportId ?? football} options={sports.map((s) => [s.id, s.name])} />
+      </div>
+      {signedInAs ? (
+        <p className="text-sm text-black/60">You will be the organisation&apos;s admin, signed in as <b className="text-black">{signedInAs}</b>.</p>
+      ) : (
+        <>
+          <Field label="Email" name="email" type="email" required defaultValue={v.email} autoComplete="email" />
+          <Field label="Password" name="password" type="password" required autoComplete="new-password" hint="At least 8 characters." />
+        </>
+      )}
+      <Submit pendingText="Creating your organisation...">Create my organisation</Submit>
+    </form>
+  );
+}

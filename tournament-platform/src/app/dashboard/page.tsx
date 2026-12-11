@@ -15,6 +15,7 @@ import { setPlayerTeam } from "@/app/actions/site";
 import { PlayerPhotoButton } from "@/components/player-photo";
 import { ageOn } from "@/lib/slug";
 import { BRAND } from "@/lib/brand";
+import { getMyOrgs } from "@/lib/org-data";
 
 export const metadata: Metadata = { title: `Dashboard | ${BRAND.name}` };
 
@@ -33,7 +34,7 @@ async function Dashboard() {
   const user = await getUser();
   if (!user) redirect("/login");
   const club = await getClubByOwner(user.id);
-  if (!club) redirect("/register");
+  if (!club) redirect((await getMyOrgs(user.id)).length ? "/org" : "/register"); // organiser accounts have no club
   const squad = await getSquad(club.id);
   const [allClubs, matches, awaiting] = await Promise.all([listClubs(200), getClubMatches(club.id), getAwaitingConfirmation(club.id)]);
   const opponents = allClubs.filter((c) => c.id !== club.id).map((c) => ({ id: c.id, name: c.name }));

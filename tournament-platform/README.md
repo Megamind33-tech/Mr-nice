@@ -80,3 +80,12 @@ Data model only so far (migration `0009_governance_model`); no pages or actions 
 - **Player registrations** (`player_registrations`): a player registered with an organization for a season and team. The database allows only one approved registration per player, organization and season, which the transfer workflow will build on.
 - Rules in code (`src/lib/governance.ts`): allowed status changes for every workflow, role permissions, cycle check for the hierarchy, age and team eligibility, league standings with tiebreakers (points, goal difference, goals for, head to head, wins), forfeits, deductions, promotion and relegation.
 - Tests: `npm test` runs the rules tests and applies every migration to an in-memory Postgres to check the constraints.
+
+### Organiser sign-up and Organiser HQ
+
+- `/organisers/register`: associations, federations and league or tournament organisers sign up (name, short name, country, sport; email and password when signed out, otherwise the signed-in account is used). The person who registers becomes the organisation's admin. Linked from the Competitions menu ("For associations").
+- `/org`: the organisations you belong to (goes straight to the only one).
+- `/org/[slug]`: Organiser HQ. Lists and adds seasons (dates, age cutoff) and moves them through planning → registration → in play → finished → archived. Lists and adds competitions (sport, format, who plays, age group, division).
+- `/org/[slug]/seasons/[id]`: adds competitions to the season (maximum teams, entry fee and currency; rules start from the sport's defaults) and moves each through draft → registration → fixtures out → in progress → finished, or cancelled.
+- Access follows organisation roles, including roles held in a parent organisation; anyone else gets a 404. `/dashboard` sends an organiser account without a club to `/org`.
+- Not built yet: clubs applying to join an organisation or entering a competition, approving player registrations, fixture generation and tables for these competitions, editing competition rules, inviting other members.

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { getUser } from "@/lib/auth";
 import { unreadCount } from "@/lib/notify";
 import { logout } from "@/app/actions/auth";
@@ -33,6 +34,7 @@ const MENUS: { label: string; items: Item[] }[] = [
     { t: "Match library", d: "Every result, with video", href: "/matches" },
     { t: "Club ratings", d: "Elo ranking from confirmed results", href: "/clubs" },
     { t: "Run your own", d: "Open a tournament for any level", href: "/tournaments/new" },
+    { t: "For associations", d: "Seasons, leagues and cups for governing bodies", href: "/organisers/register" },
   ] },
   { label: "Community", items: [
     { t: "Videos", d: "Watch matches from every club", href: "/videos" },
@@ -57,6 +59,7 @@ function Guest() {
   );
 }
 async function Auth() {
+  await connection(); // per visitor: never prerendered
   const user = await getUser();
   if (!user) return <Guest />;
   const unread = await unreadCount(user.id);
