@@ -1,10 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import {
-  Trophy, Users, Apple, HeartPulse, ClipboardList, Wallet, Handshake, Dumbbell,
-  BarChart3, Smartphone, ArrowRight, Check, MapPin, FileX, MessageSquareOff, EyeOff,
+  Trophy, Users, Apple, HeartPulse, ClipboardList, Wallet, Handshake, Dumbbell, BarChart3,
+  ArrowRight, Check, Shield, Smartphone, Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { HeroSlider, type Slide } from "@/components/hero-slider";
 
 import hero from "../../public/img/hero-striker.jpg";
 import dust from "../../public/img/dust-pitch.jpg";
@@ -12,247 +13,288 @@ import training from "../../public/img/training.jpg";
 import team from "../../public/img/team.jpg";
 import girl from "../../public/img/girl-ball.jpg";
 import womens from "../../public/img/womens-match.jpg";
+import ghana from "../../public/img/player-ghana.jpg";
 
-/* Palette: deep plum ground, signal green for action, hot pink for emphasis, cool mist for light sections. */
-const C = { plum: "#2a0a33", plum2: "#3d0f4a", green: "#00ff85", pink: "#ff2d78", mist: "#f5f1f7", ink: "#1b0a22" };
-
-const problems = [
-  { icon: FileX, t: "Records live on paper", d: "Squad lists, results and fees are kept in notebooks that get lost." },
-  { icon: MessageSquareOff, t: "Everything runs on WhatsApp", d: "Fixtures, line-ups and payments get buried in group chats." },
-  { icon: EyeOff, t: "Talent goes unseen", d: "Good players and clubs have no public profile for scouts or sponsors to find." },
+/* Palette: near-black plum ground, plum panels, signal green for action, hot pink for tags. */
+const slides: Slide[] = [
+  { img: hero, alt: "A footballer striking the ball on a grass pitch", kicker: "Malawi · Zambia · Zimbabwe", title: "Every club counts", text: "The free home for independent football. Register your club and compete from local cups to international stages.", cta: "Register your club free", href: "#register", pos: "62% 40%" },
+  { img: team, alt: "A football team in striped shirts posing together on a pitch", kicker: "Free membership", title: "Your squad. Your page.", text: "Give your club a professional profile, manage every player and be seen by sponsors and scouts.", cta: "See Team HQ", href: "#teamhq", pos: "50% 45%" },
+  { img: womens, alt: "A women's football match with a player taking a shot", kicker: "Football for everyone", title: "Women. Youth. Open.", text: "Every category gets the same free tools, the same tournaments and the same chance to be ranked.", cta: "View tournaments", href: "#tournaments", pos: "50% 50%" },
 ];
 
-const tools = [
-  { icon: Users, t: "Squad and player profiles", d: "Rosters, positions, ages and player ID cards for every registered player." },
-  { icon: Apple, t: "Nutrition plans", d: "Match-day and training meals built around affordable, local food." },
-  { icon: HeartPulse, t: "Fitness and injuries", d: "Log injuries and recovery so coaches can manage workload." },
-  { icon: Dumbbell, t: "Training planner", d: "Weekly sessions, drills and attendance without paperwork." },
-  { icon: ClipboardList, t: "Match reports", d: "Line-ups, goals and cards recorded and kept for every game." },
-  { icon: Wallet, t: "Club finances", d: "Track income and costs and collect fees by mobile money." },
-  { icon: BarChart3, t: "Player rankings", d: "Verified match results build a rating that follows the player." },
-  { icon: Handshake, t: "Sponsor toolkit", d: "A professional club page and sponsor pack to win local backing." },
+const cards = [
+  { tag: "Team HQ", img: training, t: "Run your club with professional tools", d: "Squad lists, nutrition plans, fitness tracking and match reports in one free account.", href: "#teamhq" },
+  { tag: "Tournaments", img: womens, t: "From local cups to international finals", d: "Enter tournaments at your level and earn your way to the national and regional stage.", href: "#tournaments" },
+  { tag: "Rankings", img: dust, t: "Every match builds a player rating", d: "Verified results create rankings and profiles that scouts and sponsors can find.", href: "#players" },
+  { tag: "Sponsors", img: team, t: "Back the clubs the big leagues never see", d: "Sponsor a cup, a league or a single club and reach communities in three countries.", href: "#partners" },
 ];
 
 const stages = [
-  { n: "1", t: "Local cups", d: "Town and district tournaments. Every registered club can enter." },
-  { n: "2", t: "National finals", d: "The strongest clubs in each country meet to decide a national champion." },
-  { n: "3", t: "Regional cup", d: "National champions from Malawi, Zambia and Zimbabwe compete across borders." },
-  { n: "4", t: "International cup", d: "Open to partner countries. Independent football on a continental stage." },
+  { n: "01", t: "Local cups", s: "Town and district", d: "Open to every registered club" },
+  { n: "02", t: "National finals", s: "Per country", d: "Decide each national champion" },
+  { n: "03", t: "Regional cup", s: "Malawi · Zambia · Zimbabwe", d: "National champions cross borders" },
+  { n: "04", t: "International cup", s: "Partner countries", d: "Independent football, continental stage" },
 ];
 
-function Cta({ children, variant = "solid", href = "#register", className }: { children: React.ReactNode; variant?: "solid" | "ghost"; href?: string; className?: string }) {
+const tools = [
+  { icon: Users, t: "Squad and player profiles" }, { icon: Apple, t: "Nutrition plans" },
+  { icon: HeartPulse, t: "Fitness and injuries" }, { icon: Dumbbell, t: "Training planner" },
+  { icon: ClipboardList, t: "Match reports" }, { icon: Wallet, t: "Club finances" },
+  { icon: BarChart3, t: "Player rankings" }, { icon: Handshake, t: "Sponsor toolkit" },
+];
+
+const formation = [
+  ["GK", 50, 90], ["LB", 14, 70], ["CB", 38, 74], ["CB", 62, 74], ["RB", 86, 70],
+  ["CM", 28, 50], ["CM", 50, 55], ["CM", 72, 50], ["LW", 18, 24], ["ST", 50, 16], ["RW", 82, 24],
+] as const;
+
+const playerCards = [
+  { img: ghana, pos: "MID", pp: "50% 22%" },
+  { img: girl, pos: "FWD", pp: "50% 30%" },
+  { img: dust, pos: "WNG", pp: "50% 60%" },
+  { img: training, pos: "DEF", pp: "50% 35%" },
+];
+
+const partners = [
+  { t: "Title partner", d: "Name a national tournament" },
+  { t: "Official partner", d: "Across all three countries" },
+  { t: "Nutrition partner", d: "Team HQ meal plans" },
+  { t: "Payments partner", d: "Mobile-money entry fees" },
+  { t: "Kit partner", d: "Supply registered clubs" },
+];
+
+const cols = [
+  ["Platform", ["Team HQ", "Player profiles", "Rankings", "Match reports"]],
+  ["Tournaments", ["Local cups", "National finals", "Regional cup", "International cup"]],
+  ["Countries", ["Malawi", "Zambia", "Zimbabwe"]],
+  ["Partners", ["Sponsorship", "Official partners", "Contact us"]],
+] as const;
+
+function Heading({ children, sub }: { children: React.ReactNode; sub?: string }) {
   return (
-    <a
-      href={href}
-      className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-full px-7 py-3.5 text-base font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
-        variant === "solid" ? "bg-[#00ff85] text-[#2a0a33] hover:bg-white" : "border-2 border-white/50 text-white hover:border-white hover:bg-white/10",
-        className,
-      )}
-    >
-      {children}
-    </a>
+    <div className="mb-10 text-center">
+      <h2 className="display text-5xl text-white md:text-6xl">{children}</h2>
+      <div className="mx-auto mt-3 h-1 w-14 bg-[#ff2d78]" />
+      {sub && <p className="mx-auto mt-4 max-w-2xl text-white/65">{sub}</p>}
+    </div>
   );
 }
 
 export default function Home() {
   return (
-    <main className="bg-white text-[#1b0a22]">
+    <main className="bg-[#0d0710] text-white">
       {/* NAV */}
-      <header className="absolute inset-x-0 top-0 z-30 text-white">
-        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5">
-          <Link href="/" className="display flex items-center gap-2 text-base sm:text-xl" aria-label="SouthernLeague home">
-            <span className="flex size-9 items-center justify-center rounded-full bg-[#00ff85] text-[#2a0a33]"><Trophy className="size-5" /></span>
+      <header className="absolute inset-x-0 top-0 z-30 border-b-2 border-[#ff2d78] bg-black/70 backdrop-blur">
+        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between gap-6 px-5">
+          <Link href="/" className="display flex items-center gap-2 text-2xl" aria-label="SouthernLeague home">
+            <span className="flex size-10 items-center justify-center rounded-full bg-[#00ff85] text-[#2a0a33]"><Trophy className="size-5" /></span>
             Southern<span className="text-[#00ff85]">League</span>
           </Link>
-          <nav className="hidden gap-8 text-sm font-semibold lg:flex" aria-label="Main">
-            <a href="#platform" className="hover:text-[#00ff85]">Platform</a>
-            <a href="#tools" className="hover:text-[#00ff85]">Team tools</a>
-            <a href="#tournaments" className="hover:text-[#00ff85]">Tournaments</a>
-            <a href="#membership" className="hover:text-[#00ff85]">Membership</a>
-            <a href="#sponsors" className="hover:text-[#00ff85]">Sponsors</a>
+          <nav className="display hidden gap-6 text-lg tracking-wide lg:flex" aria-label="Main">
+            {[["Platform", "#platform"], ["Tournaments", "#tournaments"], ["Team HQ", "#teamhq"], ["Players", "#players"], ["Membership", "#membership"], ["Partners", "#partners"]].map(([n, h]) => (
+              <a key={n} href={h} className="border-b-2 border-transparent py-1 hover:border-[#00ff85]">{n}</a>
+            ))}
           </nav>
-          <a href="#register" className="rounded-full bg-[#00ff85] px-4 py-2.5 text-sm font-bold text-[#2a0a33] hover:bg-white sm:px-5">Register free</a>
+          <div className="flex items-center gap-3">
+            <Search className="hidden size-5 text-white/70 sm:block" aria-hidden />
+            <a href="#register" className="display bg-[#00ff85] px-5 py-2.5 text-lg text-[#2a0a33] hover:bg-white">Register free</a>
+          </div>
         </div>
       </header>
 
-      {/* HERO */}
-      <section className="relative isolate overflow-hidden bg-[#2a0a33] text-white">
-        <Image src={hero} alt="A footballer in a navy kit striking the ball on a grass pitch" priority fill sizes="100vw" className="-z-20 object-cover object-[62%_40%]" />
-        <div className="absolute inset-0 -z-10 bg-[linear-gradient(95deg,#2a0a33_8%,rgba(42,10,51,0.92)_38%,rgba(42,10,51,0.35)_70%,rgba(42,10,51,0.15)_100%)]" />
-        <div className="absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-[#2a0a33] to-transparent" />
-        <div className="mx-auto max-w-7xl px-5 pb-28 pt-40 md:pb-40 md:pt-52">
-          <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/20 px-4 py-1.5 text-sm font-semibold backdrop-blur">
-            <MapPin className="size-4 text-[#00ff85]" /> Malawi · Zambia · Zimbabwe
-          </p>
-          <h1 className="display max-w-3xl text-5xl sm:text-6xl md:text-8xl">
-            Every club <span className="text-[#00ff85]">counts.</span>
-          </h1>
-          <p className="mt-7 max-w-xl text-lg leading-relaxed text-white/85 md:text-xl">
-            The free home for independent football. Register your club, run your squad like a professional, and compete in tournaments that lead to national and international stages.
-          </p>
-          <div className="mt-9 flex flex-wrap gap-3">
-            <Cta>Register your club free <ArrowRight className="size-5" /></Cta>
-            <Cta variant="ghost" href="#platform">See how it works</Cta>
-          </div>
-          <ul className="mt-10 flex flex-wrap gap-x-7 gap-y-2 text-sm font-semibold text-white/80">
-            {["Free to register", "Pay only when you enter a tournament", "Works on any phone"].map((x) => (
-              <li key={x} className="flex items-center gap-2"><Check className="size-4 text-[#00ff85]" />{x}</li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      <HeroSlider slides={slides} />
 
-      {/* PROBLEM / WHY */}
-      <section id="platform" className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-24 lg:grid-cols-2">
-        <div className="relative">
-          <div className="relative aspect-[4/5] overflow-hidden rounded-3xl">
-            <Image src={dust} alt="Young players chasing a ball across a dusty pitch at sunset" fill sizes="(min-width:1024px) 600px, 100vw" className="object-cover" />
-          </div>
-          <div className="absolute -bottom-5 -right-3 hidden rotate-2 rounded-2xl bg-[#2a0a33] px-6 py-4 text-white shadow-xl md:block">
-            <p className="display text-2xl text-[#00ff85]">Real football.</p>
-            <p className="text-sm text-white/75">Played everywhere. Recorded nowhere.</p>
-          </div>
-        </div>
-        <div>
-          <p className="text-sm font-bold uppercase tracking-widest text-[#ff2d78]">Why we exist</p>
-          <h2 className="display mt-3 text-4xl md:text-6xl">The game is everywhere. The tools are not.</h2>
-          <p className="mt-5 max-w-xl text-lg text-[#1b0a22]/70">
-            Independent clubs across Southern Africa play every weekend without a league card, a database or a way to be seen. We are building the infrastructure they have been missing.
-          </p>
-          <ul className="mt-8 space-y-5">
-            {problems.map(({ icon: Icon, t, d }) => (
-              <li key={t} className="flex gap-4">
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#f5f1f7] text-[#2a0a33]"><Icon className="size-5" /></span>
-                <div><h3 className="font-bold">{t}</h3><p className="text-[#1b0a22]/65">{d}</p></div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      {/* TAGLINE */}
+      <div className="bg-white py-5 text-center">
+        <p className="display px-5 text-2xl text-[#2a0a33] md:text-4xl">We are SouthernLeague. More than just a league.</p>
+      </div>
 
-      {/* TEAM TOOLS */}
-      <section id="tools" className="relative overflow-hidden bg-[#2a0a33] text-white">
-        <div className="mx-auto grid max-w-7xl gap-12 px-5 py-24 lg:grid-cols-[0.8fr_1.4fr]">
-          <div className="lg:sticky lg:top-24 lg:self-start">
-            <p className="text-sm font-bold uppercase tracking-widest text-[#00ff85]">Team HQ</p>
-            <h2 className="display mt-3 text-4xl md:text-6xl">Run your club like a professional one</h2>
-            <p className="mt-5 text-lg text-white/75">The tools big clubs pay whole staffs to run, in one free account. Built for a coach with a phone and no assistant.</p>
-            <div className="relative mt-8 hidden aspect-[3/4] max-w-xs overflow-hidden rounded-3xl lg:block">
-              <Image src={training} alt="Players in yellow bibs gathering on a training pitch" fill sizes="320px" className="object-cover" />
-            </div>
-            <p className="mt-6 flex items-center gap-2 text-sm text-white/65"><Smartphone className="size-4" /> Light on data. Made for mobile first.</p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {tools.map(({ icon: Icon, t, d }) => (
-              <div key={t} className="rounded-2xl border border-white/10 bg-white/[0.05] p-6 transition hover:border-[#00ff85]/60 hover:bg-white/[0.09]">
-                <span className="flex size-12 items-center justify-center rounded-xl bg-[#00ff85] text-[#2a0a33]"><Icon className="size-6" /></span>
-                <h3 className="mt-5 text-lg font-bold">{t}</h3>
-                <p className="mt-2 text-white/70">{d}</p>
-              </div>
+      {/* PLATFORM CARDS */}
+      <section id="platform" className="py-20">
+        <div className="mx-auto max-w-7xl px-5">
+          <Heading>The platform</Heading>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {cards.map((c) => (
+              <article key={c.t} className="group flex flex-col overflow-hidden border-t-2 border-[#ff2d78] bg-[#17101c]">
+                <div className="relative aspect-[4/3] overflow-hidden">
+                  <Image src={c.img} alt="" fill sizes="(min-width:1024px) 300px, 50vw" className="object-cover transition duration-500 group-hover:scale-105" />
+                  <span className="display absolute right-0 top-0 bg-[#ff2d78] px-3 py-1 text-sm tracking-wider">{c.tag}</span>
+                </div>
+                <div className="flex flex-1 flex-col p-5">
+                  <h3 className="display text-2xl leading-tight">{c.t}</h3>
+                  <p className="mt-3 flex-1 text-sm text-white/65">{c.d}</p>
+                  <a href={c.href} className="display mt-5 w-fit border border-white/60 px-4 py-2 text-base hover:border-[#00ff85] hover:text-[#00ff85]">Read more</a>
+                </div>
+              </article>
             ))}
           </div>
         </div>
       </section>
 
       {/* TOURNAMENTS */}
-      <section id="tournaments" className="bg-[#f5f1f7] py-24">
+      <section id="tournaments" className="bg-[#17101c] py-20">
         <div className="mx-auto max-w-7xl px-5">
-          <p className="text-sm font-bold uppercase tracking-widest text-[#ff2d78]">Tournaments</p>
-          <h2 className="display mt-3 max-w-3xl text-4xl md:text-6xl">From the local pitch to the international stage</h2>
-          <ol className="mt-14 grid gap-px overflow-hidden rounded-3xl bg-[#2a0a33]/15 md:grid-cols-4">
-            {stages.map((s, i) => (
-              <li key={s.n} className="bg-white p-8">
-                <span className={cn("display text-7xl", i % 2 ? "text-[#ff2d78]" : "text-[#2a0a33]")}>{s.n}</span>
-                <h3 className="mt-4 text-xl font-bold">{s.t}</h3>
-                <p className="mt-2 text-[#1b0a22]/65">{s.d}</p>
-              </li>
+          <Heading sub="Registering costs nothing. You pay a small entry fee only for the tournaments you choose to enter.">Tournaments</Heading>
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+            {stages.map((s) => (
+              <div key={s.n} className="overflow-hidden bg-[#0d0710]">
+                <div className="flex items-center justify-between px-5 pt-6">
+                  <span className="flex size-16 items-center justify-center rounded-full border-2 border-[#00ff85]/60 bg-[#2a0a33]"><Shield className="size-8 text-[#00ff85]" /></span>
+                  <span className="display text-6xl text-white/15">{s.n}</span>
+                </div>
+                <div className="px-5 pb-5 pt-4">
+                  <h3 className="display text-3xl">{s.t}</h3>
+                  <p className="mt-1 text-sm font-semibold text-[#00ff85]">{s.s}</p>
+                  <p className="mt-1 text-sm text-white/60">{s.d}</p>
+                </div>
+                <div className="flex">
+                  <div className="flex-1 bg-[#2a0a33] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white/70">Dates to be announced</div>
+                  <div className="display bg-[#ff2d78] px-5 py-3 text-base">Opening soon</div>
+                </div>
+              </div>
             ))}
-          </ol>
-          <p className="mt-6 max-w-2xl text-[#1b0a22]/65">Registering your club costs nothing. You pay a small entry fee only for the tournaments you choose to play in.</p>
+          </div>
         </div>
       </section>
 
-      {/* EVERYONE */}
-      <section className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-24 lg:grid-cols-2">
-        <div className="order-2 lg:order-1">
-          <p className="text-sm font-bold uppercase tracking-widest text-[#ff2d78]">Football for everyone</p>
-          <h2 className="display mt-3 text-4xl md:text-6xl">Women, girls, boys and men. One home.</h2>
-          <p className="mt-5 max-w-xl text-lg text-[#1b0a22]/70">
-            Age groups, women&apos;s sides and youth academies all get the same free tools, the same tournaments and the same chance to be ranked and seen.
-          </p>
-          <ul className="mt-6 grid max-w-md gap-3 font-semibold">
-            {["Open, women and youth categories", "Verified player ages and eligibility", "Public player and club profiles"].map((x) => (
-              <li key={x} className="flex items-center gap-3"><Check className="size-5 text-[#ff2d78]" />{x}</li>
-            ))}
-          </ul>
-        </div>
-        <div className="order-1 grid grid-cols-5 gap-4 lg:order-2">
-          <div className="relative col-span-3 aspect-[3/4] overflow-hidden rounded-3xl">
-            <Image src={girl} alt="A young girl in a red bib holding a worn football" fill sizes="(min-width:1024px) 360px, 60vw" className="object-cover" />
+      {/* SQUAD BUILDER */}
+      <section id="teamhq" className="py-20">
+        <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 lg:grid-cols-2">
+          <div className="relative mx-auto w-full max-w-md">
+            <svg viewBox="0 0 100 100" role="img" aria-label="A 4-3-3 formation on a football pitch, showing the positions a coach can fill" className="w-full overflow-hidden rounded-2xl border border-white/10 shadow-2xl">
+              <defs>
+                <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#14693a" /><stop offset="1" stopColor="#0c4a28" /></linearGradient>
+              </defs>
+              <rect width="100" height="100" fill="url(#grass)" />
+              {[0, 2, 4, 6, 8].map((k) => <rect key={k} y={k * 12.5} width="100" height="12.5" fill="#fff" opacity="0.04" />)}
+              <g fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="0.5">
+                <rect x="5" y="4" width="90" height="92" />
+                <line x1="5" y1="50" x2="95" y2="50" />
+                <circle cx="50" cy="50" r="9" />
+                <rect x="27" y="4" width="46" height="15" />
+                <rect x="27" y="81" width="46" height="15" />
+              </g>
+              {formation.map(([p, x, y], k) => (
+                <g key={k}>
+                  <circle cx={x} cy={y} r="5.2" fill="#00ff85" stroke="#2a0a33" strokeWidth="0.8" />
+                  <text x={x} y={y + 1.5} textAnchor="middle" fontSize="4" fontWeight="800" fill="#2a0a33">{p}</text>
+                </g>
+              ))}
+            </svg>
+            <p className="mt-3 text-center text-xs text-white/50">Formation view in Team HQ. Pick a shape, then place your players.</p>
           </div>
-          <div className="relative col-span-2 mt-12 aspect-[2/3] overflow-hidden rounded-3xl">
-            <Image src={womens} alt="Women's football match with a player taking a shot" fill sizes="(min-width:1024px) 240px, 40vw" className="object-cover object-[30%_50%]" />
+          <div>
+            <span className="display bg-[#ff2d78] px-3 py-1 text-sm tracking-wider">Team HQ</span>
+            <h2 className="display mt-4 text-5xl md:text-7xl">Line up like the professionals</h2>
+            <p className="mt-5 max-w-xl text-lg text-white/70">Build your match-day squad, manage training and nutrition, and keep every record in one place. Built for a coach with a phone and no assistant.</p>
+            <ul className="mt-8 grid gap-3 sm:grid-cols-2">
+              {tools.map(({ icon: Icon, t }) => (
+                <li key={t} className="flex items-center gap-3 border-l-4 border-[#00ff85] bg-[#17101c] px-4 py-3 font-semibold"><Icon className="size-5 text-[#00ff85]" />{t}</li>
+              ))}
+            </ul>
+            <p className="mt-6 flex items-center gap-2 text-sm text-white/60"><Smartphone className="size-4" /> Light on data. Made for mobile first.</p>
+          </div>
+        </div>
+      </section>
+
+      {/* PLAYER CARDS */}
+      <section id="players" className="bg-[#17101c] py-20">
+        <div className="mx-auto max-w-7xl px-5">
+          <Heading sub="Every registered player gets a profile and a rating that builds with each verified match. This is how a card will look.">Player cards</Heading>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {playerCards.map((p, k) => (
+              <div key={k} className="relative overflow-hidden rounded-t-3xl border border-[#00ff85]/30 bg-gradient-to-b from-[#3d0f4a] to-[#0d0710] shadow-xl transition hover:-translate-y-1 hover:border-[#00ff85]">
+                <div className="relative h-80">
+                  <Image src={p.img} alt="Football player photo, stock image used to show the card layout" fill sizes="(min-width:1024px) 300px, 50vw" className="object-cover" style={{ objectPosition: p.pp }} />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0d0710] via-transparent to-transparent" />
+                  <div className="absolute left-4 top-4 text-center leading-none">
+                    <div className="display text-5xl text-[#00ff85]">--</div>
+                    <div className="display mt-1 text-lg">{p.pos}</div>
+                  </div>
+                  <span className="display absolute right-3 top-3 bg-black/60 px-2 py-1 text-xs tracking-wider">Layout preview</span>
+                </div>
+                <div className="px-5 pb-5">
+                  <div className="display text-3xl">Your player</div>
+                  <div className="text-sm text-white/60">Your club · Your country</div>
+                  <div className="mt-4 grid grid-cols-3 gap-2 border-t border-white/15 pt-4 text-center">
+                    {["PAC", "SHO", "PAS", "DRI", "DEF", "PHY"].map((s) => (
+                      <div key={s}><div className="display text-xl text-[#00ff85]">--</div><div className="text-[10px] font-bold tracking-widest text-white/50">{s}</div></div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-10 text-center">
+            <a href="#register" className="display inline-flex items-center gap-2 border border-white/60 px-8 py-3 text-lg hover:border-[#00ff85] hover:text-[#00ff85]">Create your player profiles <ArrowRight className="size-5" /></a>
           </div>
         </div>
       </section>
 
       {/* MEMBERSHIP */}
-      <section id="membership" className="bg-[#2a0a33] py-24 text-white">
+      <section id="membership" className="py-20">
         <div className="mx-auto max-w-7xl px-5">
-          <p className="text-sm font-bold uppercase tracking-widest text-[#00ff85]">Membership</p>
-          <h2 className="display mt-3 max-w-3xl text-4xl md:text-6xl">Join free. Pay only to compete.</h2>
-          <div className="mt-12 grid gap-5 lg:grid-cols-3">
+          <Heading>Join free. Pay only to compete.</Heading>
+          <div className="grid gap-5 lg:grid-cols-3">
             {[
               { n: "Free membership", p: "Free", s: "for every club", perks: ["Club profile and public page", "Squad and player profiles", "Basic nutrition and training plans", "Fixtures, tables and rankings"], hot: false },
               { n: "Tournament entry", p: "Per event", s: "pay when you play", perks: ["Entry to local, national and international rounds", "Official results and ranking points", "Pay by mobile money or bank"], hot: true },
               { n: "Premium tools", p: "Optional", s: "for clubs that want more", perks: ["Advanced fitness and nutrition tools", "Sponsor pack and promoted profile", "Priority seeding and entry discounts"], hot: false },
             ].map((t) => (
-              <div key={t.n} className={cn("min-w-0 rounded-3xl p-6 sm:p-8", t.hot ? "bg-[#00ff85] text-[#2a0a33]" : "border border-white/15 bg-white/[0.05]")}>
-                <h3 className="text-lg font-bold">{t.n}</h3>
-                <p className="display mt-4 text-4xl sm:text-5xl">{t.p}</p>
-                <p className={cn("mt-1 text-sm", t.hot ? "text-[#2a0a33]/70" : "text-white/60")}>{t.s}</p>
-                <ul className="mt-6 space-y-3">
-                  {t.perks.map((x) => <li key={x} className="flex gap-2"><Check className="mt-1 size-4 shrink-0" />{x}</li>)}
-                </ul>
+              <div key={t.n} className={cn("min-w-0 p-8", t.hot ? "bg-[#00ff85] text-[#2a0a33]" : "border border-white/15 bg-[#17101c]")}>
+                <h3 className="display text-2xl">{t.n}</h3>
+                <p className="display mt-3 text-6xl">{t.p}</p>
+                <p className={cn("text-sm", t.hot ? "text-[#2a0a33]/70" : "text-white/60")}>{t.s}</p>
+                <ul className="mt-6 space-y-3">{t.perks.map((x) => <li key={x} className="flex gap-2"><Check className="mt-1 size-4 shrink-0" />{x}</li>)}</ul>
               </div>
             ))}
           </div>
-          <p className="mt-6 text-sm text-white/55">Final tournament fees and premium features will be confirmed before launch.</p>
+          <p className="mt-6 text-center text-sm text-white/50">Final tournament fees and premium features will be confirmed before launch.</p>
         </div>
       </section>
 
-      {/* SPONSORS */}
-      <section id="sponsors" className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-24 lg:grid-cols-2">
-        <div className="relative aspect-[3/2] overflow-hidden rounded-3xl">
-          <Image src={team} alt="A football team in black and white stripes posing for a group photo on a pitch" fill sizes="(min-width:1024px) 600px, 100vw" className="object-cover" />
-        </div>
-        <div>
-          <p className="text-sm font-bold uppercase tracking-widest text-[#ff2d78]">For sponsors and partners</p>
-          <h2 className="display mt-3 text-4xl md:text-5xl">Back the clubs the big leagues never see</h2>
-          <p className="mt-5 text-lg text-[#1b0a22]/70">Reach players, families and communities in three countries through tournaments, club pages and rankings. Sponsor a cup, a league or a single club.</p>
-          <a href="#register" className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#2a0a33] px-7 py-3.5 font-bold text-white hover:bg-[#3d0f4a]">Talk to us about sponsorship <ArrowRight className="size-5" /></a>
+      {/* PARTNERS */}
+      <section id="partners" className="bg-[#17101c] py-20">
+        <div className="mx-auto max-w-7xl px-5">
+          <Heading sub="Put your brand beside the clubs, players and communities who make football what it is.">Partner opportunities</Heading>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            {partners.map((p) => (
+              <div key={p.t} className="flex min-h-40 flex-col items-center justify-center border border-dashed border-white/25 p-5 text-center transition hover:border-[#00ff85]">
+                <Handshake className="mb-3 size-7 text-[#00ff85]" />
+                <div className="display text-2xl">{p.t}</div>
+                <div className="mt-1 text-sm text-white/60">{p.d}</div>
+                <div className="display mt-3 text-sm tracking-widest text-[#ff2d78]">Available</div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-10 text-center"><a href="#register" className="display inline-flex items-center gap-2 bg-[#00ff85] px-8 py-3 text-lg text-[#2a0a33] hover:bg-white">Become a partner <ArrowRight className="size-5" /></a></div>
         </div>
       </section>
 
-      {/* REGISTER CTA */}
-      <section id="register" className="relative isolate overflow-hidden text-white">
+      {/* REGISTER */}
+      <section id="register" className="relative isolate overflow-hidden">
         <Image src={team} alt="" fill sizes="100vw" className="-z-20 object-cover" />
         <div className="absolute inset-0 -z-10 bg-[#2a0a33]/90" />
-        <div className="mx-auto max-w-4xl px-5 py-28 text-center">
-          <h2 className="display text-4xl md:text-7xl">Put your club on the map</h2>
-          <p className="mx-auto mt-6 max-w-xl text-lg text-white/80">Registration is free in Malawi, Zambia and Zimbabwe. No contracts. No fees until you enter a tournament.</p>
-          <div className="mt-9 flex flex-wrap justify-center gap-3">
-            <Cta href="#register">Register your club free <ArrowRight className="size-5" /></Cta>
-          </div>
+        <div className="mx-auto max-w-4xl px-5 py-24 text-center">
+          <h2 className="display text-6xl md:text-8xl">Put your club on the map</h2>
+          <p className="mx-auto mt-5 max-w-xl text-lg text-white/80">Registration is free in Malawi, Zambia and Zimbabwe. No contracts. No fees until you enter a tournament.</p>
+          <a href="#register" className="display mt-8 inline-flex items-center gap-2 bg-[#00ff85] px-10 py-4 text-xl text-[#2a0a33] hover:bg-white">Register your club free <ArrowRight className="size-5" /></a>
         </div>
       </section>
 
-      <footer className="bg-[#1b0a22] py-12 text-white/65">
-        <div className="mx-auto flex max-w-7xl flex-col gap-6 px-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="display flex items-center gap-2 text-lg text-white"><Trophy className="size-5 text-[#00ff85]" />Southern<span className="text-[#00ff85]">League</span></div>
-          <p className="text-sm">Independent football for Malawi, Zambia and Zimbabwe. Placeholder name.</p>
-          <p className="text-xs">Photography via Pexels.</p>
+      {/* FOOTER */}
+      <footer className="border-t-2 border-[#ff2d78] bg-black">
+        <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="display flex items-start gap-2 text-2xl"><Trophy className="mt-0.5 size-6 text-[#00ff85]" />Southern<span className="text-[#00ff85]">League</span></div>
+          {cols.map(([h, items]) => (
+            <div key={h}>
+              <h3 className="display border-b-2 border-[#ff2d78] pb-2 text-xl">{h}</h3>
+              <ul className="mt-4 space-y-2 text-sm text-white/65">{items.map((x) => <li key={x}>{x}</li>)}</ul>
+            </div>
+          ))}
+        </div>
+        <div className="border-t border-white/10 py-5 text-center text-xs text-white/45">
+          © 2027 SouthernLeague (placeholder name). Independent football for Malawi, Zambia and Zimbabwe. Photography via Pexels.
         </div>
       </footer>
     </main>

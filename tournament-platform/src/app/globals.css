@@ -157,16 +157,11 @@
 }
 .display {
   font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
-  font-stretch: 125%;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: -0.015em;
+  letter-spacing: 0.005em;
   line-height: 0.95;
   text-wrap: balance;
 }
-@media (prefers-reduced-motion: reduce) {
-  * { scroll-behavior: auto !important; }
-}
 html { scroll-behavior: smooth; }
-
-@media (max-width: 640px) { .display { font-stretch: 110%; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
