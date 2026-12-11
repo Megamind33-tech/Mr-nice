@@ -56,7 +56,7 @@ async function Profile({ params }: Props) {
           </div>
           <div className="grid grid-cols-4 gap-6 text-center">
             {[[p.points % 1 ? p.points.toFixed(1) : p.points, "Points"], [p.goals, "Goals"], [p.assists, "Assists"], [p.clips, "Clips"]].map(([v, l]) => (
-              <div key={l as string}><div className="mk-h text-5xl">{v}</div><div className="text-xs font-bold uppercase tracking-widest text-black/70">{l}</div></div>
+              <div key={l as string}><div className="mk-h text-5xl">{v}</div><div className="text-xs font-bold uppercase tracking-widest opacity-70">{l}</div></div>
             ))}
           </div>
         </div>

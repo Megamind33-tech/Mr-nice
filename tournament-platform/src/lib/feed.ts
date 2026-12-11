@@ -4,7 +4,7 @@ import { getDb, schema as S } from "@/db";
 
 export type FeedClip = {
   id: string; videoId: string; storageKey: string; poster: string | null; startSec: number; endSec: number; caption: string;
-  likes: number; views: number; createdAt: Date; clubId: string; clubName: string; clubSlug: string; clubLogo: string | null; clubAccent: string;
+  likes: number; views: number; createdAt: Date; isPublic: boolean; clubId: string; clubName: string; clubSlug: string; clubLogo: string | null; clubAccent: string;
   players: { id: string; name: string; photoKey: string | null }[]; liked: boolean; followsClub: boolean;
 };
 
@@ -45,11 +45,11 @@ const cols = {
   clubId: S.clubs.id, clubName: S.clubs.name, clubSlug: S.clubs.slug, clubLogo: S.clubs.logoKey, clubAccent: S.clubs.accent,
 };
 
-async function query(where: SQL[], order: SQL[], limit: number) {
+async function query(where: SQL[], order: SQL[], limit: number, all = false) {
   const db = await getDb();
-  return db.select(cols).from(S.clips).innerJoin(S.matchVideos, eq(S.matchVideos.id, S.clips.videoId))
+  return db.select({ ...cols, isPublic: sql<boolean>`(${publicClip})` }).from(S.clips).innerJoin(S.matchVideos, eq(S.matchVideos.id, S.clips.videoId))
     .innerJoin(S.matches, eq(S.matches.id, S.matchVideos.matchId)).innerJoin(S.clubs, eq(S.clubs.id, S.clips.clubId))
-    .where(and(publicClip, ...where)).orderBy(...order).limit(limit);
+    .where(and(...(all ? [] : [publicClip]), ...where)).orderBy(...order).limit(limit);
 }
 
 /** The next clips for a viewer, best first, skipping ones already shown in this session. */
@@ -69,6 +69,7 @@ export async function getPlayerFeedClips(playerId: string, userId: string | null
   return hydrate(rows, userId);
 }
 
-export async function getVideoClips(videoId: string) {
-  return hydrate(await query([eq(S.clips.videoId, videoId)], [desc(S.clips.createdAt)], 50), null);
+/** Clips cut from a video. The owning club also sees clips held out of the feed (isPublic false). */
+export async function getVideoClips(videoId: string, own = false) {
+  return hydrate(await query([eq(S.clips.videoId, videoId)], [desc(S.clips.createdAt)], 50, own), null);
 }

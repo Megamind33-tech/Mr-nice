@@ -133,7 +133,7 @@ async function ClipMaker({ videoId, clubId, startAt }: { videoId: string; clubId
 }
 
 async function ClipStrip({ videoId, own }: { videoId: string; own: boolean }) {
-  const clips = await getVideoClips(videoId);
+  const clips = await getVideoClips(videoId, own);
   if (!clips.length) return null;
   return (
     <section className="mt-6" aria-label="Clips from this video">
@@ -144,6 +144,7 @@ async function ClipStrip({ videoId, own }: { videoId: string; own: boolean }) {
             <div className="flex aspect-[9/16] items-end bg-cover bg-center p-3" style={c.poster ? { backgroundImage: `linear-gradient(to top, rgba(0,0,0,.8), transparent 60%), url(/media/${c.poster})` } : undefined}>
               <span className="line-clamp-3 text-sm font-semibold">{c.caption}</span></div></Link>
           <p className="mt-1 text-xs text-black/55">{formatTime(c.startSec)} to {formatTime(c.endSec)} · {c.views} views</p>
+          {!c.isPublic && <p className="mk-h mt-1 inline-block bg-black/10 px-2 py-0.5 text-sm uppercase">Not in feed</p>}
           {own && <form action={deleteClip.bind(null, c.id)}><button className="text-xs text-black/55 underline hover:text-red-600">Delete clip</button></form>}
         </li>))}</ul>
     </section>
