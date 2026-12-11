@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { processVideo, removeDerivedFiles } from "@/lib/video-process";
+import { announceVideo } from "@/lib/notify";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { getUser } from "@/lib/auth";
@@ -77,7 +78,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/matches/[id
 
   const db = await getDb();
   const [row] = await db.insert(schema.matchVideos).values({ matchId: match.id, storageKey: key, mime: kind.mime, sizeBytes: total }).returning({ id: schema.matchVideos.id });
-  after(() => processVideo(row.id)); // length, poster and lower-resolution copies when ffmpeg is installed
+  after(async () => { await processVideo(row.id); await announceVideo(row.id); }); // length, poster and lower-resolution copies when ffmpeg is installed
   return json({ ok: true, videoId: row.id });
 }
 

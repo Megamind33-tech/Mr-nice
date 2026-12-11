@@ -16,7 +16,7 @@ import { clubVideoStats, countComments, getComments, getLikes, getPlayback, getS
 import { ageOn } from "@/lib/slug";
 import { BRAND } from "@/lib/brand";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; c?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const v = await getVideo((await params).id);
@@ -34,14 +34,16 @@ export default function WatchPage({ params, searchParams }: Props) {
 
 async function Watch({ params, searchParams }: Props) {
   const { id } = await params;
-  const startAt = Math.max(0, Math.min(Number((await searchParams).t) || 0, 6 * 3600));
+  const sp = await searchParams;
+  const startAt = Math.max(0, Math.min(Number(sp.t) || 0, 6 * 3600));
+  const csort = sp.c === "top" ? "top" : "new";
   const v = await getVideo(id);
   if (!v) notFound();
   const user = await getUser();
   const myClub = user ? await getClubByOwner(user.id) : null;
   const [scorers, siblings, more, stats, playback, likes, sub, comments, commentCount] = await Promise.all([
     getMatchPlayers(v.matchId), videosForMatch(v.matchId), listVideos({ clubId: v.clubId, excludeId: v.id, limit: 12 }), clubVideoStats(v.clubId),
-    getPlayback(v.id), getLikes(v.id, user?.id), getSubscription(v.clubId, user?.id), getComments(v.id), countComments(v.id),
+    getPlayback(v.id), getLikes(v.id, user?.id), getSubscription(v.clubId, user?.id), getComments(v.id, { userId: user?.id, sort: csort }), countComments(v.id),
   ]);
   const others = siblings.filter((s) => s.id !== v.id);
   const sameClubIds = new Set([...others, ...more].map((x) => x.id));
@@ -83,9 +85,10 @@ async function Watch({ params, searchParams }: Props) {
         </section>
 
         <section className="mt-8" aria-label="Comments">
-          <h2 className="mk-h mb-4 text-xl">{commentCount} comment{commentCount === 1 ? "" : "s"}</h2>
+          <div className="mb-4 flex items-center gap-5"><h2 className="mk-h text-xl">{commentCount} comment{commentCount === 1 ? "" : "s"}</h2>
+            <nav className="flex gap-3 text-sm" aria-label="Sort comments"><Link href={`/watch/${v.id}`} className={csort === "new" ? "font-semibold underline" : "text-black/55 hover:text-black"}>Newest</Link><Link href={`/watch/${v.id}?c=top`} className={csort === "top" ? "font-semibold underline" : "text-black/55 hover:text-black"}>Top</Link></nav></div>
           {user ? <CommentForm videoId={v.id} /> : <p className="mb-6 rounded-xl bg-[#f4f5ef] px-4 py-3 text-sm"><Link href="/login" className="font-semibold underline">Sign in</Link> or <Link href="/register" className="font-semibold underline">register your club free</Link> to comment.</p>}
-          <Comments comments={comments} viewerId={user?.id} videoOwnerId={myClub?.id === v.clubId ? user?.id : undefined} />
+          <Comments comments={comments} videoId={v.id} viewerId={user?.id} videoOwnerId={myClub?.id === v.clubId ? user?.id : undefined} />
         </section>
       </div>
 

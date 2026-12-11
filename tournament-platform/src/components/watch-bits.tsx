@@ -33,16 +33,17 @@ export function ShareButton() {
   );
 }
 
-export function CommentForm({ videoId }: { videoId: string }) {
+export function CommentForm({ videoId, parent, compact }: { videoId: string; parent?: string; compact?: boolean }) {
   const [state, action, pending] = useActionState(addComment.bind(null, videoId), undefined);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => { if (state?.values?.posted === "1") ref.current?.reset(); }, [state]);
   return (
-    <form ref={ref} action={action} className="mb-6 grid gap-2">
-      <label htmlFor="c-body" className="sr-only">Add a comment</label>
-      <textarea id="c-body" name="body" rows={2} maxLength={500} required placeholder="Add a comment" defaultValue={state?.error ? state.values?.body : ""} className="w-full rounded-xl border border-black/20 bg-[#f4f5ef] px-4 py-3 outline-none focus:border-black" />
+    <form ref={ref} action={action} className={compact ? "mt-2 grid gap-2" : "mb-6 grid gap-2"}>
+      {parent && <input type="hidden" name="parent" value={parent} />}
+      <label htmlFor={`c-body-${parent ?? "new"}`} className="sr-only">{parent ? "Write a reply" : "Add a comment"}</label>
+      <textarea id={`c-body-${parent ?? "new"}`} name="body" rows={2} maxLength={500} required placeholder={parent ? "Write a reply" : "Add a comment"} defaultValue={state?.error ? state.values?.body : ""} className="w-full rounded-xl border border-black/20 bg-[#f4f5ef] px-4 py-3 outline-none focus:border-black" />
       <div className="flex items-center gap-3">
-        <button disabled={pending} className="rounded-full bg-black px-5 py-2 text-sm font-semibold text-white hover:bg-[#c9f53b] hover:text-black disabled:opacity-60">{pending ? "Posting..." : "Comment"}</button>
+        <button disabled={pending} className="rounded-full bg-black px-5 py-2 text-sm font-semibold text-white hover:bg-[#c9f53b] hover:text-black disabled:opacity-60">{pending ? "Posting..." : parent ? "Reply" : "Comment"}</button>
         {state?.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
       </div>
     </form>

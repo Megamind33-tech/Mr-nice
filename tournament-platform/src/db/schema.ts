@@ -1,10 +1,14 @@
-import { bigint, boolean, date, integer, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, date, integer, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  /** Email me when a club I follow posts. Off via the link in each email or the notifications page. */
+  notifyEmails: boolean("notify_emails").notNull().default(true),
+  /** Secret in the one-click unsubscribe link of notification emails. */
+  notifyToken: uuid("notify_token").notNull().defaultRandom(),
 });
 
 /** Session id is the SHA-256 of the cookie token, so a leaked database cannot be used to sign in. */
@@ -104,6 +108,8 @@ export const matchVideos = pgTable("match_videos", {
   /** Server-side processing: none (not attempted) | processing | done | failed | unavailable (no ffmpeg on the server). */
   processing: text("processing").notNull().default("none"),
   sourceHeight: integer("source_height"),
+  /** Set when followers were told about this video, so it is announced once. */
+  notifiedAt: timestamp("notified_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -129,8 +135,29 @@ export const videoComments = pgTable("video_comments", {
   id: uuid("id").primaryKey().defaultRandom(),
   videoId: uuid("video_id").notNull().references(() => matchVideos.id, { onDelete: "cascade" }),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** Set for a reply. Replies attach to the top-level comment, so threads are one level deep. */
+  parentId: uuid("parent_id").references((): AnyPgColumn => videoComments.id, { onDelete: "cascade" }),
   body: text("body").notNull(),
   hidden: boolean("hidden").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const commentLikes = pgTable("comment_likes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  commentId: uuid("comment_id").notNull().references(() => videoComments.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [unique().on(t.commentId, t.userId)]);
+
+/** In-app notifications. kind: video | post | comment | reply. */
+export const notifications = pgTable("notifications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  body: text("body"),
+  href: text("href").notNull(),
+  readAt: timestamp("read_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

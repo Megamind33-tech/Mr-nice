@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { getUser } from "@/lib/auth";
+import { unreadCount } from "@/lib/notify";
 import { logout } from "@/app/actions/auth";
-import { ArrowRight, ArrowUpRight, ChevronDown, User } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bell, ChevronDown, User } from "lucide-react";
 import { BRAND } from "@/lib/brand";
 import { Mark } from "@/components/brand";
 import { cn } from "@/lib/utils";
@@ -58,8 +59,10 @@ function Guest() {
 async function Auth() {
   const user = await getUser();
   if (!user) return <Guest />;
+  const unread = await unreadCount(user.id);
   return (
     <>
+      <Link href="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="relative flex size-10 items-center justify-center rounded-full hover:bg-white/10"><Bell className="size-5" />{unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex min-w-5 items-center justify-center rounded-full bg-[#c9f53b] px-1 text-[11px] font-bold text-black">{unread > 99 ? "99+" : unread}</span>}</Link>
       <Link href="/dashboard" className={CTA}>Dashboard <ArrowRight className="size-4" /></Link>
       <form action={logout}><button className="rounded-xl px-3 py-2.5 text-[15px] text-white/80 hover:text-[#c9f53b]">Sign out</button></form>
     </>

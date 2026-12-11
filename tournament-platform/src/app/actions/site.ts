@@ -2,6 +2,8 @@
 
 import { and, eq, gt, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { notifyFollowers } from "@/lib/notify";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { requireClub } from "@/lib/guard";
@@ -41,7 +43,10 @@ export async function saveBranding(_p: FormState, fd: FormData) {
 
 export async function addPost(_p: FormState, fd: FormData) {
   return run(z.object({ title: z.string().trim().min(4, "Add a headline.").max(140), category: z.string().trim().min(2).max(24), body: z.string().trim().min(20, "Write at least a couple of sentences.").max(8000), imageKey: key }), fd,
-    async (club, d) => { await (await getDb()).insert(S.posts).values({ clubId: club.id, title: d.title, category: d.category, body: d.body, imageKey: d.imageKey || null }); });
+    async (club, d) => {
+      const [post] = await (await getDb()).insert(S.posts).values({ clubId: club.id, title: d.title, category: d.category, body: d.body, imageKey: d.imageKey || null }).returning({ id: S.posts.id });
+      after(() => notifyFollowers(club.id, { kind: "post", title: `${club.name}: ${d.title}`, body: d.body.slice(0, 160), href: `/clubs/${club.slug}/news/${post.id}` }));
+    });
 }
 export async function addProduct(_p: FormState, fd: FormData) {
   return run(z.object({ name: z.string().trim().min(2, "Name the product.").max(100), description: z.string().trim().max(1500), price, sizes: z.string().trim().max(60), imageKey: key }), fd,

@@ -8,10 +8,11 @@ import { requireAdmin } from "@/lib/admin";
 import { getClubByOwner } from "@/lib/data";
 import { getVideo } from "@/lib/library";
 import { tooMany } from "@/lib/rate";
+import { notifyUser } from "@/lib/notify";
 import { parseTime } from "@/lib/time";
 import type { FormState } from "./auth";
 
-const { videoLikes, clubSubscriptions, videoComments, videoChapters, matchVideos, matches } = schema;
+const { videoLikes, commentLikes, clubSubscriptions, videoComments, videoChapters, matchVideos, matches } = schema;
 const UUID = /^[0-9a-f-]{36}$/;
 const refresh = (videoId?: string) => { if (videoId) revalidatePath(`/watch/${videoId}`); revalidatePath("/subscriptions"); };
 
@@ -41,14 +42,41 @@ export async function addComment(videoId: string, _prev: FormState, fd: FormData
   const user = await getUser();
   if (!user) return { error: "Sign in to comment." };
   const body = String(fd.get("body") ?? "").trim();
+  const parentRaw = String(fd.get("parent") ?? "");
   if (body.length < 1) return { error: "Write a comment first." };
   if (body.length > 500) return { error: "Comments can be up to 500 characters.", values: { body } };
-  if (!(await getVideo(videoId))) return { error: "This video is not available." };
+  const video = await getVideo(videoId);
+  if (!video) return { error: "This video is not available." };
   if (await tooMany(`comment:${user.id}`, 10, 36e5)) return { error: "You are commenting very quickly. Please try again later.", values: { body } };
   const db = await getDb();
-  await db.insert(videoComments).values({ videoId, userId: user.id, body });
+  // Replies attach to the top-level comment, so threads stay one level deep.
+  let parentId: string | null = null; let parentAuthor: string | null = null;
+  if (parentRaw) {
+    const [p] = UUID.test(parentRaw) ? await db.select().from(videoComments).where(and(eq(videoComments.id, parentRaw), eq(videoComments.videoId, videoId), eq(videoComments.hidden, false))) : [];
+    if (!p) return { error: "That comment is no longer there.", values: { body } };
+    const [top] = p.parentId ? await db.select().from(videoComments).where(eq(videoComments.id, p.parentId)) : [p];
+    parentId = top.id; parentAuthor = p.userId;
+  }
+  await db.insert(videoComments).values({ videoId, userId: user.id, body, parentId });
+  const [me] = await db.select({ name: schema.clubs.name }).from(schema.clubs).where(eq(schema.clubs.ownerId, user.id));
+  const who = me?.name ?? "Someone";
+  const href = `/watch/${videoId}`;
+  if (parentAuthor && parentAuthor !== user.id) await notifyUser(parentAuthor, { kind: "reply", title: `${who} replied to your comment`, body, href });
+  const [owner] = await db.select({ ownerId: schema.clubs.ownerId }).from(schema.clubs).where(eq(schema.clubs.id, video.clubId));
+  if (owner && owner.ownerId !== user.id && owner.ownerId !== parentAuthor) await notifyUser(owner.ownerId, { kind: "comment", title: `${who} ${parentId ? "replied on" : "commented on"} your video`, body, href });
   refresh(videoId);
   return { values: { posted: "1" } };
+}
+
+export async function toggleCommentLike(commentId: string) {
+  const user = await getUser();
+  if (!user || !UUID.test(commentId)) return;
+  const db = await getDb();
+  const [cm] = await db.select({ id: videoComments.id, videoId: videoComments.videoId }).from(videoComments).where(and(eq(videoComments.id, commentId), eq(videoComments.hidden, false)));
+  if (!cm) return;
+  const del = await db.delete(commentLikes).where(and(eq(commentLikes.commentId, commentId), eq(commentLikes.userId, user.id))).returning({ id: commentLikes.id });
+  if (del.length === 0) await db.insert(commentLikes).values({ commentId, userId: user.id }).onConflictDoNothing();
+  refresh(cm.videoId);
 }
 
 /** The author, the club that owns the video, or a platform admin may remove a comment. */

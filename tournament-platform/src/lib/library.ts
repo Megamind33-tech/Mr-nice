@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, schema } from "@/db";
 
@@ -100,7 +100,7 @@ export async function listCompetitions() {
 }
 
 // ---------- Engagement: renditions, chapters, likes, comments, subscriptions ----------
-const { videoRenditions: vr, videoChapters: vc, videoComments: vm, videoLikes: vl, clubSubscriptions: cs, users: u } = schema;
+const { videoRenditions: vr, videoChapters: vc, videoComments: vm, videoLikes: vl, commentLikes: cl, clubSubscriptions: cs, users: u } = schema;
 
 export async function getPlayback(videoId: string) {
   const db = await getDb();
@@ -125,12 +125,26 @@ export async function getSubscription(clubId: string, userId?: string) {
   return { count: n, subscribed };
 }
 
-export type LibComment = { id: string; body: string; createdAt: Date; userId: string; clubName: string; clubSlug: string; clubAccent: string; clubLogo: string | null };
-export async function getComments(videoId: string, limit = 100): Promise<LibComment[]> {
+export type LibComment = { id: string; parentId: string | null; body: string; createdAt: Date; userId: string; clubName: string; clubSlug: string; clubAccent: string; clubLogo: string | null; likes: number; liked: boolean; replies: LibComment[] };
+/** Top-level comments with their replies (one level), each with like counts. Newest first, or most liked first. */
+export async function getComments(videoId: string, o: { userId?: string; sort?: "new" | "top" } = {}): Promise<LibComment[]> {
   const db = await getDb();
-  return db.select({ id: vm.id, body: vm.body, createdAt: vm.createdAt, userId: vm.userId, clubName: c.name, clubSlug: c.slug, clubAccent: c.accent, clubLogo: c.logoKey })
+  const rows = await db.select({ id: vm.id, parentId: vm.parentId, body: vm.body, createdAt: vm.createdAt, userId: vm.userId, clubName: c.name, clubSlug: c.slug, clubAccent: c.accent, clubLogo: c.logoKey })
     .from(vm).innerJoin(u, eq(u.id, vm.userId)).innerJoin(c, eq(c.ownerId, u.id))
-    .where(and(eq(vm.videoId, videoId), eq(vm.hidden, false), eq(c.suspended, false))).orderBy(desc(vm.createdAt)).limit(limit);
+    .where(and(eq(vm.videoId, videoId), eq(vm.hidden, false), eq(c.suspended, false))).orderBy(desc(vm.createdAt)).limit(400);
+  const ids = rows.map((r) => r.id);
+  const counts = new Map<string, number>(); const mine = new Set<string>();
+  if (ids.length) {
+    for (const r of await db.select({ id: cl.commentId, n: sql<number>`count(*)::int` }).from(cl).where(inArray(cl.commentId, ids)).groupBy(cl.commentId)) counts.set(r.id, r.n);
+    if (o.userId) for (const r of await db.select({ id: cl.commentId }).from(cl).where(and(inArray(cl.commentId, ids), eq(cl.userId, o.userId)))) mine.add(r.id);
+  }
+  const all: LibComment[] = rows.map((r) => ({ ...r, likes: counts.get(r.id) ?? 0, liked: mine.has(r.id), replies: [] }));
+  const byId = new Map(all.map((x) => [x.id, x]));
+  const top: LibComment[] = [];
+  for (const x of all) { const p = x.parentId ? byId.get(x.parentId) : null; if (p) p.replies.push(x); else if (!x.parentId) top.push(x); }
+  for (const t of top) t.replies.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()); // replies read oldest first
+  if (o.sort === "top") top.sort((a, b) => b.likes - a.likes || b.createdAt.getTime() - a.createdAt.getTime());
+  return top;
 }
 export async function countComments(videoId: string) {
   const db = await getDb();
