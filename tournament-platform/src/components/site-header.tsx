@@ -35,7 +35,7 @@ export function SiteHeader() {
           <Link href="/clubs" className="hover:text-[#00ff85]">Clubs</Link>
           <Link href="/live" className="hover:text-[#ff2d78]">Live</Link>
           <Link href="/players" className="hover:text-[#00ff85]">Player market</Link>
-          <Link href="/#tournaments" className="hover:text-[#00ff85]">Tournaments</Link>
+          <Link href="/tournaments" className="hover:text-[#00ff85]">Tournaments</Link>
         </nav>
         <div className="flex items-center gap-4">
           <Suspense fallback={<GuestLinks />}><AuthLinks /></Suspense>

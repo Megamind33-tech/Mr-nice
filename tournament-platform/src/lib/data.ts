@@ -127,7 +127,7 @@ export async function getLeaderboard(opts: { position?: string; openOnly?: boole
     join clubs c on c.id = p.club_id
     left join match_players mp on mp.player_id = p.id
     left join matches m on m.id = mp.match_id
-    left join lateral (select count(*) as n from match_videos mv where mv.match_id = m.id) v on true
+    left join lateral (select count(*) as n from match_videos mv where mv.match_id = m.id and not mv.hidden) v on true
     where ${sql.join(where, sql` and `)}
     group by p.id, c.id
     order by points desc, goals desc, p.name asc
@@ -148,7 +148,7 @@ export async function getPlayerClips(playerId: string) {
   const out = [];
   for (const r of rows) {
     if (r.match.status === "disputed" || !videoIsPublic(r.match)) continue;
-    const vids = await getMatchVideos(r.match.id);
+    const vids = (await getMatchVideos(r.match.id)).filter((v) => !v.hidden);
     if (vids.length) out.push({ ...r, videoKey: vids[0].storageKey });
   }
   return out;

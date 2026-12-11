@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { Menu } from "lucide-react";
+import { NewsletterForm } from "./newsletter";
 import { ReportButton } from "@/components/report-button";
 import { PoweredBy } from "@/components/club-templates/powered-by";
 import { BRAND } from "@/lib/brand";
@@ -68,13 +69,14 @@ function Footer({ club, skin }: { club: SiteClub; skin: SkinId }) {
   );
   return (
     <footer style={{ background: bg, color: "#fff" }}>
+      <div className="border-b border-white/10"><Wrap className="grid items-center gap-4 py-8 md:grid-cols-2"><div><h3 style={D(skin)} className="text-2xl">Stay up to date with {club.name}</h3><p className="text-sm text-white/65">News, fixtures and offers by email. Unsubscribe any time.</p></div><NewsletterForm clubId={club.id} /></Wrap></div>
       <Wrap className="grid gap-10 py-14 md:grid-cols-4 [&_h3]:border-[var(--accent)]">
         <div className="space-y-4"><Crest club={club} size={72} /><p style={D(skin)} className="text-2xl">{club.name}</p>{club.tagline && <p className="text-sm text-white/70">{club.tagline}</p>}<Socials club={club} /></div>
         {col("Club", [["/news", "News"], ["/team", "The team"], ["/contact", "About the club"]])}
         {col("Fans", [["/tickets", "Tickets"], ["/shop", "Club shop"], ["/support", "Support the club"]])}
         <div><h3 style={D(skin)} className="mb-3 border-b-2 pb-2 text-xl">Contact</h3><ul className="space-y-1.5 text-sm text-white/75">{club.address && <li>{club.address}</li>}{club.email && <li><a className="hover:text-white" href={`mailto:${club.email}`}>{club.email}</a></li>}{club.phone && <li>{club.phone}</li>}{!club.address && !club.email && !club.phone && <li>Contact details coming soon.</li>}</ul></div>
       </Wrap>
-      <div className="border-t border-white/10"><Wrap className="flex flex-wrap items-center justify-between gap-3 py-5 text-xs text-white/55"><span>&copy; {new Date().getFullYear()} {club.name}. All rights reserved.</span><span className="flex items-center gap-5"><ReportButton type="club" id={club.id} /><Link href="/register" className="hover:text-white">Get a free club website on {BRAND.name}</Link><PoweredBy /></span></Wrap></div>
+      <div className="border-t border-white/10"><Wrap className="flex flex-wrap items-center justify-between gap-3 py-5 text-xs text-white/55"><span>&copy; {new Date().getFullYear()} {club.name}. All rights reserved.</span><span className="flex items-center gap-5"><ReportButton type="club" id={club.id} />{!club.premium && <><Link href="/register" className="hover:text-white">Get a free club website on {BRAND.name}</Link><PoweredBy /></>}</span></Wrap></div>
     </footer>
   );
 }

@@ -1,4 +1,4 @@
-import { bigint, boolean, date, integer, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, date, integer, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -41,6 +41,9 @@ export const clubs = pgTable("clubs", {
   currency: text("currency").notNull().default("USD"),
   /** Set by platform admins after a confirmed report. A suspended club's site and listings disappear. */
   suspended: boolean("suspended").notNull().default(false),
+  /** Premium custom domain: set by the club, activated only after DNS verification on a premium plan. */
+  domainToken: text("domain_token"),
+  domainVerified: boolean("domain_verified").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -90,6 +93,8 @@ export const matchVideos = pgTable("match_videos", {
   storageKey: text("storage_key").notNull().unique(),
   mime: text("mime").notNull(),
   sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+  /** Taken down by a platform admin: no longer served to anyone but the posting club. */
+  hidden: boolean("hidden").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -252,4 +257,53 @@ export const emails = pgTable("emails", {
   body: text("body").notNull(),
   status: text("status").notNull().default("queued"), // queued | sent | failed
   createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const subscribers = pgTable("subscribers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [unique().on(t.clubId, t.email)]);
+
+/** Any registered club can organise a tournament. Format is a single-elimination knockout or a round-robin league. */
+export const tournaments = pgTable("tournaments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organiserId: uuid("organiser_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  format: text("format").notNull(), // knockout | league
+  description: text("description"),
+  startsOn: date("starts_on"),
+  location: text("location"),
+  entryFeeCents: integer("entry_fee_cents").notNull().default(0),
+  currency: text("currency").notNull().default("USD"),
+  maxTeams: integer("max_teams").notNull().default(16),
+  payInstructions: text("pay_instructions"),
+  status: text("status").notNull().default("open"), // open | running | done
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const tournamentEntries = pgTable("tournament_entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tournamentId: uuid("tournament_id").notNull().references(() => tournaments.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  /** requested -> accepted (organiser) -> paid is tracked separately so free events skip it. */
+  status: text("status").notNull().default("requested"), // requested | accepted | rejected
+  paid: boolean("paid").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [unique().on(t.tournamentId, t.clubId)]);
+
+export const tournamentMatches = pgTable("tournament_matches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tournamentId: uuid("tournament_id").notNull().references(() => tournaments.id, { onDelete: "cascade" }),
+  round: integer("round").notNull(),
+  slot: integer("slot").notNull(),
+  homeId: uuid("home_id").references(() => clubs.id, { onDelete: "set null" }),
+  awayId: uuid("away_id").references(() => clubs.id, { onDelete: "set null" }),
+  homeGoals: integer("home_goals"),
+  awayGoals: integer("away_goals"),
+  /** Knockout draw after extra time: the organiser records who won on penalties. */
+  winnerId: uuid("winner_id").references(() => clubs.id, { onDelete: "set null" }),
+  playOn: date("play_on"),
+  done: boolean("done").notNull().default(false),
 });

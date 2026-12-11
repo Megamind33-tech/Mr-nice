@@ -3,11 +3,11 @@ import { useActionState } from "react";
 import { Flag } from "lucide-react";
 import { reportTarget } from "@/app/actions/report";
 
-export function ReportButton({ type, id, className = "" }: { type: "club" | "player"; id: string; className?: string }) {
+export function ReportButton({ type, id, className = "" }: { type: "club" | "player" | "match"; id: string; className?: string }) {
   const [state, action, pending] = useActionState(reportTarget.bind(null, type, id), undefined);
   return (
     <details className={`group text-sm ${className}`}>
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 underline-offset-2 hover:underline"><Flag className="size-3.5" /> Report</summary>
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 underline-offset-2 hover:underline"><Flag className="size-3.5" /> {type === "match" ? "Report this footage" : "Report"}</summary>
       <div className="mt-2 w-72 border border-white/15 bg-[#17101c] p-4 text-white">
         {state?.values?.sent ? <p role="status">Thank you. Our team will review this report.</p> : (
           <form action={action} className="grid gap-3">

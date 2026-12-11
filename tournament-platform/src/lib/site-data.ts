@@ -91,3 +91,21 @@ export async function getClubLiveList(clubId: string) {
   const db = await getDb();
   return db.select().from(S.liveMatches).where(eq(S.liveMatches.clubId, clubId)).orderBy(desc(S.liveMatches.startsAt)).limit(30);
 }
+
+export async function getTournaments() {
+  const db = await getDb();
+  const rows = await db.select({ t: S.tournaments, org: S.clubs.name, orgSlug: S.clubs.slug, teams: sql<number>`(select count(*)::int from tournament_entries e where e.tournament_id = ${S.tournaments.id} and e.status <> 'rejected')` })
+    .from(S.tournaments).innerJoin(S.clubs, eq(S.clubs.id, S.tournaments.organiserId)).where(eq(S.clubs.suspended, false)).orderBy(desc(S.tournaments.createdAt)).limit(60);
+  return rows;
+}
+export async function getTournament(id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const db = await getDb();
+  const [t] = await db.select().from(S.tournaments).where(eq(S.tournaments.id, id));
+  if (!t) return null;
+  const entries = await db.select({ e: S.tournamentEntries, name: S.clubs.name, slug: S.clubs.slug, accent: S.clubs.accent, logoKey: S.clubs.logoKey })
+    .from(S.tournamentEntries).innerJoin(S.clubs, eq(S.clubs.id, S.tournamentEntries.clubId)).where(eq(S.tournamentEntries.tournamentId, id)).orderBy(asc(S.tournamentEntries.createdAt));
+  const matches = await db.select().from(S.tournamentMatches).where(eq(S.tournamentMatches.tournamentId, id)).orderBy(asc(S.tournamentMatches.round), asc(S.tournamentMatches.slot));
+  const [org] = await db.select({ name: S.clubs.name, slug: S.clubs.slug }).from(S.clubs).where(eq(S.clubs.id, t.organiserId));
+  return { t, entries, matches, org };
+}

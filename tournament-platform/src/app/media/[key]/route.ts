@@ -26,7 +26,7 @@ export async function GET(request: Request, ctx: RouteContext<"/media/[key]">) {
   const match = await getMatch(video.matchId);
   if (!match) return new Response("Not found", { status: 404 });
 
-  let isPublic = videoIsPublic(match);
+  let isPublic = videoIsPublic(match) && !video.hidden;
   if (!isPublic) {
     // Restricted footage (minors without guardian consent): only the posting club may watch it.
     const user = await getUser();

@@ -42,3 +42,12 @@ The brand name lives in `src/lib/brand.ts`.
 - Players have photos (uploaded from the dashboard) and the landing page shows real top players once results with video exist.
 - Safety: sign-in, sign-up, password-reset and report spam limits; public "Report" on players and club sites; admin queue at `/admin` for emails listed in `ADMIN_EMAILS` (hide a player, suspend a club); disputed results can be sent back for confirmation after the clubs agree the score.
 - Email: password reset and order emails are recorded in the `emails` table and sent through Resend only when `RESEND_API_KEY` and `EMAIL_FROM` are set (plus `APP_URL`); otherwise they stay "queued". Email verification at sign-up is not built.
+
+## Tournaments, ratings, moderation, newsletter, domains, storage
+
+- **Tournaments** (`/tournaments`): any club organises a knockout cup or a league, other clubs enter, the organiser starts it and fixtures are drawn automatically (seeded by club rating; byes handled; league by round robin). The organiser records results; knockout winners advance (draws need a penalty winner); the league table and champions are calculated. Entry fees are tracked (organiser marks paid) but **no online payment**.
+- **Club ratings**: Elo (start 1000, K 32, larger wins move it more) from opponent-confirmed results between registered clubs and finished tournament matches. Shown on the Clubs page and each club's About page. Player ratings are not built.
+- **Footage moderation**: "Report this footage" on match pages. Three open reports hide the footage from the public automatically; admins (`/admin`) restore or remove it. Hidden footage earns no ranking points. The posting club still sees it.
+- **Newsletter**: fans subscribe in the club site footer; clubs send from the dashboard (3 per day, unsubscribe link included). Messages are recorded and only delivered once an email provider is configured.
+- **Custom domains** (premium): `club.<ROOT_DOMAIN>` works for every club; a premium club connects its own domain and verifies it with a DNS TXT record. A proxy routes the host to the club site. TLS certificates and DNS for the platform and customer domains must be provided by your hosting setup (for example a platform that issues certificates on demand). Premium is granted by an admin until payments exist.
+- **Cloud storage**: set `S3_BUCKET` (and the other `S3_*` variables) to store images and videos in any S3-compatible bucket; otherwise local disk is used. Tested against an S3 mock, not yet against a live Cloudflare R2 bucket.

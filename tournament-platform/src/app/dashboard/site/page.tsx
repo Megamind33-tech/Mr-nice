@@ -10,13 +10,19 @@ import { getClubByOwner } from "@/lib/data";
 import { getCampaigns, getOrders, getPosts, getProducts, getSponsors, getTicketEvents, money, parseSocial } from "@/lib/site-data";
 import { addCampaign, addPost, addProduct, addSponsor, addTicketEvent, removeItem, saveBranding, setOrderStatus } from "@/app/actions/site";
 import { cn } from "@/lib/utils";
+import { removeDomain, setDomain, verifyDomain } from "@/app/actions/domain";
+import { BRAND as B2 } from "@/lib/brand";
+import { sendNewsletter } from "@/app/actions/newsletter";
+import { emailConfigured } from "@/lib/email";
+import { getDb, schema } from "@/db";
+import { eq } from "drizzle-orm";
 import { BRAND } from "@/lib/brand";
 import { getClubLiveList } from "@/lib/site-data";
 import { addLiveEvent, bumpScore, createLive, removeLive, setLiveStatus, updateStreams } from "@/app/actions/live";
 
 export const metadata: Metadata = { title: "Club website manager" };
 type Props = { searchParams: Promise<{ tab?: string }> };
-const TABS = [["branding", "Branding"], ["news", "News"], ["shop", "Shop"], ["tickets", "Tickets"], ["giving", "Donations"], ["live", "Live"], ["sponsors", "Sponsors"], ["orders", "Orders"]] as const;
+const TABS = [["branding", "Branding"], ["news", "News"], ["shop", "Shop"], ["tickets", "Tickets"], ["giving", "Donations"], ["domain", "Domain"], ["live", "Live"], ["newsletter", "Newsletter"], ["sponsors", "Sponsors"], ["orders", "Orders"]] as const;
 
 export default function Page({ searchParams }: Props) {
   return (
@@ -38,6 +44,7 @@ async function Manager({ searchParams }: Pick<Props, "searchParams">) {
   const tab = (await searchParams).tab ?? "branding";
   const soc = parseSocial(club.social);
   const cur = club.currency;
+  const subs = tab === "newsletter" ? await (await getDb()).select().from(schema.subscribers).where(eq(schema.subscribers.clubId, club.id)) : [];
 
   return (
     <main className="mx-auto max-w-6xl px-5 py-12">
@@ -102,6 +109,22 @@ async function Manager({ searchParams }: Pick<Props, "searchParams">) {
               </div>
             </Panel>))}
         </div>}
+
+        {tab === "newsletter" && (
+          <div className="grid gap-8 lg:grid-cols-2"><Panel title={`Send a newsletter (${subs.length} subscribers)`}>
+            {!emailConfigured() && <p className="mb-4 border-l-4 border-[#ff2d78] bg-[#ff2d78]/10 p-3 text-sm">Email delivery is not connected yet, so messages are saved but not delivered. The platform owner needs to add an email provider key.</p>}
+            <ActionForm action={sendNewsletter} submit="Send to subscribers"><Field label="Subject" name="subject" required /><Area name="message" label="Message" rows={8} /></ActionForm></Panel>
+            <Panel title="Subscribers">{subs.length === 0 ? <p className="text-white/60">Fans subscribe from the form in your website footer.</p> : <ul className="max-h-96 divide-y divide-white/10 overflow-auto">{subs.map((s) => <li key={s.id} className="py-2 text-sm">{s.email}</li>)}</ul>}</Panel></div>)}
+
+        {tab === "domain" && <div className="grid gap-8 lg:grid-cols-2">
+          <Panel title="Your free address"><p className="text-lg">{club.slug}.{process.env.ROOT_DOMAIN ?? B2.domain}</p><p className="mt-2 text-sm text-white/60">Included for every club. Your site also carries a small &ldquo;Powered by {B2.name}&rdquo; badge.</p></Panel>
+          <Panel title="Premium: your own domain">
+            {club.plan !== "premium" ? <p className="text-white/75">Your own domain (for example www.yourclub.com), no {B2.name} badge and priority placement are part of the Premium plan. Online upgrade is not connected yet. To switch to Premium now, contact the {B2.name} team.</p> : club.customDomain ? (
+              <div className="grid gap-4"><p>Domain: <b>{club.customDomain}</b> · {club.domainVerified ? <span className="text-[#00ff85]">Verified and live</span> : <span className="text-[#ff2d78]">Not verified yet</span>}</p>
+                {!club.domainVerified && <div className="border-l-4 border-white/30 bg-white/5 p-4 text-sm text-white/80">At your domain provider add: <ol className="mt-2 list-decimal space-y-1 pl-5"><li>A <b>TXT</b> record on <code>_rondo-verify.{club.customDomain}</code> with the value <code className="break-all">{club.domainToken}</code></li><li>A <b>CNAME</b> record for <code>{club.customDomain}</code> pointing to <code>cname.{process.env.ROOT_DOMAIN ?? B2.domain}</code> (or an A record to the address we give you)</li></ol>DNS changes can take up to a few hours.</div>}
+                <div className="flex gap-3"><form action={verifyDomain}><button className="display bg-[#00ff85] px-5 py-2.5 text-lg text-[#2a0a33]">Check now</button></form><form action={removeDomain}><button className="px-3 py-2.5 text-sm text-white/60 underline">Remove domain</button></form></div></div>
+            ) : <ActionForm action={setDomain} submit="Connect domain"><Field label="Your domain" name="domain" placeholder="www.yourclub.com" required /></ActionForm>}
+          </Panel></div>}
 
         {tab === "sponsors" && <div className="grid gap-8 lg:grid-cols-2"><Panel title="Add a sponsor"><ActionForm action={addSponsor} submit="Add sponsor"><Field label="Sponsor name" name="name" required /><Field label="Website" name="url" placeholder="https://" /><ImagePicker name="logoKey" label="Logo" /></ActionForm></Panel>
           <Panel title="Sponsors">{(await getSponsors(club.id)).map((s) => <div key={s.id} className="flex items-center justify-between gap-3 border-b border-white/10 py-3"><span>{s.name}</span><Del kind="sponsors" id={s.id} /></div>)}</Panel></div>}

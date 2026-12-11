@@ -269,8 +269,8 @@ export default function Home() {
                   <p className="mt-1 text-sm text-white/60">{s.d}</p>
                 </div>
                 <div className="flex">
-                  <div className="flex-1 bg-[#2a0a33] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white/70">Dates to be announced</div>
-                  <div className="display bg-[#ff2d78] px-5 py-3 text-base">Opening soon</div>
+                  <div className="flex-1 bg-[#2a0a33] px-5 py-3 text-xs font-semibold uppercase tracking-wider text-white/70">Run by clubs, open to all</div>
+                  <Link href="/tournaments" className="display bg-[#ff2d78] px-5 py-3 text-base hover:bg-white hover:text-black">Browse</Link>
                 </div>
               </div>
             ))}

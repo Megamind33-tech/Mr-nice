@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { ArrowRight, Shield } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { listClubs } from "@/lib/data";
+import { getRatings } from "@/lib/elo";
 import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = { title: `Clubs | ${BRAND.name}` };
@@ -15,7 +16,7 @@ export default function ClubsPage() {
       <SiteHeader />
       <main className="mx-auto max-w-7xl px-5 py-14">
         <h1 className="display text-6xl">Clubs</h1>
-        <p className="mt-3 max-w-xl text-white/65">Every club registered on {BRAND.name} has its own free website.</p>
+        <p className="mt-3 max-w-xl text-white/65">Every club registered on {BRAND.name} has its own free website. Clubs are ordered by Elo rating, built from confirmed results and tournament matches.</p>
         <Suspense fallback={<p className="mt-10 text-white/60">Loading clubs...</p>}><Directory /></Suspense>
       </main>
     </div>
@@ -24,7 +25,8 @@ export default function ClubsPage() {
 
 async function Directory() {
   await connection(); // always read the live database at request time, never at build
-  const clubs = await listClubs();
+  const [list, ratings] = await Promise.all([listClubs(), getRatings()]);
+  const clubs = [...list].sort((a, b) => (ratings.get(b.id)?.rating ?? 1000) - (ratings.get(a.id)?.rating ?? 1000));
   if (clubs.length === 0) {
     return (
       <div className="mt-10 border border-dashed border-white/25 p-10 text-center">
@@ -42,6 +44,7 @@ async function Directory() {
             <span className="flex size-14 items-center justify-center rounded-full" style={{ background: c.accent, color: "#2a0a33" }}><Shield className="size-7" /></span>
             <span className="display mt-4 text-3xl">{c.name}</span>
             <span className="mt-1 text-sm text-white/60">{[c.city, c.country].filter(Boolean).join(", ") || "Independent club"}</span>
+            <span className="mt-4 flex items-baseline gap-2 border-t border-white/10 pt-3"><b className="display text-3xl text-[#00ff85]">{Math.round(ratings.get(c.id)?.rating ?? 1000)}</b><span className="text-xs uppercase tracking-widest text-white/50">{(ratings.get(c.id)?.games ?? 0) > 0 ? `Rating · ${ratings.get(c.id)!.games} rated games` : "Unrated"}</span></span>
           </Link>
         </li>
       ))}

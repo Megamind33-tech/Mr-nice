@@ -19,3 +19,5 @@ export async function sendEmail(to: string, subject: string, body: string) {
     await db.update(schema.emails).set({ status: res.ok ? "sent" : "failed" }).where(eq(schema.emails.id, row.id));
   } catch { /* swallow: see above */ }
 }
+
+export const emailConfigured = () => Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);

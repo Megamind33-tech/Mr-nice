@@ -3,7 +3,7 @@ import type { Social } from "@/lib/site-data";
 export type SiteClub = {
   id: string; name: string; slug: string; about: string | null; city: string | null; country: string | null; accent: string; skin: string;
   tagline: string | null; logoKey: string | null; heroKey: string | null; email: string | null; phone: string | null; address: string | null;
-  social: Social; currency: string; payInstructions: string | null;
+  social: Social; currency: string; payInstructions: string | null; premium?: boolean;
 };
 export const img = (key: string | null | undefined, fallback: string) => (key ? `/media/${key}` : fallback);
 export const STOCK = { hero: "/img/team.jpg", hero2: "/img/hero-striker.jpg", pitch: "/img/dust-pitch.jpg", training: "/img/training.jpg", women: "/img/womens-match.jpg", girl: "/img/girl-ball.jpg", player: "/img/player-ghana.jpg" };

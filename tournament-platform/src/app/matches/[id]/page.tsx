@@ -7,6 +7,7 @@ import { SiteHeader } from "@/components/site-header";
 import { DeleteVideoButton, VideoUploader } from "@/components/video-uploader";
 import { getUser } from "@/lib/auth";
 import { getClubByOwner, getClubNames, getMatch, getMatchPlayers, getMatchVideos, videoIsPublic } from "@/lib/data";
+import { ReportButton } from "@/components/report-button";
 import { confirmResult } from "@/app/actions/match";
 import { ageOn } from "@/lib/slug";
 import { BRAND } from "@/lib/brand";
@@ -43,7 +44,9 @@ async function Match({ params }: Props) {
   const isOpponent = !!myClub && myClub.id === match.opponentClubId;
 
   const ids = [match.clubId, ...(match.opponentClubId ? [match.opponentClubId] : [])];
-  const [names, videos, scorers] = await Promise.all([getClubNames(ids), getMatchVideos(match.id), getMatchPlayers(match.id)]);
+  const [names, allVideos, scorers] = await Promise.all([getClubNames(ids), getMatchVideos(match.id), getMatchPlayers(match.id)]);
+  const videos = isOwner ? allVideos : allVideos.filter((v) => !v.hidden);
+  const underReview = allVideos.some((v) => v.hidden);
   const home = names.get(match.clubId);
   const opp = match.opponentClubId ? names.get(match.opponentClubId) : null;
   const st = STATUS[match.status as keyof typeof STATUS] ?? STATUS.unverified;
@@ -70,6 +73,9 @@ async function Match({ params }: Props) {
         <span className={`display inline-flex items-center gap-2 px-3 py-1.5 text-lg ${st.cls}`}><StIcon className="size-5" />{st.label}</span>
         {videos.length > 0 && <span className="display inline-flex items-center gap-2 border border-[#00ff85]/60 px-3 py-1.5 text-lg text-[#00ff85]"><BadgeCheck className="size-5" />Video evidence</span>}
       </div>
+
+      {isOwner && underReview && <p className="mt-4 border-l-4 border-[#ff2d78] bg-[#ff2d78]/10 px-4 py-3 text-sm">Some footage on this match is hidden from the public while our team reviews a report.</p>}
+      {videos.length > 0 && <ReportButton type="match" id={match.id} className="mt-3 text-white/55" />}
 
       {isOpponent && match.status === "unverified" && (
         <div className="mt-6 border border-[#00ff85]/40 bg-[#00ff85]/10 p-5">
