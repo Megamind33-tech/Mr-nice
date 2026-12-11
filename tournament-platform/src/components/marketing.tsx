@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { getUser } from "@/lib/auth";
 import { unreadCount } from "@/lib/notify";
 import { logout } from "@/app/actions/auth";
-import { ArrowRight, ArrowUpRight, Bell, ChevronDown, User } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bell, ChevronDown, LogOut, User } from "lucide-react";
 import { BRAND } from "@/lib/brand";
 import { Mark } from "@/components/brand";
 import { cn } from "@/lib/utils";
@@ -49,7 +49,7 @@ const MENUS: { label: string; items: Item[] }[] = [
   ] },
 ];
 
-const CTA = "inline-flex items-center gap-2 rounded-xl bg-[#c9f53b] px-5 py-2.5 text-[15px] font-medium text-black hover:bg-white";
+const CTA = "inline-flex items-center gap-2 rounded-xl bg-[#c9f53b] px-4 py-2.5 sm:px-5 text-[15px] font-medium text-black hover:bg-white";
 function Guest() {
   return (
     <>
@@ -66,8 +66,8 @@ async function Auth() {
   return (
     <>
       <Link href="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} className="relative flex size-10 items-center justify-center rounded-full hover:bg-white/10"><Bell className="size-5" />{unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex min-w-5 items-center justify-center rounded-full bg-[#c9f53b] px-1 text-[11px] font-bold text-black">{unread > 99 ? "99+" : unread}</span>}</Link>
-      <Link href="/dashboard" className={CTA}>Dashboard <ArrowRight className="size-4" /></Link>
-      <form action={logout}><button className="rounded-xl px-3 py-2.5 text-[15px] text-white/80 hover:text-[#c9f53b]">Sign out</button></form>
+      <Link href="/dashboard" className={CTA}>Dashboard <ArrowRight className="hidden size-4 sm:block" /></Link>
+      <form action={logout}><button aria-label="Sign out" className="flex size-10 items-center justify-center rounded-xl text-[15px] text-white/80 hover:text-[#c9f53b] sm:w-auto sm:px-3"><LogOut className="size-5 sm:hidden" /><span className="hidden sm:inline">Sign out</span></button></form>
     </>
   );
 }
@@ -75,7 +75,7 @@ async function Auth() {
 export function MkHeader() {
   return (
     <header className="mk relative z-40 bg-black text-white">
-      <div className="mx-auto flex h-16 max-w-[90rem] items-center gap-8 px-5">
+      <div className="mx-auto flex h-16 max-w-[90rem] items-center gap-4 px-5 lg:gap-8">
         <Link href="/" aria-label={`${BRAND.name} home`}><MkLogo /></Link>
         <nav className="hidden items-center lg:flex" aria-label="Main">
           {MENUS.map((m) => (
@@ -89,7 +89,7 @@ export function MkHeader() {
             </div>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex items-center gap-2 sm:gap-3">
           <Suspense fallback={<Guest />}><Auth /></Suspense>
         </div>
       </div>

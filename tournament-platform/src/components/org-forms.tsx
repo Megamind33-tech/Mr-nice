@@ -1,5 +1,5 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { registerOrganisation } from "@/app/actions/org";
 import type { FormState } from "@/app/actions/auth";
 import { Field, FormError, Submit } from "@/components/form-bits";
@@ -41,5 +41,20 @@ export function OrganiserForm({ sports, signedInAs }: { sports: { id: string; na
       )}
       <Submit pendingText="Creating your organisation...">Create my organisation</Submit>
     </form>
+  );
+}
+
+/** Status buttons whose server action can refuse with a message, shown under the buttons. */
+export function ActionButtons({ items }: { items: { label: string; quiet?: boolean; act: () => Promise<FormState> }[] }) {
+  const [error, setError] = useState<string>();
+  const [pending, start] = useTransition();
+  if (!items.length) return null;
+  return (
+    <div className="grid gap-2">
+      <div className="flex flex-wrap gap-2">{items.map((i) => (
+        <button key={i.label} type="button" disabled={pending} onClick={() => start(async () => setError((await i.act())?.error))}
+          className={i.quiet ? "text-sm text-black/55 underline hover:text-red-600 disabled:opacity-60" : "mk-h border border-black/40 px-3 py-1 text-sm text-black/70 hover:border-black hover:text-black disabled:opacity-60"}>{i.label}</button>))}</div>
+      <FormError message={error} />
+    </div>
   );
 }

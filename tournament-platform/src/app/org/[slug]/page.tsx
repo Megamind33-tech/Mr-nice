@@ -35,7 +35,8 @@ async function Org({ params }: { params: Promise<{ slug: string }> }) {
   return (
     <main className="mx-auto max-w-6xl px-5 py-12">
       <p className="mk-h text-lg text-black">Organiser HQ · {ORG_KINDS[org.kind as keyof typeof ORG_KINDS] ?? org.kind}</p>
-      <h1 className="mk-h text-5xl md:text-6xl">{org.name}</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4"><h1 className="mk-h text-5xl md:text-6xl">{org.name}</h1>
+        <Link href={`/org/${slug}/members`} className="mk-h border border-black/50 px-5 py-2.5 text-lg hover:border-black hover:text-black">Members</Link></div>
 
       <div className="mt-10 grid gap-8 lg:grid-cols-2">
         <section className="border border-black/10 bg-[#f4f5ef] p-6">

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Play, BadgeCheck, ShieldCheck, Check, Ticket, Shirt, HeartHandshake, Radio } from "lucide-react";
@@ -52,6 +53,7 @@ function MarketPreview() {
 }
 
 async function TopPlayers() {
+  await connection(); // live data: render per request, not at build time
   const top = (await getLeaderboard({ limit: 4 })).filter((p) => p.points > 0);
   if (top.length === 0) return <><MarketPreview /><p className="mt-4 text-xs text-white/45">Layout preview. Real players appear here as clubs post verified results.</p></>;
   return <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{top.map((p, i) => <PlayerTile key={p.id} p={p} rank={i + 1} />)}</div>;

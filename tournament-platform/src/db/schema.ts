@@ -577,6 +577,8 @@ export const fixtures = pgTable("fixtures", {
   id: uuid("id").primaryKey().defaultRandom(),
   competitionSeasonId: uuid("competition_season_id").notNull().references(() => competitionSeasons.id, { onDelete: "cascade" }),
   round: integer("round").notNull(),
+  /** Position in the round. In a knockout, the winner of slot n plays in slot n/2 of the next round. */
+  slot: integer("slot").notNull().default(0),
   /** "Matchday 3", "Quarter-final", "Group A". */
   stage: text("stage"),
   homeTeamId: uuid("home_team_id").references(() => teams.id, { onDelete: "restrict" }),
@@ -622,4 +624,19 @@ export const playerRegistrations = pgTable("player_registrations", {
   uniqueIndex("player_registrations_one_approved_idx").on(t.playerId, t.organizationId, t.seasonId).where(sql`${t.status} = 'approved'`),
   index("player_registrations_team_idx").on(t.teamId, t.seasonId),
   check("player_registrations_status_chk", sql`${t.status} in ('pending','approved','rejected','ended')`),
+]);
+
+/** An emailed invitation to join an organisation with a role. Only the SHA-256 of the token is stored. */
+export const organizationInvites = pgTable("organization_invites", {
+  id: text("id").primaryKey(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  role: text("role").notNull(),
+  invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+  expiresAt: timestamp("expires_at").notNull(),
+  acceptedAt: timestamp("accepted_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("organization_invites_org_idx").on(t.organizationId),
+  check("organization_invites_role_chk", sql`${t.role} in ('admin','secretary','registrar','competitions','referee_coordinator','viewer')`),
 ]);

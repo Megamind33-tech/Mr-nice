@@ -24,6 +24,7 @@ export default function ClubsPage() {
 }
 
 async function Directory() {
+  await connection(); // live data: render per request, not at build time
   await connection(); // always read the live database at request time, never at build
   const [list, ratings] = await Promise.all([listClubs(), getRatings()]);
   const clubs = [...list].sort((a, b) => (ratings.get(b.id)?.rating ?? 1000) - (ratings.get(a.id)?.rating ?? 1000));

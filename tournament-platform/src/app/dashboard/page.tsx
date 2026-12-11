@@ -50,6 +50,7 @@ async function Dashboard() {
         </div>
         <div className="flex flex-wrap gap-3">
         <Link href="/dashboard/site" className="mk-h bg-[#c9f53b] px-5 py-2.5 text-lg text-black hover:bg-black hover:text-white">Website, shop and tickets</Link>
+        <Link href="/dashboard/competitions" className="mk-h border border-black/50 px-5 py-2.5 text-lg hover:border-black hover:text-black">Leagues and competitions</Link>
         <Link href={`/clubs/${club.slug}`} className="mk-h inline-flex items-center gap-2 border border-black/50 px-5 py-2.5 text-lg hover:border-black hover:text-black">
           View my website <ExternalLink className="size-4" />
         </Link>

@@ -144,14 +144,3 @@ export async function addEdition(slug: string, seasonId: string, _p: FormState, 
   revalidatePath(`/org/${slug}/seasons/${season.id}`);
   return { values: { saved: String(Date.now()) } };
 }
-
-export async function setEditionStatus(slug: string, editionId: string, to: StatusOf<"competitionSeason">) {
-  const ctx = await orgFor(slug, "manage_competitions");
-  if (!ctx) return;
-  const db = await getDb();
-  const [row] = await db.select({ e: S.competitionSeasons }).from(S.competitionSeasons).innerJoin(S.competitions, eq(S.competitions.id, S.competitionSeasons.competitionId))
-    .where(and(eq(S.competitionSeasons.id, editionId), eq(S.competitions.organizationId, ctx.org.id)));
-  if (!row || !canTransition("competitionSeason", row.e.status as StatusOf<"competitionSeason">, to)) return;
-  await db.update(S.competitionSeasons).set({ status: to }).where(eq(S.competitionSeasons.id, editionId));
-  revalidatePath(`/org/${slug}/seasons/${row.e.seasonId}`);
-}
