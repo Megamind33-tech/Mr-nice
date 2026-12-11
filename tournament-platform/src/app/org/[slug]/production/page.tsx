@@ -44,6 +44,7 @@ async function upcomingFixtures(orgId: string) {
   return rows.map((r) => [r.id, `${r.comp} · ${r.stage ?? `Round ${r.round}`}: ${names.get(r.home ?? "") ?? "TBD"} v ${names.get(r.away ?? "") ?? "TBD"}`] as [string, string]);
 }
 
+const minutes = (ms: number) => { const s = Math.round(ms / 1000); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; };
 const when = (d: Date | null) => d ? d.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "never";
 
 async function Body({ params }: { params: Promise<{ slug: string }> }) {
@@ -52,7 +53,7 @@ async function Body({ params }: { params: Promise<{ slug: string }> }) {
   const ctx = await orgFor(slug, "view");
   if (!ctx) notFound();
   const can = ctx.can("run_production");
-  const { venues, cameras, devices, sessions } = await getProduction(ctx.org.id);
+  const { venues, cameras, devices, sessions, uploaded } = await getProduction(ctx.org.id);
   const fixtures = can ? await upcomingFixtures(ctx.org.id) : [];
   const venueOptions = venues.map((v) => [v.id, v.city ? `${v.name}, ${v.city}` : v.name] as [string, string]);
   const venueName = new Map(venues.map((v) => [v.id, v.name]));
@@ -72,7 +73,8 @@ async function Body({ params }: { params: Promise<{ slug: string }> }) {
               <ul className="mt-3 divide-y divide-black/10">{sessions.map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div><b>{s.title}</b> <StatusPill status={s.status} />
-                    <p className="text-sm text-black/60">{venueName.get(s.venueId)} · kick-off {when(s.startsAt)}{s.startedAt ? ` · started ${when(s.startedAt)}` : ""}{s.endedAt ? ` · ended ${when(s.endedAt)}` : ""}</p></div>
+                    <p className="text-sm text-black/60">{venueName.get(s.venueId)} · kick-off {when(s.startsAt)}{s.startedAt ? ` · started ${when(s.startedAt)}` : ""}{s.endedAt ? ` · ended ${when(s.endedAt)}` : ""}</p>
+                    {uploaded.get(s.id) && <p className="text-sm text-black/60">Uploaded: {minutes(uploaded.get(s.id)!.ms)} of video in {uploaded.get(s.id)!.n} pieces · {(uploaded.get(s.id)!.bytes / 1e6).toFixed(0)} MB</p>}</div>
                   {can && <ActionButtons items={nextSessionStatuses(s.status).map((to) => ({ label: SESSION_VERB[to] ?? to, quiet: to === "cancelled", act: setSessionStatus.bind(null, slug, s.id, to) }))} />}
                 </li>))}</ul>)}
           </section>

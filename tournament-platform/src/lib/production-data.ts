@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 import { bearerSecret } from "@/lib/production";
 
@@ -21,7 +21,7 @@ export async function getProduction(orgId: string) {
   const db = await getDb();
   const venues = await db.select().from(S.venues).where(eq(S.venues.organizationId, orgId)).orderBy(asc(S.venues.name));
   const ids = venues.map((v) => v.id);
-  if (!ids.length) return { venues: [], cameras: [], devices: [], sessions: [] };
+  if (!ids.length) return { venues: [], cameras: [], devices: [], sessions: [], uploaded: new Map<string, { n: number; ms: number; bytes: number }>() };
   const [cameras, devices, sessions] = await Promise.all([
     db.select({ c: S.cameras, h: S.cameraHealth }).from(S.cameras).leftJoin(S.cameraHealth, eq(S.cameraHealth.cameraId, S.cameras.id))
       .where(inArray(S.cameras.venueId, ids)).orderBy(asc(S.cameras.name)),
@@ -30,7 +30,12 @@ export async function getProduction(orgId: string) {
       .from(S.productionDevices).where(inArray(S.productionDevices.venueId, ids)).orderBy(desc(S.productionDevices.createdAt)),
     db.select().from(S.productionSessions).where(inArray(S.productionSessions.venueId, ids)).orderBy(desc(S.productionSessions.startsAt)).limit(30),
   ]);
-  return { venues, cameras, devices, sessions };
+  const stats = sessions.length ? await db.select({ sessionId: S.recordingSegments.sessionId, n: sql<number>`count(*)::int`,
+    ms: sql<number>`coalesce(sum(${S.recordingSegments.durationMs}), 0)::bigint`, bytes: sql<number>`coalesce(sum(${S.recordingSegments.sizeBytes}), 0)::bigint`,
+    last: sql<Date | null>`max(${S.recordingSegments.startedAt})` })
+    .from(S.recordingSegments).where(inArray(S.recordingSegments.sessionId, sessions.map((s) => s.id))).groupBy(S.recordingSegments.sessionId) : [];
+  const uploaded = new Map(stats.map((r) => [r.sessionId, { n: r.n, ms: Number(r.ms), bytes: Number(r.bytes) }]));
+  return { venues, cameras, devices, sessions, uploaded };
 }
 
 /** What a venue box needs: its venue, cameras and the session to record (if any). */

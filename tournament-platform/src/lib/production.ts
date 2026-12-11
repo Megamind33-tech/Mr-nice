@@ -57,3 +57,19 @@ const SESSION_FLOW: Record<string, readonly string[]> = {
 };
 export const canMoveSession = (from: string, to: string) => SESSION_FLOW[from]?.includes(to) ?? false;
 export const nextSessionStatuses = (from: string) => SESSION_FLOW[from] ?? [];
+
+export const MAX_SEGMENT_BYTES = 64 * 1024 * 1024;
+export const segmentQuerySchema = z.object({
+  session: z.string().uuid(),
+  camera: z.string().uuid(),
+  startedAt: iso,
+  durationMs: z.coerce.number().int().min(1).max(60_000),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+/** Whether a piece of video starting at `at` belongs to a session (a little slack before the start for the first keyframe). */
+export function segmentInSession(at: Date, s: { status: string; startedAt: Date | null; endedAt: Date | null }) {
+  if (!s.startedAt || (s.status !== "recording" && s.status !== "ended")) return false;
+  if (at.getTime() < s.startedAt.getTime() - 5_000) return false;
+  return !s.endedAt || at.getTime() <= s.endedAt.getTime();
+}

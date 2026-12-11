@@ -781,3 +781,24 @@ export const productionSessions = pgTable("production_sessions", {
   uniqueIndex("production_sessions_one_live_idx").on(t.venueId).where(sql`${t.status} = 'recording'`),
   check("production_sessions_status_chk", sql`${t.status} in ('planned','recording','ended','cancelled')`),
 ]);
+
+/**
+ * A piece of recorded video (about 2 seconds) uploaded by a venue box. startedAt is the box's wall-clock time
+ * of the piece's first frame. Uploads are idempotent: the same camera and start time is stored once, so a box
+ * can safely retry after an outage.
+ */
+export const recordingSegments = pgTable("recording_segments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  sessionId: uuid("session_id").notNull().references(() => productionSessions.id, { onDelete: "cascade" }),
+  cameraId: uuid("camera_id").notNull().references(() => cameras.id, { onDelete: "cascade" }),
+  deviceId: uuid("device_id").references(() => productionDevices.id, { onDelete: "set null" }),
+  startedAt: timestamp("started_at", { withTimezone: true, precision: 3 }).notNull(),
+  durationMs: integer("duration_ms").notNull(),
+  storageKey: text("storage_key").notNull().unique(),
+  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+  sha256: text("sha256").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("recording_segments_cam_start_idx").on(t.sessionId, t.cameraId, t.startedAt),
+  check("recording_segments_duration_chk", sql`${t.durationMs} > 0 and ${t.durationMs} <= 60000`),
+]);

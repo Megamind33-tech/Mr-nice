@@ -58,3 +58,13 @@ test("database: camera names, one recording per venue, device secrets unique", a
   await pg.query(`insert into production_devices (venue_id,name,secret_hash) values ($1,'Box','h1')`, [venue]);
   await assert.rejects(pg.query(`insert into production_devices (venue_id,name,secret_hash) values ($1,'Box 2','h1')`, [venue]));
 });
+
+test("uploaded pieces must fall inside the recording", async () => {
+  const { segmentInSession } = await import("../src/lib/production.ts");
+  const s = { status: "ended", startedAt: new Date("2026-12-13T15:00:00Z"), endedAt: new Date("2026-12-13T16:50:00Z") };
+  assert.ok(segmentInSession(new Date("2026-12-13T15:30:00Z"), s));
+  assert.ok(segmentInSession(new Date("2026-12-13T14:59:57Z"), s), "a little slack before the start");
+  assert.ok(!segmentInSession(new Date("2026-12-13T14:59:50Z"), s));
+  assert.ok(!segmentInSession(new Date("2026-12-13T16:51:00Z"), s));
+  assert.ok(!segmentInSession(new Date("2026-12-13T15:30:00Z"), { ...s, status: "planned" }));
+});

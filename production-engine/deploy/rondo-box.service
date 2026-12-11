@@ -1,0 +1,14 @@
+[Unit]
+Description=Rondo venue box agent (upload queue, health, rolling buffer)
+After=mediamtx.service network-online.target
+Wants=mediamtx.service
+
+[Service]
+Environment=TZ=UTC PYTHONUNBUFFERED=1 PYTHONPATH=/opt/rondo-box
+ExecStart=/usr/bin/python3 -m rondo_box run --config /etc/rondo-box/box.json
+Restart=always
+RestartSec=2
+User=rondo
+
+[Install]
+WantedBy=multi-user.target
