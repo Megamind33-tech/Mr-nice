@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BRAND } from "@/lib/brand";
+import { Logo } from "@/components/brand";
 import { HeroSlider, type Slide } from "@/components/hero-slider";
 
 import hero from "../../public/img/hero-striker.jpg";
@@ -18,7 +19,7 @@ import ghana from "../../public/img/player-ghana.jpg";
 
 /* Palette: near-black plum ground, plum panels, signal green for action, hot pink for tags. */
 const slides: Slide[] = [
-  { img: hero, alt: "A footballer striking the ball on a grass pitch", kicker: "Free for every club", title: "Every club counts", text: "A free website, a squad manager and a stage for your players. Register your club in minutes.", cta: "Register your club free", href: "#register", pos: "62% 40%" },
+  { img: hero, alt: "A footballer striking the ball on a grass pitch", kicker: "Free for every club", title: "Every club counts", text: "A free website, a squad manager and a stage for your players. Register your club in minutes.", cta: "Register your club free", href: "/register", pos: "62% 40%" },
   { img: team, alt: "A football team in striped shirts posing together on a pitch", kicker: "Free club website", title: "Your club. Your website.", text: "Every club gets a professional website at no cost. Bring your own domain whenever you are ready.", cta: "See club websites", href: "#websites", pos: "50% 45%" },
   { img: womens, alt: "A women's football match with a player taking a shot", kicker: "Player market", title: "Be seen. Be signed.", text: "Post your results with video evidence and let clubs discover your best players.", cta: "Explore the market", href: "#market", pos: "50% 50%" },
 ];
@@ -78,28 +79,6 @@ const cols = [
   ["Partners", ["Sponsorship", "Official partners", "Contact us"]],
 ] as const;
 
-function Mark({ className }: { className?: string }) {
-  // A passing circle: the "rondo" drill, six players and the ball in the middle.
-  return (
-    <svg viewBox="0 0 40 40" className={className} aria-hidden>
-      <circle cx="20" cy="20" r="13" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="3 3.6" />
-      {[0, 60, 120, 180, 240, 300].map((a) => (
-        <circle key={a} cx={20 + 13 * Math.cos((a * Math.PI) / 180)} cy={20 + 13 * Math.sin((a * Math.PI) / 180)} r="3" fill="currentColor" />
-      ))}
-      <circle cx="20" cy="20" r="3.6" fill="#ff2d78" />
-    </svg>
-  );
-}
-
-function Logo({ className }: { className?: string }) {
-  return (
-    <span className={cn("display flex items-center gap-2", className)}>
-      <span className="flex size-10 items-center justify-center rounded-full bg-[#00ff85] text-[#2a0a33]"><Mark className="size-8" /></span>
-      {BRAND.name}
-    </span>
-  );
-}
-
 function Heading({ children, sub }: { children: React.ReactNode; sub?: string }) {
   return (
     <div className="mb-10 text-center">
@@ -124,7 +103,7 @@ export default function Home() {
           </nav>
           <div className="flex items-center gap-3">
             <Search className="hidden size-5 text-white/70 sm:block" aria-hidden />
-            <a href="#register" className="display bg-[#00ff85] px-5 py-2.5 text-lg text-[#2a0a33] hover:bg-white">Register free</a>
+            <a href="/register" className="display bg-[#00ff85] px-5 py-2.5 text-lg text-[#2a0a33] hover:bg-white">Register free</a>
           </div>
         </div>
       </header>
@@ -342,7 +321,7 @@ export default function Home() {
               </div>
             ))}
           </div>
-          <div className="mt-10 text-center"><a href="#register" className="display inline-flex items-center gap-2 bg-[#00ff85] px-8 py-3 text-lg text-[#2a0a33] hover:bg-white">Become a partner <ArrowRight className="size-5" /></a></div>
+          <div className="mt-10 text-center"><a href="/register" className="display inline-flex items-center gap-2 bg-[#00ff85] px-8 py-3 text-lg text-[#2a0a33] hover:bg-white">Become a partner <ArrowRight className="size-5" /></a></div>
         </div>
       </section>
 
@@ -353,7 +332,7 @@ export default function Home() {
         <div className="mx-auto max-w-4xl px-5 py-24 text-center">
           <h2 className="display text-6xl md:text-8xl">Put your club on the map</h2>
           <p className="mx-auto mt-5 max-w-xl text-lg text-white/80">Register free and your club website goes live straight away. No contracts. No fees until you want more.</p>
-          <a href="#register" className="display mt-8 inline-flex items-center gap-2 bg-[#00ff85] px-10 py-4 text-xl text-[#2a0a33] hover:bg-white">Register your club free <ArrowRight className="size-5" /></a>
+          <a href="/register" className="display mt-8 inline-flex items-center gap-2 bg-[#00ff85] px-10 py-4 text-xl text-[#2a0a33] hover:bg-white">Register your club free <ArrowRight className="size-5" /></a>
         </div>
       </section>
 

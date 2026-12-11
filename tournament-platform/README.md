@@ -1,36 +1,28 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Rondo (working name)
 
-## Getting Started
+Free club websites, a video-backed player market and tournaments for any football club.
+Built with Next.js 16 (Cache Components), Tailwind, shadcn/ui, Drizzle ORM and Postgres.
 
-First, run the development server:
+## What works today
+- Landing page (`/`)
+- Club registration and sign-in (`/register`, `/login`): email and password, scrypt hashing, hashed server-side sessions
+- Automatic free club website for every club (`/clubs/[slug]`) with a "Powered by" badge
+- Club dashboard (`/dashboard`): edit the website, add and remove players
+- Club directory (`/clubs`)
+- Safeguarding rule enforced in code: players under 18 are hidden from every public page until a guardian has consented
 
+## Not built yet
+Match results, video evidence and verification, the player market, tournaments, uploads (club logo and photos), payments, custom domains, subdomain routing (`club.yourdomain.com`), email verification and password reset.
+
+## Run it
 ```bash
+npm install
+# Option A: embedded database, nothing to set up
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+# Option B: real Postgres (recommended, matches production)
+cp .env.example .env.local   # set DATABASE_URL
+npm run dev
 ```
+Migrations in `./drizzle` are applied automatically on first database use. After changing `src/db/schema.ts`, run `npx drizzle-kit generate`.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The brand name lives in `src/lib/brand.ts`.

@@ -1,0 +1,50 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { ArrowRight, Shield } from "lucide-react";
+import { SiteHeader } from "@/components/site-header";
+import { listClubs } from "@/lib/data";
+import { BRAND } from "@/lib/brand";
+
+export const metadata: Metadata = { title: `Clubs | ${BRAND.name}` };
+
+export default function ClubsPage() {
+  return (
+    <div className="min-h-screen bg-[#0d0710] text-white">
+      <SiteHeader />
+      <main className="mx-auto max-w-7xl px-5 py-14">
+        <h1 className="display text-6xl">Clubs</h1>
+        <p className="mt-3 max-w-xl text-white/65">Every club registered on {BRAND.name} has its own free website.</p>
+        <Suspense fallback={<p className="mt-10 text-white/60">Loading clubs...</p>}><Directory /></Suspense>
+      </main>
+    </div>
+  );
+}
+
+async function Directory() {
+  await connection(); // always read the live database at request time, never at build
+  const clubs = await listClubs();
+  if (clubs.length === 0) {
+    return (
+      <div className="mt-10 border border-dashed border-white/25 p-10 text-center">
+        <p className="display text-3xl">No clubs yet</p>
+        <p className="mt-2 text-white/60">Be the first club on {BRAND.name}.</p>
+        <Link href="/register" className="display mt-6 inline-flex items-center gap-2 bg-[#00ff85] px-6 py-3 text-lg text-[#2a0a33] hover:bg-white">Register your club free <ArrowRight className="size-5" /></Link>
+      </div>
+    );
+  }
+  return (
+    <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      {clubs.map((c) => (
+        <li key={c.id}>
+          <Link href={`/clubs/${c.slug}`} className="group flex h-full flex-col border-t-4 bg-[#17101c] p-6 transition hover:bg-[#21172a]" style={{ borderColor: c.accent }}>
+            <span className="flex size-14 items-center justify-center rounded-full" style={{ background: c.accent, color: "#2a0a33" }}><Shield className="size-7" /></span>
+            <span className="display mt-4 text-3xl">{c.name}</span>
+            <span className="mt-1 text-sm text-white/60">{[c.city, c.country].filter(Boolean).join(", ") || "Independent club"}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
