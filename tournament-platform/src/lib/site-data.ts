@@ -88,16 +88,18 @@ export async function getLiveFeed(status: "live" | "scheduled" | "ended", limit 
     .orderBy(status === "scheduled" ? asc(S.liveMatches.startsAt) : desc(S.liveMatches.startsAt)).limit(limit);
 }
 /** The club's association fixtures that are not yet official, to attach a live match to. */
+export type OpenFixture = { id: string; kickoffAt: string | Date | null; competition: string; edition: string; stage: string | null; round: number; venue: string | null;
+  home: string; away: string; homeClubId: string; awayClubId: string; homeAccent: string; awayAccent: string; homeLogo: string | null; awayLogo: string | null };
 export async function getClubOpenFixtures(clubId: string) {
   const db = await getDb();
-  const res = await db.execute(sql`select f.id, f.kickoff_at as "kickoffAt", c.name as competition,
-      (select cl.name from teams t join clubs cl on cl.id = t.club_id where t.id = f.home_team_id) as home,
-      (select cl.name from teams t join clubs cl on cl.id = t.club_id where t.id = f.away_team_id) as away
+  const res = await db.execute(sql`select f.id, f.kickoff_at as "kickoffAt", c.name as competition, cs.id as edition, f.stage, f.round, f.venue,
+      hc.name as home, ac.name as away, hc.id as "homeClubId", ac.id as "awayClubId", hc.accent as "homeAccent", ac.accent as "awayAccent", hc.logo_key as "homeLogo", ac.logo_key as "awayLogo"
     from fixtures f join competition_seasons cs on cs.id = f.competition_season_id join competitions c on c.id = cs.competition_id
-    where f.confirmed_at is null and f.home_team_id is not null and f.away_team_id is not null
-      and exists (select 1 from teams t where t.club_id = ${clubId} and t.id in (f.home_team_id, f.away_team_id))
+      join teams ht on ht.id = f.home_team_id join clubs hc on hc.id = ht.club_id
+      join teams at2 on at2.id = f.away_team_id join clubs ac on ac.id = at2.club_id
+    where f.confirmed_at is null and ${clubId} in (hc.id, ac.id)
     order by f.kickoff_at nulls last, f.round limit 40`);
-  return ((Array.isArray(res) ? res : (res as unknown as { rows: unknown[] }).rows) as { id: string; kickoffAt: string | Date | null; competition: string; home: string; away: string }[]);
+  return ((Array.isArray(res) ? res : (res as unknown as { rows: unknown[] }).rows) as OpenFixture[]);
 }
 
 export async function getClubLiveList(clubId: string) {

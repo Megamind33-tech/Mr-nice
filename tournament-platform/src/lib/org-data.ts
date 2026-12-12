@@ -165,7 +165,7 @@ export async function getEditionDetail(editionId: string) {
   if (!row || row.o.suspended) return null;
   const [fixtures, entries, live] = await Promise.all([
     db.select().from(S.fixtures).where(eq(S.fixtures.competitionSeasonId, editionId)).orderBy(asc(S.fixtures.round), asc(S.fixtures.slot)),
-    db.select({ entry: S.competitionEntries, team: S.teams.name, club: S.clubs.name, clubSlug: S.clubs.slug }).from(S.competitionEntries)
+    db.select({ entry: S.competitionEntries, team: S.teams.name, club: S.clubs.name, clubSlug: S.clubs.slug, accent: S.clubs.accent, logoKey: S.clubs.logoKey }).from(S.competitionEntries)
       .innerJoin(S.teams, eq(S.teams.id, S.competitionEntries.teamId)).innerJoin(S.clubs, eq(S.clubs.id, S.teams.clubId))
       .where(and(eq(S.competitionEntries.competitionSeasonId, editionId), eq(S.competitionEntries.status, "accepted"))),
     db.select({ id: S.liveMatches.id, fixtureId: S.liveMatches.fixtureId }).from(S.liveMatches).innerJoin(S.fixtures, eq(S.fixtures.id, S.liveMatches.fixtureId))

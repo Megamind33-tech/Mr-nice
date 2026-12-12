@@ -167,7 +167,15 @@ for (const u of ["/", "/notifications", "/me", "/feed", "/videos", "/clubs", "/p
   "/dashboard", "/dashboard/squad", "/dashboard/site", "/dashboard/kit", "/dashboard/transfers", "/dashboard/agents", "/dashboard/scouting", "/dashboard/development", "/dashboard/competitions"]) {
   await step(`GET ${u}`, async () => { let r = await seller.goto(B + u); if (!r) r = await seller.goto(B + u); check(`GET ${u}`, !!r && r.status() < 400, String(r?.status())); });
 }
-if (SHOTS) await org.screenshot({ path: `${SHOTS}/competition.png`, fullPage: true });
+if (SHOTS) {
+  // Design review shots at 2x, desktop and phone, reusing the signed-in sessions.
+  for (const [who, url, n] of [[org, `/competitions/${edition}`, "competition"], [buyer, "/dashboard", "desk"]]) {
+    for (const [w, h, suffix] of [[1280, 900, ""], [375, 812, "-375"]]) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, storageState: await who.context().storageState() });
+      const p = await ctx.newPage(); await p.goto(B + url); await p.screenshot({ path: `${SHOTS}/${n}${suffix}.png`, fullPage: true }); await ctx.close();
+    }
+  }
+}
 await browser.close();
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures);
