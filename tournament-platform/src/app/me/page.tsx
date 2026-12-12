@@ -2,8 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { Radio } from "lucide-react";
-import { Avatar, btnGhost, btnLime, Empty, PageHead, Panel } from "@/components/workspace/ui";
+import { CalendarDays, Heart, Radio, Users } from "lucide-react";
+import { Avatar, btnGhost, Empty, Panel } from "@/components/workspace/ui";
+import { SceneHero } from "@/components/gsn/scene-hero";
+import { FigureTiles } from "@/components/gsn/figure-tiles";
+import { HeroLink } from "@/components/gsn/identity-hero";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { scene } from "@/lib/scenes";
 import { ClipRow, FollowToggle } from "@/components/workspace/fan-bits";
 import { getUser } from "@/lib/auth";
 import { fanFixtures, fanLive, fanResults, followedClubs, followedPlayers, suggestions } from "@/lib/fan";
@@ -26,13 +31,24 @@ export default async function FanHome() {
 
   return (
     <>
-      <PageHead title="My home" sub={nothing ? "Follow clubs and players to fill this page with their matches and clips." : `${clubs.length} club${clubs.length === 1 ? "" : "s"} and ${players.length} player${players.length === 1 ? "" : "s"} you follow.`}
-        actions={<Link href="/feed" className={btnLime}>Watch clips</Link>} />
-      {onAir.length > 0 && <div className="mb-6 grid gap-3 sm:grid-cols-2">{onAir.map((l) => (
-        <Link key={l.id} href={`/live/${l.id}`} className="flex items-center gap-4 rounded-lg bg-[#14160f] p-4 text-white hover:bg-black">
-          <span className="flex items-center gap-1.5 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold uppercase"><Radio className="size-3" />Live</span>
-          <span className="min-w-0 flex-1 truncate font-semibold">{l.club} v {l.opponent}</span><span className="text-lg font-bold tabular-nums">{l.scoreFor} - {l.scoreAgainst}</span>{l.minute && <span className="text-xs text-white/60">{l.minute}&apos;</span>}</Link>))}</div>}
-
+      {onAir.length > 0 && <AutoRefresh seconds={20} />}
+      <SceneHero src={scene("stands")} aside={<><HeroLink href="/live">Live matches</HeroLink><HeroLink href="/feed" solid>Watch clips</HeroLink></>}>
+        <h1 className="font-[family-name:var(--font-display)] text-4xl font-bold leading-none sm:text-6xl">My home</h1>
+        <p className="mt-2 max-w-xl text-sm text-white/75">{nothing ? "Follow clubs and players to fill this page with their matches and clips." : "Matches, results and clips from the clubs and players you follow."}</p>
+        {onAir.length > 0 && <ul className="mt-5 grid max-w-2xl gap-2">{onAir.map((l) => (
+          <li key={l.id}><Link href={`/live/${l.id}`} className="flex items-center gap-3 rounded-md bg-black/55 px-3 py-2.5 ring-1 ring-white/15 backdrop-blur hover:bg-black/70">
+            <span className="flex items-center gap-1.5 rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-bold"><Radio className="size-3" />Live</span>
+            <span className="min-w-0 flex-1 truncate font-semibold">{l.club} v {l.opponent}</span>
+            {l.fixtureId ? <span className="text-xs text-white/60">Watch</span> : <span className="font-[family-name:var(--font-display)] text-xl font-bold tabular-nums">{l.scoreFor} - {l.scoreAgainst}</span>}
+            {l.minute && <span className="text-xs text-white/60">{l.minute}&apos;</span>}</Link></li>))}</ul>}
+      </SceneHero>
+      <FigureTiles items={[
+        { label: "Clubs you follow", value: clubs.length, icon: Heart },
+        { label: "Players you follow", value: players.length, icon: Users },
+        { label: "Live now", value: onAir.length, icon: Radio, note: onAir.length ? "Updates every 20 seconds" : "Nothing on air" },
+        { label: "Coming up", value: fixtures.length + live.filter((l) => l.status === "scheduled").length, icon: CalendarDays, note: "Dated matches and streams" },
+      ]} />
+      <div className="mt-6" />
       {nothing ? (
         <div className="grid gap-6 lg:grid-cols-2">
           <Panel title="Clubs to follow" pad={false} className="min-w-0"><Suggest items={sugg.clubs.map((c) => ({ id: c.id, name: c.name, sub: `${c.city ?? "Club"} · ${n(c.followers, "follower")}`, href: `/clubs/${c.slug}`, img: c.logoKey }))} kind="club" /></Panel>

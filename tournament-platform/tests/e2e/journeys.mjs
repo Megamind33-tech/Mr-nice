@@ -198,9 +198,19 @@ for (const u of ["/", "/notifications", "/me", "/feed", "/videos", "/clubs", "/p
   "/dashboard", "/dashboard/squad", "/dashboard/site", "/dashboard/kit", "/dashboard/transfers", "/dashboard/agents", "/dashboard/scouting", "/dashboard/development", "/dashboard/competitions", "/officiate"]) {
   await step(`GET ${u}`, async () => { let r = await seller.goto(B + u); if (!r) r = await seller.goto(B + u); check(`GET ${u}`, !!r && r.status() < 400, String(r?.status())); });
 }
+await step("a player claims their profile and opens the player studio", async () => {
+  at = "claim link"; await buyer.goto(`${B}/dashboard/squad`); await settle(buyer);
+  const row = buyer.locator("tr").filter({ hasText: `Striker ${tag}` }).first();
+  await row.getByRole("button", { name: "Invite to claim" }).click();
+  const url = await row.locator("input[readonly]").inputValue();
+  at = "claim"; await org.goto(url.replace(/^https?:\/\/[^/]+/, B)); await settle(org);
+  await org.getByRole("button", { name: "This is me: claim my profile" }).click(); await org.waitForURL(/\/me/, { timeout: 20000 });
+  at = "studio"; await org.goto(`${B}/player`); await settle(org);
+  check("the player studio opens on the player's own hero", (await org.locator("h1").first().innerText()).includes(`Striker ${tag}`));
+});
 if (SHOTS) {
   // Design review shots at 2x, desktop and phone, reusing the signed-in sessions.
-  for (const [who, url, n] of [[org, `/competitions/${edition}`, "competition"], [buyer, "/dashboard", "club-desk"], [org, orgHome, "org-desk"], ...(brandPage ? [[brandPage, brandHome, "brand-desk"]] : [])]) {
+  for (const [who, url, n] of [[org, `/competitions/${edition}`, "competition"], [buyer, "/dashboard", "club-desk"], [org, orgHome, "org-desk"], [seller, "/me", "fan-desk"], [org, "/player", "player-desk"], ...(brandPage ? [[brandPage, brandHome, "brand-desk"]] : [])]) {
     for (const [w, h, suffix] of [[1280, 900, ""], [375, 812, "-375"]]) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, storageState: await who.context().storageState() });
       const p = await ctx.newPage(); await p.goto(B + url); await settle(p); await p.waitForTimeout(500); await p.screenshot({ path: `${SHOTS}/${n}${suffix}.png`, fullPage: true }); await ctx.close();

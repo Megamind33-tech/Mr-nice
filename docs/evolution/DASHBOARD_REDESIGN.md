@@ -9,7 +9,7 @@ Working record for the dashboard transformation brief (12 Dec 2026). Each phase 
 | 3 | Club dashboard | Done: identity hero, matchday desk, record from official results, money ledger, needs-you, opportunity centre |
 | 4 | League and association dashboard | Done: identity header, season desk with coming fixtures, member and registration figures, competition cards with live table tops and form, latest official results, needs-you (incl. games without an official), discipline log from officials' cards |
 | 5 | Sponsor dashboard | Done |
-| 6 | Player and fan dashboards | Planned |
+| 6 | Player and fan dashboards | Done |
 | 7 | GSN administration | Planned |
 | 8 | Quality assurance across all | Runs after every phase (journeys, checks), full pass at the end |
 
@@ -117,3 +117,36 @@ Responsive rules: one column under 768 px with the hero compressed to crest and 
 ## 3. Club dashboard (phase 3)
 
 See the delivery notes in the PR and screenshots `club-desk*.png` from the journey run.
+
+## Photography (12 Dec 2026)
+
+Product decision: use Unsplash photos as backdrops. Files are in `public/img/scene/`, and `src/lib/scenes.ts` lists them with their credits. The rules:
+
+- **Uploads come first.** A club's cover (`heroKey`), a player's photo or a sponsor's logo always replaces a stock photo. `coverOf(key, seed)` encodes this, and `tests/scenes.test.ts` tests it.
+- **Stock photos are atmosphere only.** They are never captioned or presented as a particular club, player or match. Each page still shows the club's own crest and colour.
+- **The same club always gets the same photo.** `sceneFor(seed)` hashes the club id, so a club's backdrop doesn't change between visits.
+
+Photo credits:
+
+| Photographer | Unsplash id |
+|---|---|
+| proudlyswazi | ANTn7SL3XNA |
+| Alfonso Scarpa | 6QtDgNC3J74, SC8ep12wbcI |
+| Huang Lin | eFM8hvTWfE8 |
+| Emerson Vieira | V6kZMhjWveo |
+| Jakob Rosen | pxEutquCoI0 |
+
+## Realtime content: the path as uploads grow
+
+**Now**
+- Live matches, the match console and the competition pages refresh themselves on a timer (`AutoRefresh`, every 15–30 seconds).
+- The fan home does the same while one of their clubs is on air.
+- Everything else renders fresh data on each request.
+
+**Next, when uploads and live traffic justify it:**
+1. **Push events instead of polling.** A server-sent-events endpoint per stream: fixture score and clock, the match log, new clips from followed clubs, notifications. A Postgres `LISTEN/NOTIFY` trigger on `fixture_events`, `fixtures`, `clips` and `notifications` feeds it. `AutoRefresh` stays as the fallback.
+2. **Media pipeline.** Uploads go to object storage with a CDN. Image variants (thumb, card, hero) are generated on upload, so dashboards use the right size.
+3. **Live feeds.** Fan home and sponsor discovery subscribe to "new from who you follow" and "new clubs and players" events and add items without a reload.
+4. **Fan-out at scale.** Once one server process can't hold every open connection, move the stream onto a pub/sub service (Redis or a hosted equivalent).
+
+None of steps 1–4 is built yet. Today's content is fresh on each request and refreshes on a timer only where it is live.

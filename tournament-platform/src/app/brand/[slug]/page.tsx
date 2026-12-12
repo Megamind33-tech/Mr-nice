@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
-import Image from "next/image";
 import Link from "next/link";
 import { BadgeCheck, Building2, CircleDollarSign, FileSignature, Handshake, Hourglass, LineChart, User } from "lucide-react";
 import { brandFor, brandOffers, brandStats, discoverClubs, discoverPlayers } from "@/lib/brand-data";
 import { compact } from "@/lib/sponsor";
 import { money } from "@/lib/site-data";
-import { inkFor } from "@/lib/form-guide";
 import { Avatar, btnLime, Empty, OfferPill, Panel } from "@/components/workspace/ui";
 import { Crest } from "@/components/scoreboard";
+import { FigureTiles } from "@/components/gsn/figure-tiles";
 import { BRAND } from "@/lib/brand";
-import crowd from "../../../../public/img/crowd-10463656.jpg";
+import { scene, sceneFor } from "@/lib/scenes";
 
 export const metadata: Metadata = { title: `Sponsor overview | ${BRAND.name}` };
 
@@ -37,7 +36,8 @@ export default async function BrandOverview({ params }: PageProps<"/brand/[slug]
     <>
       {/* Sponsor hero: a stadium crowd as backdrop (decoration only, not a club), the brand's own logo and name. */}
       <section className="relative isolate overflow-hidden rounded-lg bg-[#14160f] text-white">
-        <Image src={crowd} alt="" fill priority sizes="(min-width:1024px) 70vw, 100vw" className="-z-10 object-cover" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- static scene */}
+        <img src={scene("stands")} alt="" className="absolute inset-0 -z-10 size-full object-cover" />
         <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-black/90 via-black/70 to-black/20" />
         <div className="flex flex-wrap items-end gap-5 px-5 pb-6 pt-12 sm:px-8 sm:pt-20">
           <Avatar name={ctx.brand.name} src={ctx.brand.logoKey ? `/media/${ctx.brand.logoKey}` : null} />
@@ -53,13 +53,7 @@ export default async function BrandOverview({ params }: PageProps<"/brand/[slug]
         </div>
       </section>
 
-      <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">{tiles.map(([label, v, I, note]) => (
-        <li key={label} className="rounded-lg border border-black/10 bg-white p-4">
-          <I className="size-6 text-[#5c8a00]" aria-hidden />
-          <p className="mt-3 font-[family-name:var(--font-display)] text-3xl font-bold leading-none tabular-nums">{v}</p>
-          <p className="mt-1.5 text-sm font-semibold">{label}</p>
-          <p className="text-xs text-black/55">{note}</p>
-        </li>))}</ul>
+      <FigureTiles items={tiles.map(([label, value, icon, note]) => ({ label, value, icon, note }))} />
 
       <section className="mt-8">
         <div className="mb-3 flex items-end justify-between gap-4">
@@ -69,9 +63,11 @@ export default async function BrandOverview({ params }: PageProps<"/brand/[slug]
         {clubs.length ? (
           <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{clubs.map((c) => (
             <li key={c.id} className="flex flex-col overflow-hidden rounded-lg border border-black/10 bg-white">
-              <div className="relative flex aspect-[4/3] items-center justify-center" style={{ background: c.accent, color: inkFor(c.accent) }}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- the club's own uploaded cover */}
-                {c.heroKey ? <img src={`/media/${c.heroKey}`} alt="" className="absolute inset-0 size-full object-cover" /> : <Crest side={{ name: c.name, accent: c.accent, logoKey: c.logoKey }} size={64} />}
+              <div className="relative flex aspect-[4/3] items-end p-2.5" style={{ background: c.accent }}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- the club's own cover, or a stock scene until it uploads one */}
+                <img src={c.heroKey ? `/media/${c.heroKey}` : sceneFor(c.id)} alt="" className="absolute inset-0 size-full object-cover" />
+                <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+                <span className="relative rounded-full bg-white/90 p-0.5"><Crest side={{ name: c.name, accent: c.accent, logoKey: c.logoKey }} size={40} /></span>
               </div>
               <div className="flex flex-1 flex-col p-3">
                 <p className="truncate text-sm font-semibold">{c.name}</p>

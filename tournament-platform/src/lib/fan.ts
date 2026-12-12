@@ -25,7 +25,7 @@ export async function fanLive(clubIds: string[]) {
   if (!clubIds.length) return [];
   const db = await getDb();
   return db.select({ id: S.liveMatches.id, title: S.liveMatches.title, opponent: S.liveMatches.opponent, startsAt: S.liveMatches.startsAt, status: S.liveMatches.status,
-    scoreFor: S.liveMatches.scoreFor, scoreAgainst: S.liveMatches.scoreAgainst, minute: S.liveMatches.minute, club: S.clubs.name, clubSlug: S.clubs.slug })
+    scoreFor: S.liveMatches.scoreFor, scoreAgainst: S.liveMatches.scoreAgainst, minute: S.liveMatches.minute, club: S.clubs.name, clubSlug: S.clubs.slug, fixtureId: S.liveMatches.fixtureId })
     .from(S.liveMatches).innerJoin(S.clubs, eq(S.clubs.id, S.liveMatches.clubId))
     .where(and(inArray(S.liveMatches.clubId, clubIds), inArray(S.liveMatches.status, ["live", "scheduled"]), gte(S.liveMatches.startsAt, sql`now() - interval '1 day'`)))
     .orderBy(sql`case when ${S.liveMatches.status} = 'live' then 0 else 1 end`, asc(S.liveMatches.startsAt)).limit(6);

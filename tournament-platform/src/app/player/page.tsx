@@ -3,7 +3,11 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Check, Circle, Eye, Goal, Heart, Timer } from "lucide-react";
-import { Bars, btnGhost, btnLime, Empty, PageHead, Panel, Stat } from "@/components/workspace/ui";
+import { Avatar, Bars, Empty, Panel } from "@/components/workspace/ui";
+import { SceneHero } from "@/components/gsn/scene-hero";
+import { FigureTiles } from "@/components/gsn/figure-tiles";
+import { HeroLink } from "@/components/gsn/identity-hero";
+import { scene } from "@/lib/scenes";
 import { getUser } from "@/lib/auth";
 import { followerWeeks, myClips, myMatches, myPlayer, playerStats } from "@/lib/player-studio";
 import { parsePlayerSocial, watchThrough } from "@/lib/player-rules";
@@ -30,14 +34,22 @@ export default async function PlayerOverview() {
   const top = [...clips].filter((c) => !c.hidden).sort((a, b) => b.views - a.views).slice(0, 5);
   return (
     <>
-      <PageHead title={`Hi, ${p.name.split(" ")[0]}`} sub={`${me.club} · ${p.position}${p.shirtNumber != null ? ` · #${p.shirtNumber}` : ""}`}
-        actions={<><Link href={`/players/${p.id}`} target="_blank" className={btnGhost}>View my channel</Link><Link href="/player/channel" className={btnLime}>Edit channel</Link></>} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Followers" value={compact(s.followers)} icon={Heart} hint={`+${s.new7} this week · +${s.new30} in 30 days`} />
-        <Stat label="Clip views" value={compact(s.views)} icon={Eye} hint={`${s.clips} clip${s.clips === 1 ? "" : "s"} · ${compact(s.likes)} likes`} />
-        <Stat label="Watched to the end" value={wt === null ? "-" : `${wt}%`} icon={Timer} hint={`${s.watchHours.toFixed(1)} hours watched`} />
-        <Stat label="Goals" value={s.goals} icon={Goal} hint={`${s.assists} assists in ${s.matches} confirmed match${s.matches === 1 ? "" : "es"}`} />
-      </div>
+      <SceneHero src={scene("goal")} aside={<><HeroLink href={`/players/${p.id}`}>View my channel</HeroLink><HeroLink href="/player/channel" solid>Edit channel</HeroLink></>}>
+        <div className="flex items-end gap-4">
+          <span className="shrink-0 rounded-full bg-white/90 p-1 [&>*]:size-20"><Avatar name={p.name} src={p.photoKey ? `/media/${p.photoKey}` : null} round /></span>
+          <div className="min-w-0">
+            {p.shirtNumber != null && <p className="font-[family-name:var(--font-display)] text-2xl font-bold leading-none text-[#c9f53b]">#{p.shirtNumber}</p>}
+            <h1 className="font-[family-name:var(--font-display)] text-4xl font-bold leading-none sm:text-6xl">{p.name}</h1>
+            <p className="mt-2 text-sm text-white/75">{p.position}, {me.club}</p>
+          </div>
+        </div>
+      </SceneHero>
+      <FigureTiles items={[
+        { label: "Followers", value: compact(s.followers), icon: Heart, note: `+${s.new7} this week, +${s.new30} in 30 days` },
+        { label: "Clip views", value: compact(s.views), icon: Eye, note: `${s.clips} clip${s.clips === 1 ? "" : "s"}, ${compact(s.likes)} likes` },
+        { label: "Watched to the end", value: wt === null ? "-" : `${wt}%`, icon: Timer, note: `${s.watchHours.toFixed(1)} hours watched` },
+        { label: "Goals", value: s.goals, icon: Goal, note: `${s.assists} assists in ${s.matches} official match${s.matches === 1 ? "" : "es"}` },
+      ]} />
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.3fr_1fr]">
         <div className="grid min-w-0 content-start gap-6">
           <Panel title="New followers per week">
@@ -61,7 +73,7 @@ export default async function PlayerOverview() {
               <li key={m.id}><Link href={`/matches/${m.id}`} className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-black/[0.02]">
                 <span className="w-20 text-xs text-black/50">{m.playedOn}</span><span className="min-w-0 flex-1 truncate">vs {m.opponent} <b className="tabular-nums">{m.goalsFor}-{m.goalsAgainst}</b></span>
                 {m.goals > 0 && <span className="text-xs font-semibold">{m.goals} goal{m.goals > 1 ? "s" : ""}</span>}{m.assists > 0 && <span className="text-xs text-black/60">{m.assists} ast</span>}</Link></li>))}</ul>
-              : <p className="px-4 py-6 text-center text-sm text-black/55">Matches appear when your club posts a result with you in the line-up.</p>}
+              : <p className="px-4 py-6 text-center text-sm text-black/55">Matches appear once an official records a result with you in it.</p>}
           </Panel>
         </div>
       </div>
