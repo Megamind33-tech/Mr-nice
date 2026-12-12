@@ -59,7 +59,7 @@ export async function discoverClubs(brandId: string, f: DiscoverQuery, limit = 6
   if (f.country) where.push(ilike(S.clubs.country, f.country));
   const order = f.sort === "views" ? desc(clubViews) : f.sort === "newest" ? desc(S.clubs.createdAt) : desc(clubFollowers);
   return db.select({
-    id: S.clubs.id, name: S.clubs.name, slug: S.clubs.slug, city: S.clubs.city, country: S.clubs.country, logoKey: S.clubs.logoKey, accent: S.clubs.accent,
+    id: S.clubs.id, name: S.clubs.name, slug: S.clubs.slug, city: S.clubs.city, country: S.clubs.country, logoKey: S.clubs.logoKey, accent: S.clubs.accent, heroKey: S.clubs.heroKey,
     followers: clubFollowers, views: clubViews, players: clubPlayers,
     shortlisted: sql<boolean>`exists(select 1 from brand_shortlist b where b.brand_id = ${brandId} and b.club_id = clubs.id)`,
   }).from(S.clubs).where(and(...where)).orderBy(order, S.clubs.name).limit(limit);

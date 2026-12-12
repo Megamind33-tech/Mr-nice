@@ -8,7 +8,7 @@ Working record for the dashboard transformation brief (12 Dec 2026). Each phase 
 | 2 | Design system: tokens, type, components, responsive rules | Done: section 2, `src/components/gsn/*` |
 | 3 | Club dashboard | Done: identity hero, matchday desk, record from official results, money ledger, needs-you, opportunity centre |
 | 4 | League and association dashboard | Done: identity header, season desk with coming fixtures, member and registration figures, competition cards with live table tops and form, latest official results, needs-you (incl. games without an official), discipline log from officials' cards |
-| 5 | Sponsor dashboard | Next |
+| 5 | Sponsor dashboard | Done |
 | 6 | Player and fan dashboards | Planned |
 | 7 | GSN administration | Planned |
 | 8 | Quality assurance across all | Runs after every phase (journeys, checks), full pass at the end |
