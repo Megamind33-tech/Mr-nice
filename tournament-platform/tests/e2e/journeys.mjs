@@ -73,12 +73,12 @@ await step("marketplace: list, enquire, seller reads, report", async () => {
 
 /* --------------------------------------------------------------- association: fixture result → match record, live link */
 const org = await page();
-let edition = "", matchUrl = "";
+let edition = "", matchUrl = "", orgHome = "", brandPage = null, brandHome = "";
 await step("organiser: season, competition, entries, fixtures", async () => {
   await org.goto(`${B}/organisers/register`); const f = formWith(org, "[name=shortName]");
   at = "organiser sign-up"; await f.locator("[name=name]").fill(`League ${tag}`); await f.locator("[name=email]").fill(`org-${tag}@example.test`); await f.locator("[name=password]").fill("password123");
   await f.locator("button[type=submit]").click(); await org.waitForURL(/\/org\/[^/]+$/, { timeout: 20000 });
-  const base = org.url();
+  const base = org.url(); orgHome = base.replace(B, "");
   const today = new Date(), iso = (d) => d.toISOString().slice(0, 10);
   at = "add season"; await org.goto(`${base}/seasons`); const s = formWith(org, "[name=ageCutoffOn]");
   await s.locator("[name=name]").fill(`Season ${tag}`); await s.locator("[name=startsOn]").fill(iso(today)); await s.locator("[name=endsOn]").fill(iso(new Date(+today + 200 * 864e5))); await s.locator("[name=ageCutoffOn]").fill(iso(today));
@@ -146,7 +146,7 @@ await step("accepted sponsorship puts the brand on the club site", async () => {
   const brand = await page(); at = "brand sign-up"; await brand.goto(`${B}/brands/register`);
   const f = formWith(brand, "[name=industry]"); await f.locator("[name=name]").fill(`Brand ${tag}`); await f.locator("[name=contactEmail]").fill(`brand-${tag}@example.test`);
   await f.locator("[name=email]").fill(`brand-${tag}@example.test`); await f.locator("[name=password]").fill("password123");
-  await f.locator("button[type=submit]").click(); await brand.waitForURL(/\/brand\/[^/]+$/, { timeout: 20000 });
+  await f.locator("button[type=submit]").click(); await brand.waitForURL(/\/brand\/[^/]+$/, { timeout: 20000 }); brandPage = brand; brandHome = brand.url().replace(B, "");
   at = "find club"; await brand.goto(`${brand.url()}/clubs?q=${encodeURIComponent(`Seller ${tag}`)}`);
   await brand.locator('a[href*="/offers/new?club="]').first().click(); await brand.waitForURL(/offers\/new/);
   at = "send offer"; const o = formWith(brand, "[name=brief]");
@@ -169,7 +169,7 @@ for (const u of ["/", "/notifications", "/me", "/feed", "/videos", "/clubs", "/p
 }
 if (SHOTS) {
   // Design review shots at 2x, desktop and phone, reusing the signed-in sessions.
-  for (const [who, url, n] of [[org, `/competitions/${edition}`, "competition"], [buyer, "/dashboard", "desk"]]) {
+  for (const [who, url, n] of [[org, `/competitions/${edition}`, "competition"], [buyer, "/dashboard", "desk"], [org, orgHome, "org-desk"], ...(brandPage ? [[brandPage, brandHome, "brand-desk"]] : [])]) {
     for (const [w, h, suffix] of [[1280, 900, ""], [375, 812, "-375"]]) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, storageState: await who.context().storageState() });
       const p = await ctx.newPage(); await p.goto(B + url); await p.screenshot({ path: `${SHOTS}/${n}${suffix}.png`, fullPage: true }); await ctx.close();

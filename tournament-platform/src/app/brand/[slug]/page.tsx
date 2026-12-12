@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Building2, CircleCheck, FileSignature, Hourglass, Star, User, Wallet } from "lucide-react";
+import { Building2, FileSignature, User } from "lucide-react";
 import { brandFor, brandOffers, brandStats, discoverClubs, discoverPlayers } from "@/lib/brand-data";
 import { compact } from "@/lib/sponsor";
 import { money } from "@/lib/site-data";
-import { Avatar, btnGhost, btnLime, Empty, OfferPill, PageHead, Panel, Stat } from "@/components/workspace/ui";
+import { Avatar, btnGhost, btnLime, Empty, OfferPill, PageHead, Panel } from "@/components/workspace/ui";
+import { Desk, Pipeline, StatRow } from "@/components/workspace/desk";
 import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = { title: `Sponsor overview | ${BRAND.name}` };
@@ -26,12 +27,19 @@ export default async function BrandOverview({ params }: PageProps<"/brand/[slug]
     <>
       <PageHead title={`Welcome back, ${ctx.brand.name}`} sub="Find clubs and players, send offers and track your sponsorships."
         actions={<><Link href={`${b}/players`} className={btnGhost}>Find players</Link><Link href={`${b}/clubs`} className={btnLime}>Find clubs</Link></>} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Awaiting reply" value={stats.sent} icon={Hourglass} hint="Offers sent, not yet answered" />
-        <Stat label="Live deals" value={stats.live} icon={CircleCheck} hint={`${stats.done} completed`} />
-        <Stat label="Committed" value={spend} icon={Wallet} hint="Live and completed deals" />
-        <Stat label="Shortlist" value={stats.shortlist} icon={Star} hint="Clubs and players saved" />
-      </div>
+      <Desk heading="Your sponsorships"
+        side={<>
+          <div><p className="text-sm text-black/60">Committed</p><p className="font-[family-name:var(--font-display)] text-4xl font-bold leading-tight tabular-nums">{spend}</p><p className="text-xs text-black/50">Live and completed deals</p></div>
+          <div className="flex flex-wrap gap-2"><Link href={`${b}/clubs`} className={btnLime}><FileSignature className="size-4" />New offer</Link><Link href={`${b}/offers`} className={btnGhost}>All offers</Link></div>
+        </>}>
+        <Pipeline stages={[
+          { label: "Awaiting reply", n: stats.sent, href: `${b}/offers`, note: "Sent, not answered" },
+          { label: "Live", n: stats.live, href: `${b}/offers`, hot: true, note: "Accepted and running" },
+          { label: "Completed", n: stats.done, href: `${b}/offers` },
+          { label: "Declined", n: stats.declined, href: `${b}/offers` },
+        ]} />
+      </Desk>
+      <StatRow items={[["Offers sent", stats.total], ["On your shortlist", stats.shortlist]]} />
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         <Panel title="Recent offers" pad={false} action={<Link href={`${b}/offers`} className="text-sm text-black/60 hover:text-black hover:underline">All offers</Link>}>
           {offers.length ? (

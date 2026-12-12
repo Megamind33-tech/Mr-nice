@@ -130,7 +130,7 @@ export async function upcomingFixtures(orgId: string, limit = 6) {
   const db = await getDb();
   const home = alias(S.teams, "home"), away = alias(S.teams, "away");
   const hc = alias(S.clubs, "hc"), ac = alias(S.clubs, "ac");
-  return db.select({ id: S.fixtures.id, kickoffAt: S.fixtures.kickoffAt, venue: S.fixtures.venue, home: hc.name, away: ac.name, competition: S.competitions.name, editionId: S.competitionSeasons.id })
+  return db.select({ id: S.fixtures.id, kickoffAt: S.fixtures.kickoffAt, venue: S.fixtures.venue, home: hc.name, away: ac.name, homeAccent: hc.accent, awayAccent: ac.accent, homeLogo: hc.logoKey, awayLogo: ac.logoKey, competition: S.competitions.name, editionId: S.competitionSeasons.id })
     .from(S.fixtures).innerJoin(S.competitionSeasons, eq(S.competitionSeasons.id, S.fixtures.competitionSeasonId)).innerJoin(S.competitions, eq(S.competitions.id, S.competitionSeasons.competitionId))
     .innerJoin(home, eq(home.id, S.fixtures.homeTeamId)).innerJoin(away, eq(away.id, S.fixtures.awayTeamId))
     .innerJoin(hc, eq(hc.id, home.clubId)).innerJoin(ac, eq(ac.id, away.clubId))
