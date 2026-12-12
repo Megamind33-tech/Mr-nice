@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { Heart, TrendingUp, Users } from "lucide-react";
 import { Bars, PageHead, Panel, Stat } from "@/components/workspace/ui";
 import { getUser } from "@/lib/auth";
+import { hasFeature } from "@/lib/billing/server";
+import { ProLock } from "@/components/workspace/pro-lock";
 import { followerWeeks, myPlayer, playerStats } from "@/lib/player-studio";
 import { compact } from "@/lib/sponsor";
 import { BRAND } from "@/lib/brand";
@@ -16,7 +18,7 @@ export default async function FansPage() {
   const user = await getUser();
   const me = user && await myPlayer(user.id);
   if (!me) redirect("/me");
-  const [s, weeks] = await Promise.all([playerStats(me.p.id), followerWeeks(me.p.id)]);
+  const [s, weeks, pro] = await Promise.all([playerStats(me.p.id), followerWeeks(me.p.id), hasFeature("user", user.id, "player.analytics")]);
   const twelve = weeks.reduce((n, w) => n + w.n, 0);
   return (
     <>
@@ -27,7 +29,7 @@ export default async function FansPage() {
         <Stat label="Likes on your clips" value={compact(s.likes)} icon={Heart} />
       </div>
       <Panel title={`New followers per week (${twelve} in 12 weeks)`} className="mt-6">
-        <Bars height={160} label="New followers per week" data={weeks.map((w) => ({ label: wk(w.week), value: w.n, title: `Week of ${wk(w.week)}` }))} />
+        {pro ? <Bars height={160} label="New followers per week" data={weeks.map((w) => ({ label: wk(w.week), value: w.n, title: `Week of ${wk(w.week)}` }))} /> : <ProLock what="Weekly follower growth" />}
       </Panel>
       <p className="mt-4 text-xs text-black/50">Follower names are private. You see totals only.</p>
     </>

@@ -17,7 +17,7 @@ export async function playerNav(playerId: string): Promise<NavGroup[]> {
     { label: "Money", items: [
       { href: "/offers", label: "Sponsorship offers", icon: "handshake", badge: offers },
       { href: "/player/merch", label: "Shirts and merch", icon: "shop" },
-      { href: "/player/earnings", label: "Earnings", icon: "wallet" },
+      { href: "/player/earnings", label: "Earnings", icon: "wallet" }, { href: "/billing", label: "Player Pro", icon: "star" },
     ] },
     { items: [
       { href: `/players/${playerId}`, label: "View my channel", icon: "external", newTab: true },

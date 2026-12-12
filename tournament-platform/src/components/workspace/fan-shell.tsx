@@ -19,6 +19,7 @@ export function fanNav(unread: number): NavGroup[] {
     { label: "Me", items: [
       { href: "/me/following", label: "Following", icon: "star" },
       { href: "/me/orders", label: "Tickets and orders", icon: "ticket" },
+      { href: "/billing", label: "Plans and billing", icon: "wallet" },
     ] },
   ];
 }

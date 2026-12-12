@@ -961,3 +961,177 @@ export const offerMessages = pgTable("offer_messages", {
   body: text("body").notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("offer_messages_offer_idx").on(t.offerId), check("offer_messages_side_chk", sql`${t.side} in ('brand','recipient')`)]);
+
+/* ============================================================================ Billing
+ * Plans, prices and entitlements are data, so prices change without a release. Money is always an integer
+ * in minor units (ngwee, cents) with an ISO currency code. Subscription status, payment status and
+ * entitlement are separate: access comes only from an active, paid-for period, never from the browser.
+ */
+
+/** A plan someone can be on. audience: who buys it. The free plan has no prices. */
+export const billingPlans = pgTable("billing_plans", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: text("code").notNull().unique(),
+  audience: text("audience").notNull(), // player | club | brand
+  name: text("name").notNull(),
+  description: text("description"),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [check("billing_plans_audience_chk", sql`${t.audience} in ('player','club','brand')`)]);
+
+/** Which features a plan unlocks. Feature codes are listed in src/lib/billing/features.ts. */
+export const billingPlanFeatures = pgTable("billing_plan_features", {
+  planId: uuid("plan_id").notNull().references(() => billingPlans.id, { onDelete: "cascade" }),
+  feature: text("feature").notNull(),
+}, (t) => [primaryKey({ columns: [t.planId, t.feature] })]);
+
+/** A price for a plan, per billing interval, currency and (optionally) country. country null is the default. */
+export const billingPrices = pgTable("billing_prices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  planId: uuid("plan_id").notNull().references(() => billingPlans.id, { onDelete: "cascade" }),
+  interval: text("interval").notNull(), // month | quarter | year
+  currency: text("currency").notNull(),
+  country: text("country"),
+  amountMinor: integer("amount_minor").notNull(),
+  trialDays: integer("trial_days").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("billing_prices_interval_chk", sql`${t.interval} in ('month','quarter','year')`),
+  check("billing_prices_amount_chk", sql`${t.amountMinor} > 0`),
+  index("billing_prices_plan_idx").on(t.planId),
+]);
+
+/** Discount codes. Exactly one of percentOff or amountOffMinor. */
+export const billingVouchers = pgTable("billing_vouchers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: text("code").notNull().unique(),
+  percentOff: integer("percent_off"),
+  amountOffMinor: integer("amount_off_minor"),
+  currency: text("currency"),
+  planId: uuid("plan_id").references(() => billingPlans.id, { onDelete: "cascade" }),
+  maxUses: integer("max_uses"),
+  used: integer("used").notNull().default(0),
+  expiresAt: timestamp("expires_at"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [check("billing_vouchers_kind_chk", sql`(${t.percentOff} is null) <> (${t.amountOffMinor} is null)`)]);
+
+/**
+ * A subscription of a subject (a user's player channel, a club or a brand) to a plan.
+ * status: pending (waiting for first payment) | active | canceled (runs to period end) | expired | failed.
+ * Entitlement = status in (active, canceled) and now < currentPeriodEnd.
+ */
+export const billingSubscriptions = pgTable("billing_subscriptions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  subjectType: text("subject_type").notNull(), // user | club | brand
+  subjectId: uuid("subject_id").notNull(),
+  /** The account that pays and manages it. */
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  planId: uuid("plan_id").notNull().references(() => billingPlans.id, { onDelete: "restrict" }),
+  priceId: uuid("price_id").references(() => billingPrices.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("pending"),
+  currentPeriodStart: timestamp("current_period_start"),
+  currentPeriodEnd: timestamp("current_period_end"),
+  /** Granted by an administrator without payment. */
+  complimentary: boolean("complimentary").notNull().default(false),
+  canceledAt: timestamp("canceled_at"),
+  /** When the "your plan ends soon" reminder was sent for the current period. */
+  renewalRemindedAt: timestamp("renewal_reminded_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("billing_subs_status_chk", sql`${t.status} in ('pending','active','canceled','expired','failed')`),
+  check("billing_subs_subject_chk", sql`${t.subjectType} in ('user','club','brand')`),
+  index("billing_subs_subject_idx").on(t.subjectType, t.subjectId),
+  index("billing_subs_user_idx").on(t.userId),
+]);
+
+/**
+ * One attempt to pay. status: initiated | succeeded | failed | refunded | partially_refunded.
+ * (provider, providerRef) is unique so a repeated webhook cannot be applied twice.
+ */
+export const billingPayments = pgTable("billing_payments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  subscriptionId: uuid("subscription_id").references(() => billingSubscriptions.id, { onDelete: "set null" }),
+  priceId: uuid("price_id").references(() => billingPrices.id, { onDelete: "set null" }),
+  voucherId: uuid("voucher_id").references(() => billingVouchers.id, { onDelete: "set null" }),
+  description: text("description").notNull(),
+  provider: text("provider").notNull(),
+  providerRef: text("provider_ref"),
+  amountMinor: integer("amount_minor").notNull(),
+  discountMinor: integer("discount_minor").notNull().default(0),
+  currency: text("currency").notNull(),
+  status: text("status").notNull().default("initiated"),
+  failureReason: text("failure_reason"),
+  /** Sequential, human-readable receipt number, set when the payment succeeds. */
+  receiptNo: text("receipt_no").unique(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  confirmedAt: timestamp("confirmed_at"),
+}, (t) => [
+  check("billing_payments_status_chk", sql`${t.status} in ('initiated','succeeded','failed','refunded','partially_refunded')`),
+  check("billing_payments_amount_chk", sql`${t.amountMinor} >= 0 and ${t.discountMinor} >= 0`),
+  unique("billing_payments_provider_ref").on(t.provider, t.providerRef),
+  index("billing_payments_user_idx").on(t.userId),
+]);
+
+/** Double-entry ledger: every succeeded payment and refund writes balanced lines (sum per entry = 0). */
+export const billingLedger = pgTable("billing_ledger", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  entryId: uuid("entry_id").notNull(),
+  paymentId: uuid("payment_id").references(() => billingPayments.id, { onDelete: "restrict" }),
+  account: text("account").notNull(), // provider_clearing | revenue | refunds
+  amountMinor: integer("amount_minor").notNull(),
+  currency: text("currency").notNull(),
+  memo: text("memo"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("billing_ledger_entry_idx").on(t.entryId), index("billing_ledger_payment_idx").on(t.paymentId)]);
+
+export const billingRefunds = pgTable("billing_refunds", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  paymentId: uuid("payment_id").notNull().references(() => billingPayments.id, { onDelete: "restrict" }),
+  amountMinor: integer("amount_minor").notNull(),
+  reason: text("reason").notNull(),
+  /** requested (by the customer) | approved | rejected | completed */
+  status: text("status").notNull().default("requested"),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  decidedAt: timestamp("decided_at"),
+}, (t) => [check("billing_refunds_amount_chk", sql`${t.amountMinor} > 0`)]);
+
+/** Every webhook received, kept for reconciliation. (provider, eventId) unique makes processing idempotent. */
+export const billingWebhookEvents = pgTable("billing_webhook_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  provider: text("provider").notNull(),
+  eventId: text("event_id").notNull(),
+  payload: text("payload").notNull(),
+  result: text("result"),
+  receivedAt: timestamp("received_at").notNull().defaultNow(),
+}, (t) => [unique("billing_webhook_unique").on(t.provider, t.eventId)]);
+
+/** Administrative and financial actions, append-only. */
+export const auditLog = pgTable("audit_log", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+  action: text("action").notNull(),
+  target: text("target"),
+  data: text("data"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("audit_log_created_idx").on(t.createdAt)]);
+
+/**
+ * The built-in test payment provider's own records, standing in for a provider's servers. Used only when test
+ * mode is on; no money moves. Real providers keep this state on their side and are asked through their API.
+ */
+export const billingTestTransactions = pgTable("billing_test_transactions", {
+  ref: text("ref").primaryKey(),
+  paymentId: uuid("payment_id").notNull(),
+  status: text("status").notNull(), // pending | succeeded | failed | refunded
+  amountMinor: integer("amount_minor").notNull(),
+  refundedMinor: integer("refunded_minor").notNull().default(0),
+  currency: text("currency").notNull(),
+  method: text("method"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});

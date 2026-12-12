@@ -1,4 +1,5 @@
 "use server";
+import { hasFeature } from "@/lib/billing/server";
 
 import { channelSchema, SOCIAL_SITES, type SocialSite } from "@/lib/player-rules";
 import { createHash, randomBytes } from "node:crypto";
@@ -64,6 +65,9 @@ export async function saveChannel(_p: FormState, fd: FormData): Promise<FormStat
   const db = await getDb();
   const [me] = await db.select({ id: S.players.id }).from(S.players).where(eq(S.players.userId, user.id));
   if (!me) return { error: "Claim your player profile first, using the link from your club." };
+  const plus = await hasFeature("user", user.id, "player.profile_plus");
+  const wantsPlus = Boolean(d.pinnedClipId) || (Object.keys(SOCIAL_SITES) as SocialSite[]).some((k) => d[k]);
+  if (wantsPlus && !plus) return { error: "A pinned clip and social links come with Player Pro.", values };
   if (d.pinnedClipId) {
     const [tagged] = await db.select({ x: S.clipPlayers.clipId }).from(S.clipPlayers).innerJoin(S.clips, eq(S.clips.id, S.clipPlayers.clipId))
       .where(and(eq(S.clipPlayers.clipId, d.pinnedClipId), eq(S.clipPlayers.playerId, me.id), eq(S.clips.hidden, false)));

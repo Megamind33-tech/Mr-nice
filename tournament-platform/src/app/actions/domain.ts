@@ -2,7 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import dns from "node:dns/promises";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
@@ -44,11 +44,21 @@ export async function removeDomain(): Promise<void> {
   revalidatePath("/dashboard/site");
 }
 
-/** Admin: set a club's plan (until payments are connected, premium is granted manually). */
+/** Admin: give a club Club Premium for a year, or end it. Recorded as a complimentary plan and audited. */
 export async function setPlan(slug: string, plan: "free" | "premium") {
   const { requireAdmin } = await import("@/lib/admin");
-  if (!(await requireAdmin())) return;
+  const admin = await requireAdmin();
+  if (!admin) return;
+  const { grantComplimentary, syncClubPlan, audit } = await import("@/lib/billing/server");
   const db = await getDb();
-  await db.update(schema.clubs).set(plan === "free" ? { plan, customDomain: null, domainToken: null, domainVerified: false } : { plan }).where(eq(schema.clubs.slug, slug));
+  const [club] = await db.select({ id: schema.clubs.id, ownerId: schema.clubs.ownerId }).from(schema.clubs).where(eq(schema.clubs.slug, slug));
+  if (!club) return;
+  if (plan === "premium") await grantComplimentary(admin.id, { type: "club", id: club.id, userId: club.ownerId }, "club_premium", 12);
+  else {
+    await db.update(schema.billingSubscriptions).set({ status: "expired", currentPeriodEnd: new Date() })
+      .where(and(eq(schema.billingSubscriptions.subjectType, "club"), eq(schema.billingSubscriptions.subjectId, club.id), eq(schema.billingSubscriptions.complimentary, true), inArray(schema.billingSubscriptions.status, ["active", "canceled"])));
+    await audit(admin.id, "subscription.revoke_gift", `club:${club.id}`);
+    await syncClubPlan(club.id);
+  }
   revalidatePath("/admin");
 }

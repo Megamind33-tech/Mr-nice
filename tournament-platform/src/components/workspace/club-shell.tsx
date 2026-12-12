@@ -35,6 +35,7 @@ export function clubNav(club: Club, c: Awaited<ReturnType<typeof studioCounts>>)
       { href: `${s}/domain`, label: "Domain", icon: "external" },
       { href: `${s}/newsletter`, label: "Newsletter", icon: "mail" },
       { href: `${d}/staff`, label: "Staff", icon: "shield" },
+      { href: "/billing", label: "Plan and billing", icon: "star" },
       { href: `/clubs/${club.slug}`, label: "View my website", icon: "external", newTab: true },
     ] },
   ];

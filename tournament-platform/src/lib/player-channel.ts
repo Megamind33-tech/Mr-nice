@@ -1,3 +1,4 @@
+import { hasFeature } from "@/lib/billing/server";
 import "server-only";
 import { parsePlayerSocial } from "@/lib/player-rules";
 import { and, asc, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
@@ -23,5 +24,6 @@ export async function getChannelExtras(playerId: string, clubId: string, userId:
       .orderBy(sql`${S.fixtures.kickoffAt} asc nulls last`, asc(S.fixtures.round)).limit(1),
     db.select({ currency: S.clubs.currency }).from(S.clubs).where(eq(S.clubs.id, clubId)),
   ]);
-  return { bio: player?.bio ?? null, headline: player?.headline ?? null, social: parsePlayerSocial(player?.social ?? null), pinnedClipId: player?.pinnedClipId ?? null, claimed: Boolean(player?.userId), followers, following: following.length > 0, products, tickets, nextFixture: nextFixture ?? null, currency: club?.currency ?? "USD" };
+  const plus = player?.userId ? await hasFeature("user", player.userId, "player.profile_plus") : false;
+  return { bio: player?.bio ?? null, headline: player?.headline ?? null, social: plus ? parsePlayerSocial(player?.social ?? null) : {}, pinnedClipId: plus ? player?.pinnedClipId ?? null : null, claimed: Boolean(player?.userId), followers, following: following.length > 0, products, tickets, nextFixture: nextFixture ?? null, currency: club?.currency ?? "USD" };
 }

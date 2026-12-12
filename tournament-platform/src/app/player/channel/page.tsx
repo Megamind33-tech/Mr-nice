@@ -1,3 +1,4 @@
+import { hasFeature } from "@/lib/billing/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -18,7 +19,8 @@ export default async function ChannelPage() {
   const me = user && await myPlayer(user.id);
   if (!me) redirect("/me");
   const { p } = me;
-  const clips = (await myClips(p.id)).filter((c) => !c.hidden);
+  const [all, plus] = await Promise.all([myClips(p.id), hasFeature("user", user.id, "player.profile_plus")]);
+  const clips = all.filter((c) => !c.hidden);
   return (
     <>
       <PageHead title="My channel" sub="What fans and sponsors see on your page." actions={<Link href={`/players/${p.id}`} target="_blank" className={btnGhost}>View my channel</Link>} />
@@ -27,6 +29,7 @@ export default async function ChannelPage() {
           <ChannelForm
             v={{ headline: p.headline ?? "", bio: p.bio ?? "", photoKey: p.photoKey, pinnedClipId: p.pinnedClipId ?? "", social: parsePlayerSocial(p.social) as Record<string, string> }}
             clips={clips.map((c) => [c.id, `${c.caption} (${c.views} views)`])}
+            plus={plus}
             sites={(Object.keys(SOCIAL_SITES) as SocialSite[]).map((k) => [k, SOCIAL_SITES[k][0], EG[k]])} />
         </Panel>
         <div className="grid min-w-0 content-start gap-6">
