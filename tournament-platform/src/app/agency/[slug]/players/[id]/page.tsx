@@ -32,7 +32,7 @@ export default async function AgencyPlayer({ params }: PageProps<"/agency/[slug]
         actions={<><Link href={`/players/${p.id}`} className={btnGhost} target="_blank">Public profile</Link>
           <ActButton act={toggleAgencyShortlist.bind(null, slug, p.id)}><Star className={`size-4 ${saved ? "fill-current" : ""}`} />{saved ? "Shortlisted" : "Shortlist"}</ActButton></>} />
       <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <div className="grid min-w-0 content-start gap-6">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           <GrowthSections playerId={p.id} privateData={viewer === "agency"} />
           {canScout(a.kind) && (
             <Panel title={`Your reports on ${p.name.split(" ")[0]} (${reports.length})`}>
@@ -44,7 +44,7 @@ export default async function AgencyPlayer({ params }: PageProps<"/agency/[slug]
                 </li>))}</ul> : <p className="text-sm text-black/55">No reports yet.</p>}
             </Panel>)}
         </div>
-        <div className="grid min-w-0 content-start gap-6">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           {canRepresent(a.kind) && (
             <Panel title="Representation">
               {ours ? <p className="text-sm">Your agency represents {p.name}. Their tests and coach reports are shown here.</p>

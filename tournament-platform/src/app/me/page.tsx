@@ -103,10 +103,10 @@ export default async function FanHome() {
           </article>))}</div> : <Empty>No match videos yet.</Empty>}
       </section>
 
-      <div className="mt-10 grid gap-6 lg:grid-cols-2">
+      <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section id="lounge" className="scroll-mt-20 rounded-2xl bg-[#15170f] p-5">
           <Shelf title="Fan Lounge" note="Talk football with other fans" href="/lounge" link="Open the lounge" />
-          <ul className="grid gap-1">{rooms.slice(0, 5).map((r) => (
+          <ul className="grid grid-cols-1 gap-1">{rooms.slice(0, 5).map((r) => (
             <li key={r.key}><Link href={`/lounge/${roomSlug(r.key)}`} className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-white/5">
               <span className="flex size-9 shrink-0 items-center justify-center rounded-full text-black" style={{ background: r.accent ?? "#c9f53b" }}><MessagesSquare className="size-4" /></span>
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{r.title}</span><span className="block text-xs text-white/55">{r.live ? "Live now" : r.sub}</span></span>
@@ -114,7 +114,7 @@ export default async function FanHome() {
         </section>
         <section id="fixtures" className="scroll-mt-20 rounded-2xl bg-[#15170f] p-5">
           <Shelf title="Fixtures and results" note={following ? "Your clubs" : "Follow a club to see its games"} />
-          {soon.length + fixtures.length + results.length ? <ul className="grid gap-1 text-sm">
+          {soon.length + fixtures.length + results.length ? <ul className="grid grid-cols-1 gap-1 text-sm">
             {soon.map((l) => <li key={l.id}><Link href={`/live/${l.id}`} className="block rounded-lg px-2 py-2 hover:bg-white/5"><span className="block text-xs text-white/55">{when(l.startsAt)}, streamed</span><span className="font-semibold">{l.club} v {l.opponent}</span></Link></li>)}
             {fixtures.slice(0, 4).map((f) => <li key={f.id}><Link href={`/competitions/${f.editionId}`} className="block rounded-lg px-2 py-2 hover:bg-white/5"><span className="block text-xs text-white/55">{f.kickoffAt ? when(f.kickoffAt) : "Date to be set"}, {f.competition}</span><span className="font-semibold">{f.home} v {f.away}</span></Link></li>)}
             {results.slice(0, 4).map((r) => <li key={r.id}><Link href={`/matches/${r.id}`} className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-white/5"><span className="min-w-0 flex-1 truncate">{r.club} v {r.opponent}</span><b className="font-[family-name:var(--font-display)] text-lg tabular-nums">{r.goalsFor} - {r.goalsAgainst}</b></Link></li>)}
@@ -143,8 +143,8 @@ export default async function FanHome() {
 
 function Shelf({ title, note, href, link }: { title: string; note?: string; href?: string; link?: string }) {
   return (
-    <div className="mb-3 flex items-end justify-between gap-4">
-      <div><h2 className="font-[family-name:var(--font-display)] text-2xl font-bold leading-none sm:text-3xl">{title}</h2>{note && <p className="mt-1 text-sm text-white/55">{note}</p>}</div>
+    <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0"><h2 className="font-[family-name:var(--font-display)] text-2xl font-bold leading-none sm:text-3xl">{title}</h2>{note && <p className="mt-1 text-sm text-white/55">{note}</p>}</div>
       {href && <Link href={href} className="shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold text-white/80 ring-1 ring-white/20 hover:bg-white hover:text-black">{link}</Link>}
     </div>
   );

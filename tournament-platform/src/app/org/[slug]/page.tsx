@@ -100,7 +100,7 @@ export default async function Overview({ params }: PageProps<"/org/[slug]">) {
                 below={<div className="flex justify-between gap-3 text-xs text-black/55"><span>{f.competition}</span>{f.matchId && <Link href={`/matches/${f.matchId}`} className="font-medium text-black/75 underline">Match page</Link>}</div>} /></li>))}</ul>
               : <p className="px-4 py-6 text-center text-sm text-black/55">No official results yet. Officials record them from the match console, or your results staff from Results.</p>}
           </Panel>
-          <div className="grid min-w-0 content-start gap-6">
+          <div className="grid min-w-0 grid-cols-1 content-start gap-6">
             <Panel title="Needs you" pad={false}>
               {todo.length ? <ul className="divide-y divide-black/5">{todo.map(([n, t, href]) => (
                 <li key={href}><Link href={href} className="flex min-h-12 items-center gap-3 px-4 py-3 text-sm hover:bg-black/[0.02]"><span className="flex size-7 items-center justify-center rounded-full bg-amber-100 text-xs font-bold tabular-nums text-amber-900">{n}</span><span className="flex-1">{t}</span><ArrowRight className="size-4 text-black/40" /></Link></li>))}</ul>

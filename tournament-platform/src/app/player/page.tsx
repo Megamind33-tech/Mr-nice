@@ -50,8 +50,8 @@ export default async function PlayerOverview() {
         { label: "Watched to the end", value: wt === null ? "-" : `${wt}%`, icon: Timer, note: `${s.watchHours.toFixed(1)} hours watched` },
         { label: "Goals", value: s.goals, icon: Goal, note: `${s.assists} assists in ${s.matches} official match${s.matches === 1 ? "" : "es"}` },
       ]} />
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1.3fr_1fr]">
-        <div className="grid min-w-0 content-start gap-6">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           <Panel title="New followers per week">
             <Bars label="New followers per week" data={weeks.map((w) => ({ label: wk(w.week), value: w.n, title: `Week of ${wk(w.week)}` }))} />
           </Panel>
@@ -63,7 +63,7 @@ export default async function PlayerOverview() {
               : <div className="p-4"><Empty title="No clips of you yet" body="Your club cuts clips from match videos and tags the players in them. Ask them to tag you." /></div>}
           </Panel>
         </div>
-        <div className="grid min-w-0 content-start gap-6">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           {done < steps.length && <Panel title={`Finish your channel (${done}/${steps.length})`}>
             <div className="mb-3 h-1.5 rounded-full bg-black/5"><div className="h-full rounded-full bg-[#c9f53b]" style={{ width: `${(done / steps.length) * 100}%` }} /></div>
             <ul className="grid gap-1.5 text-sm">{steps.map(([d, t]) => <li key={t} className={`flex items-center gap-2 ${d ? "text-black/45 line-through" : ""}`}>{d ? <Check className="size-4 text-emerald-700" /> : <Circle className="size-4 text-black/30" />}{d ? t : <Link href="/player/channel" className="hover:underline">{t}</Link>}</li>)}</ul>

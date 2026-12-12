@@ -11,7 +11,7 @@ Working record for the dashboard transformation brief (12 Dec 2026). Each phase 
 | 5 | Sponsor dashboard | Done |
 | 6 | Player and fan dashboards | Done |
 | 7 | GSN admin dashboard | Done |
-| 8 | Quality assurance across all | Runs after every phase (journeys, checks), full pass at the end |
+| 8 | QA and regression | Done (see QA_REPORT_PHASE8.md) |
 
 ## 1. Audit
 

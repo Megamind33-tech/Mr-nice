@@ -245,7 +245,9 @@ if (SHOTS) {
   for (const [who, url, n] of [[org, `/competitions/${edition}`, "competition"], [buyer, "/dashboard", "club-desk"], [org, orgHome, "org-desk"], [seller, "/me", "fan-desk"], [buyer, "/lounge/gsn", "lounge-room"], [org, "/player", "player-desk"], ...(admin ? [[admin, "/admin", "admin-desk"]] : []), ...(brandPage ? [[brandPage, brandHome, "brand-desk"]] : [])]) {
     for (const [w, h, suffix] of [[1280, 900, ""], [375, 812, "-375"]]) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, storageState: await who.context().storageState() });
-      const p = await ctx.newPage(); await p.goto(B + url); await settle(p); await p.waitForTimeout(500); await p.screenshot({ path: `${SHOTS}/${n}${suffix}.png`, fullPage: true }); await ctx.close();
+      const p = await ctx.newPage(); await p.goto(B + url); await settle(p); await p.waitForTimeout(500); await p.screenshot({ path: `${SHOTS}/${n}${suffix}.png`, fullPage: true });
+      if (w === 375) { const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); check(`${n} fits a 375px phone without sideways scrolling`, over <= 1, `${over}px over`); if (over > 1 && process.env.DEBUG_OVERFLOW) console.log(await p.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && ![...e.children].some((c) => c.getBoundingClientRect().right > innerWidth + 1)).slice(0, 6).map((e) => e.tagName + '.' + String(e.className).slice(0, 90) + ' :: ' + (e.textContent || '').slice(0, 40)).join('\n'))); }
+      await ctx.close();
     }
   }
 }

@@ -32,7 +32,7 @@ export default async function ChannelPage() {
             plus={plus}
             sites={(Object.keys(SOCIAL_SITES) as SocialSite[]).map((k) => [k, SOCIAL_SITES[k][0], EG[k]])} />
         </Panel>
-        <div className="grid min-w-0 content-start gap-6">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           <Panel title="Managed by your club">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               <dt className="text-black/55">Club</dt><dd>{me.club}</dd>

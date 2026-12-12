@@ -25,7 +25,7 @@ export default async function Lounge() {
           <p className="mt-2 max-w-md text-sm text-white/75">Talk football with other fans: everyone on GSN, your clubs&apos; fans, and a room for every live match.</p>
         </div>
       </section>
-      <ul className="mt-5 grid gap-2">{rooms.map((r) => (
+      <ul className="mt-5 grid grid-cols-1 gap-2">{rooms.map((r) => (
         <li key={r.key}><Link href={`/lounge/${roomSlug(r.key)}`} className="flex items-center gap-4 rounded-xl bg-[#15170f] p-4 hover:bg-[#1d2016]">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-full text-black" style={{ background: r.accent ?? "#c9f53b" }}>{r.live ? <Radio className="size-5" /> : <MessagesSquare className="size-5" />}</span>
           <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{r.title}</span>

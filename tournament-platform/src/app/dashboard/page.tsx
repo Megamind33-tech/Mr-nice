@@ -63,7 +63,7 @@ export default async function StudioOverview() {
       </dl>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <div className="grid min-w-0 content-start gap-6">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           <Panel title="Needs you" pad={false}>
             {todo.length ? <ul className="divide-y divide-black/5">{todo.map((t) => (
               <li key={t.text}><Link href={t.href} className="flex min-h-12 items-center gap-3 px-4 py-3 text-sm hover:bg-black/[0.02]">
@@ -83,7 +83,7 @@ export default async function StudioOverview() {
             })}</ul> : <div className="p-4"><Empty title="No results yet" body="Results appear here when the league or tournament running your match records them." action={<Link href="/events" className={btnLime}>Find a competition</Link>} /></div>}
           </Panel>
         </div>
-        <div className="grid min-w-0 content-start gap-6">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           <Panel title="Money in" action={<Link href="/dashboard/earnings" className="text-sm text-black/60 hover:text-black hover:underline">Earnings</Link>}>
             <MoneyLedger lines={lines} months={months.some((m) => m.cents) ? months : []} currency={club.currency}
               empty="Nothing received yet. Tickets, shop sales, donations and sponsorship appear here once paid." />

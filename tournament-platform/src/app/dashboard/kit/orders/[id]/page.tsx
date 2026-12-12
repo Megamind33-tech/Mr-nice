@@ -29,7 +29,7 @@ export default async function Order({ params }: PageProps<"/dashboard/kit/orders
       <PageHead title={`${f.designName}: print order`} sub={`${f.printer.name}. Created ${o.createdAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.`}
         crumbs={[["Jerseys", "/dashboard/kit"], ["Print order"]]} actions={<KitStatus status={o.status} />} />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="grid min-w-0 content-start gap-6">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           {draft && <Panel title="Add shirts">
             <WsForm action={addLine.bind(null, o.id)} submit="Add shirt" saved="Added." className="grid items-end gap-3 sm:grid-cols-[5rem_minmax(0,1fr)_7rem_5rem_auto]">
               <WsField label="Number" name="number" inputMode="numeric" maxLength={2} />
