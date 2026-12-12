@@ -23,3 +23,12 @@ test("milestone targets are steps toward the goal", () => {
   assert.match(milestoneProblem(null, 10000, [10000])!, /already/);
   assert.equal(milestoneProblem(null, 999999, []), null, "no goal, no ceiling");
 });
+
+import { canAskAgain, canVerify } from "../src/lib/campaign.ts";
+test("association verification moves", () => {
+  assert.equal(canVerify("requested", "verified"), true);
+  assert.equal(canVerify("requested", "revoked"), false);
+  assert.equal(canVerify("verified", "revoked"), true);
+  assert.equal(canVerify("declined", "verified"), false);
+  assert.deepEqual(([null, "requested", "verified", "declined", "revoked"] as const).map((s) => canAskAgain(s)), [true, false, false, true, true]);
+});

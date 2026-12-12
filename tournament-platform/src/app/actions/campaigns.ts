@@ -7,7 +7,9 @@ import { getUser } from "@/lib/auth";
 import { clubForUser } from "@/lib/club-studio";
 import { notifyUser } from "@/lib/notify";
 import { getCampaigns, toCents } from "@/lib/site-data";
-import { milestoneProblem, spendProblem } from "@/lib/campaign";
+import { canAskAgain, canVerify, milestoneProblem, spendProblem, type VerifyStatus } from "@/lib/campaign";
+import { clubAssociations } from "@/lib/campaign-verify-data";
+import { orgFor } from "@/lib/org-data";
 import type { FormState } from "./auth";
 
 const money = z.string().trim().regex(/^\d{1,7}(\.\d{1,2})?$/, "Enter an amount, for example 2500.");
@@ -88,4 +90,41 @@ export async function setCampaignOpen(campaignId: string, open: boolean): Promis
   const m = await mine(campaignId); if (!m) return { error: "You cannot change this campaign." };
   await (await getDb()).update(S.campaigns).set({ active: open }).where(eq(S.campaigns.id, campaignId));
   refresh(m.club.slug, campaignId);
+}
+
+/* ----------------------------------------------------------------------------------- association verification */
+
+/** The club asks one of its associations to verify a campaign. */
+export async function askVerification(campaignId: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const m = await mine(campaignId); if (!m) return { error: "That campaign is not yours." };
+  const orgId = String(fd.get("org") ?? "");
+  const org = (await clubAssociations(m.club.id)).find((o) => o.id === orgId);
+  if (!org) return { error: "Choose an association your club is an approved member of." };
+  const db = await getDb();
+  const [cur] = await db.select().from(S.campaignVerifications).where(and(eq(S.campaignVerifications.campaignId, campaignId), eq(S.campaignVerifications.organizationId, org.id)));
+  if (!canAskAgain((cur?.status as VerifyStatus) ?? null)) return { error: cur!.status === "verified" ? `${org.name} has already verified this campaign.` : `${org.name} has not decided yet.` };
+  if (cur) await db.update(S.campaignVerifications).set({ status: "requested", note: null, requestedBy: m.user.id, decidedBy: null, decidedAt: null, createdAt: new Date() }).where(eq(S.campaignVerifications.id, cur.id));
+  else await db.insert(S.campaignVerifications).values({ campaignId, organizationId: org.id, requestedBy: m.user.id });
+  refresh(m.club.slug, campaignId);
+  return {};
+}
+
+/** The association verifies, declines, or withdraws a verification. Needs the right to approve affiliations. */
+export async function decideVerification(slug: string, id: string, to: "verified" | "declined" | "revoked", _p: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await orgFor(slug, "approve_affiliations"); if (!ctx) return { error: "Your role cannot decide this." };
+  const note = String(fd.get("note") ?? "").trim().slice(0, 500) || null;
+  if (to !== "verified" && !note) return { error: "Tell the club why." };
+  const db = await getDb();
+  const [v] = await db.select({ v: S.campaignVerifications, title: S.campaigns.title, owner: S.clubs.ownerId, clubSlug: S.clubs.slug }).from(S.campaignVerifications)
+    .innerJoin(S.campaigns, eq(S.campaigns.id, S.campaignVerifications.campaignId)).innerJoin(S.clubs, eq(S.clubs.id, S.campaigns.clubId))
+    .where(and(eq(S.campaignVerifications.id, id), eq(S.campaignVerifications.organizationId, ctx.org.id)));
+  if (!v || !canVerify(v.v.status as VerifyStatus, to)) return { error: "This was already decided." };
+  const done = await db.update(S.campaignVerifications).set({ status: to, note, decidedBy: ctx.user.id, decidedAt: new Date() })
+    .where(and(eq(S.campaignVerifications.id, id), eq(S.campaignVerifications.status, v.v.status))).returning({ id: S.campaignVerifications.id });
+  if (!done.length) return { error: "This was already decided." };
+  await db.insert(S.auditLog).values({ actorId: ctx.user.id, action: `campaign.${to}`, target: `campaign:${v.v.campaignId}`, data: JSON.stringify({ org: ctx.org.id, note }) });
+  const title = to === "verified" ? `${ctx.org.name} verified your campaign` : to === "declined" ? `${ctx.org.name} did not verify your campaign` : `${ctx.org.name} withdrew its verification`;
+  await notifyUser(v.owner, { kind: "competition", title, body: note ? `${v.title}: ${note}` : v.title, href: `/dashboard/campaigns/${v.v.campaignId}` });
+  revalidatePath(`/org/${slug}/approvals`); refresh(v.clubSlug, v.v.campaignId);
+  return {};
 }

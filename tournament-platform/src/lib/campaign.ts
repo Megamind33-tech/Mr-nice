@@ -36,3 +36,11 @@ export function milestoneProblem(goalCents: number | null, targetCents: number, 
   if (existing.length >= 10) return "A campaign can have up to 10 steps.";
   return null;
 }
+
+/* --------------------------------------------------------------------------- association verification */
+export const VERIFY_STATUS = { requested: "Waiting for the association", verified: "Verified", declined: "Not verified", revoked: "Verification withdrawn" } as const;
+export type VerifyStatus = keyof typeof VERIFY_STATUS;
+const VERIFY_MOVES: Record<VerifyStatus, readonly VerifyStatus[]> = { requested: ["verified", "declined"], verified: ["revoked"], declined: [], revoked: [] };
+/** Moves an association may make. A club may ask again after a decline or revocation (back to requested). */
+export const canVerify = (from: VerifyStatus, to: VerifyStatus) => VERIFY_MOVES[from].includes(to);
+export const canAskAgain = (from: VerifyStatus | null) => from === null || from === "declined" || from === "revoked";

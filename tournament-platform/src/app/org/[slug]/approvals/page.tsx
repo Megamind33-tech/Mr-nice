@@ -7,6 +7,11 @@ import { Empty, PageHead, Panel } from "@/components/workspace/ui";
 import { StatusButtons } from "@/components/org-bits";
 import { decideAffiliation, decideEntry } from "@/app/actions/entries";
 import { decideRegistration } from "@/app/actions/competition";
+import { decideVerification } from "@/app/actions/campaigns";
+import { WsField, WsForm } from "@/components/workspace/forms";
+import { verifyQueue } from "@/lib/campaign-verify-data";
+import { CAMPAIGN_CATEGORIES, type CampaignCategory } from "@/lib/campaign";
+import { money } from "@/lib/site-data";
 import { orgFor } from "@/lib/org-data";
 import { approvalQueue } from "@/lib/org-console";
 import { ageOn, fitsAgeGroup } from "@/lib/governance";
@@ -20,8 +25,9 @@ export default async function Approvals({ params }: PageProps<"/org/[slug]/appro
   const { slug } = await params;
   const ctx = await orgFor(slug, "view");
   if (!ctx) notFound();
-  const q = await approvalQueue(ctx.org.id);
-  const total = q.clubs.length + q.entries.length + q.players.length;
+  const [q, camps] = await Promise.all([approvalQueue(ctx.org.id), verifyQueue(ctx.org.id)]);
+  const askCamps = camps.filter((c) => c.status === "requested"), verified = camps.filter((c) => c.status === "verified");
+  const total = q.clubs.length + q.entries.length + q.players.length + askCamps.length;
   const [canClubs, canEntries, canPlayers] = [ctx.can("approve_affiliations"), ctx.can("manage_competitions"), ctx.can("approve_registrations")];
   const note = (ok: boolean) => !ok && <p className="px-4 pt-3 text-xs text-black/50">Your role can see these but not decide them.</p>;
 
@@ -67,6 +73,30 @@ export default async function Approvals({ params }: PageProps<"/org/[slug]/appro
               {canPlayers && <StatusButtons next={fits ? ["approved", "rejected"] : ["rejected"]} act={(to) => decideRegistration.bind(null, slug, p.id, to as "approved" | "rejected")} />}
             </li>);
         })}</ul>
+      </Panel>}
+
+      {askCamps.length > 0 && <Panel id="campaigns" title={`Campaigns asking for verification (${askCamps.length})`} pad={false} className="mt-6 scroll-mt-20">
+        {note(canClubs)}
+        <p className="px-4 pt-3 text-xs text-black/55">Verifying tells donors your association has checked this campaign is real and the club is a member. It is not a promise about how the money is spent.</p>
+        <ul className="divide-y divide-black/5">{askCamps.map((c) => (
+          <li key={c.id} className="grid gap-2 px-4 py-4 text-sm">
+            <p><b>{c.title}</b> · <Link href={`/clubs/${c.clubSlug}/support`} target="_blank" className="underline">{c.club}</Link></p>
+            <p className="text-xs text-black/55">{CAMPAIGN_CATEGORIES[c.category as CampaignCategory] ?? "General support"}{c.goalCents ? ` · goal ${money(c.goalCents, c.currency)}` : ""} · {ago(c.createdAt)}</p>
+            <p className="whitespace-pre-line text-black/70">{c.description}</p>
+            {canClubs && <div className="grid gap-3 sm:grid-cols-2">
+              <WsForm action={decideVerification.bind(null, slug, c.id, "verified")} submit="Verify campaign" pendingText="Verifying..." saved="Verified."><WsField label="Note for donors and the club (optional)" name="note" maxLength={500} /></WsForm>
+              <WsForm action={decideVerification.bind(null, slug, c.id, "declined")} submit="Don't verify" pendingText="Saving..." saved="Saved."><WsField label="Why not (sent to the club)" name="note" required maxLength={500} /></WsForm>
+            </div>}
+          </li>))}</ul>
+      </Panel>}
+
+      {verified.length > 0 && canClubs && <Panel title={`Campaigns you verified (${verified.length})`} pad={false} className="mt-6">
+        <ul className="divide-y divide-black/5">{verified.map((c) => (
+          <li key={c.id} className="grid gap-2 px-4 py-3 text-sm">
+            <p><b>{c.title}</b> · {c.club}</p>
+            <details><summary className="inline-flex min-h-9 cursor-pointer items-center text-black/60 underline">Withdraw verification</summary>
+              <div className="max-w-sm"><WsForm action={decideVerification.bind(null, slug, c.id, "revoked")} submit="Withdraw verification" pendingText="Saving..." saved="Withdrawn."><WsField label="Why (sent to the club)" name="note" required maxLength={500} /></WsForm></div></details>
+          </li>))}</ul>
       </Panel>}
     </>
   );

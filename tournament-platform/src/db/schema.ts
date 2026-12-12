@@ -1807,3 +1807,25 @@ export const accessFundRequests = pgTable("access_fund_requests", {
   index("access_fund_requests_user_idx").on(t.userId),
   index("access_fund_requests_status_idx").on(t.status),
 ]);
+
+/**
+ * An association vouches for a member club's campaign: it has checked the campaign is real and the club is
+ * affiliated. Requested by the club, decided by someone allowed to approve affiliations, and revocable later.
+ * A verification says the campaign is genuine; it is not a guarantee of how the money is spent.
+ */
+export const campaignVerifications = pgTable("campaign_verifications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  campaignId: uuid("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  /** requested | verified | declined | revoked */
+  status: text("status").notNull().default("requested"),
+  note: text("note"),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("campaign_verifications_uq").on(t.campaignId, t.organizationId),
+  index("campaign_verifications_org_idx").on(t.organizationId, t.status),
+  check("campaign_verifications_status_chk", sql`${t.status} in ('requested','verified','declined','revoked')`),
+]);

@@ -3,13 +3,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
-import { addMilestone, deliverMilestone, postCampaignUpdate, removeCampaignUpdate, removeMilestone, setCampaignOpen } from "@/app/actions/campaigns";
+import { askVerification, addMilestone, deliverMilestone, postCampaignUpdate, removeCampaignUpdate, removeMilestone, setCampaignOpen } from "@/app/actions/campaigns";
 import { ActButton, WsArea, WsField, WsForm } from "@/components/workspace/forms";
 import { ImagePicker } from "@/components/manager-bits";
 import { btnGhost, Empty, PageHead, Panel } from "@/components/workspace/ui";
 import { getUser } from "@/lib/auth";
 import { clubForUser } from "@/lib/club-studio";
-import { CAMPAIGN_CATEGORIES, milestoneStates, type CampaignCategory } from "@/lib/campaign";
+import { CAMPAIGN_CATEGORIES, canAskAgain, milestoneStates, VERIFY_STATUS, type CampaignCategory, type VerifyStatus } from "@/lib/campaign";
+import { clubAssociations, verificationsFor } from "@/lib/campaign-verify-data";
+import { WsSelect } from "@/components/workspace/forms";
 import { getCampaigns, money } from "@/lib/site-data";
 import { BRAND } from "@/lib/brand";
 
@@ -28,6 +30,8 @@ export default async function Campaign({ params }: PageProps<"/dashboard/campaig
   const cur = ctx.club.currency;
   const steps = milestoneStates(c.milestones, c.raisedCents);
   const left = c.raisedCents - c.spentCents;
+  const [assocs, checks] = await Promise.all([clubAssociations(ctx.club.id), verificationsFor([c.id])]);
+  const askable = assocs.filter((a) => canAskAgain((checks.find((v) => v.orgId === a.id)?.status as VerifyStatus) ?? null));
   return (
     <>
       <PageHead title={c.title} crumbs={[["Donations", "/dashboard/site/giving"], [c.title]]} sub={`${CAMPAIGN_CATEGORIES[c.category as CampaignCategory] ?? "General support"} · ${c.active ? "open for donations" : "closed"}`}
@@ -38,6 +42,16 @@ export default async function Campaign({ params }: PageProps<"/dashboard/campaig
       <dl className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">{([["Raised", money(c.raisedCents, cur)], ["Goal", c.goalCents ? money(c.goalCents, cur) : "No goal"], ["Spent", money(c.spentCents, cur)], ["Not yet spent", money(left, cur)]] as const).map(([k, v]) => (
         <div key={k} className="rounded-lg border border-black/10 bg-white p-4"><dt className="text-xs text-black/55">{k}</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{v}</dd></div>))}</dl>
       <p className="-mt-3 mb-6 text-xs text-black/55">Raised counts donations you marked paid in Orders.</p>
+
+      <Panel title="Association verification" className="mb-6">
+        <p className="mb-3 text-sm text-black/65">An association your club belongs to can check this campaign and vouch for it. Donors see a &ldquo;Verified by&rdquo; mark on your support page.</p>
+        {checks.length > 0 && <ul className="mb-4 grid gap-2 text-sm">{checks.map((v) => (
+          <li key={v.id}><b>{v.org}</b>: {VERIFY_STATUS[v.status as VerifyStatus]}{v.note ? `. ${v.note}` : ""}</li>))}</ul>}
+        {askable.length ? <WsForm action={askVerification.bind(null, c.id)} submit="Ask for verification" pendingText="Sending..." saved="Sent. The association decides in its approvals.">
+            <WsSelect label="Association" name="org" required options={askable.map((a) => [a.id, a.name])} />
+          </WsForm>
+          : !assocs.length ? <p className="text-sm text-black/55">Your club isn&apos;t an approved member of an association on GSN yet. Once an association approves your club, you can ask it here.</p> : null}
+      </Panel>
 
       <div className="grid gap-6 xl:grid-cols-2">
         <Panel title="Steps" className="min-w-0 self-start">
