@@ -1,5 +1,6 @@
 "use server";
 
+import { channelSchema, SOCIAL_SITES, type SocialSite } from "@/lib/player-rules";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -49,5 +50,30 @@ export async function updateMyProfile(_p: FormState, fd: FormData): Promise<Form
   const [p] = await db.update(S.players).set({ bio: bio || null, ...(photoKey ? { photoKey } : {}) }).where(eq(S.players.userId, user.id)).returning({ id: S.players.id });
   if (!p) return { error: "Claim your player profile first, using the link from your club." };
   revalidatePath(`/players/${p.id}`); revalidatePath("/me");
+  return { values: { saved: String(Date.now()) } };
+}
+
+/** The player's own channel: photo, headline, bio, social links and a pinned clip. */
+export async function saveChannel(_p: FormState, fd: FormData): Promise<FormState> {
+  const user = await getUser();
+  if (!user) redirect("/login");
+  const parsed = channelSchema.safeParse(Object.fromEntries(fd));
+  const values = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
+  if (!parsed.success) return { error: parsed.error.issues[0].message, values };
+  const d = parsed.data;
+  const db = await getDb();
+  const [me] = await db.select({ id: S.players.id }).from(S.players).where(eq(S.players.userId, user.id));
+  if (!me) return { error: "Claim your player profile first, using the link from your club." };
+  if (d.pinnedClipId) {
+    const [tagged] = await db.select({ x: S.clipPlayers.clipId }).from(S.clipPlayers).innerJoin(S.clips, eq(S.clips.id, S.clipPlayers.clipId))
+      .where(and(eq(S.clipPlayers.clipId, d.pinnedClipId), eq(S.clipPlayers.playerId, me.id), eq(S.clips.hidden, false)));
+    if (!tagged) return { error: "You can only pin a clip you are tagged in.", values };
+  }
+  const social = Object.fromEntries((Object.keys(SOCIAL_SITES) as SocialSite[]).filter((k) => d[k]).map((k) => [k, d[k]]));
+  await db.update(S.players).set({
+    headline: d.headline || null, bio: d.bio || null, social: Object.keys(social).length ? JSON.stringify(social) : null,
+    pinnedClipId: d.pinnedClipId || null, ...(d.photoKey ? { photoKey: d.photoKey } : {}),
+  }).where(eq(S.players.id, me.id));
+  revalidatePath(`/players/${me.id}`); revalidatePath("/player", "layout");
   return { values: { saved: String(Date.now()) } };
 }

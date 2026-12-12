@@ -1,4 +1,5 @@
 import "server-only";
+import { parsePlayerSocial } from "@/lib/player-rules";
 import { and, asc, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDb, schema as S } from "@/db";
@@ -10,7 +11,7 @@ export async function getChannelExtras(playerId: string, clubId: string, userId:
   const teamIds = db.select({ id: S.playerRegistrations.teamId }).from(S.playerRegistrations)
     .where(and(eq(S.playerRegistrations.playerId, playerId), eq(S.playerRegistrations.status, "approved")));
   const [[player], [{ followers }], following, products, tickets, [nextFixture], [club]] = await Promise.all([
-    db.select({ bio: S.players.bio, userId: S.players.userId }).from(S.players).where(eq(S.players.id, playerId)),
+    db.select({ bio: S.players.bio, userId: S.players.userId, headline: S.players.headline, social: S.players.social, pinnedClipId: S.players.pinnedClipId }).from(S.players).where(eq(S.players.id, playerId)),
     db.select({ followers: sql<number>`count(*)::int` }).from(S.playerFollows).where(eq(S.playerFollows.playerId, playerId)),
     userId ? db.select({ x: S.playerFollows.playerId }).from(S.playerFollows).where(and(eq(S.playerFollows.playerId, playerId), eq(S.playerFollows.userId, userId))) : [],
     db.select().from(S.products).where(and(eq(S.products.playerId, playerId), eq(S.products.clubId, clubId), eq(S.products.active, true))).orderBy(desc(S.products.createdAt)).limit(8),
@@ -22,5 +23,5 @@ export async function getChannelExtras(playerId: string, clubId: string, userId:
       .orderBy(sql`${S.fixtures.kickoffAt} asc nulls last`, asc(S.fixtures.round)).limit(1),
     db.select({ currency: S.clubs.currency }).from(S.clubs).where(eq(S.clubs.id, clubId)),
   ]);
-  return { bio: player?.bio ?? null, claimed: Boolean(player?.userId), followers, following: following.length > 0, products, tickets, nextFixture: nextFixture ?? null, currency: club?.currency ?? "USD" };
+  return { bio: player?.bio ?? null, headline: player?.headline ?? null, social: parsePlayerSocial(player?.social ?? null), pinnedClipId: player?.pinnedClipId ?? null, claimed: Boolean(player?.userId), followers, following: following.length > 0, products, tickets, nextFixture: nextFixture ?? null, currency: club?.currency ?? "USD" };
 }

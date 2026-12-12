@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { WorkspaceShell } from "@/components/workspace/shell";
 import { ClubShell } from "@/components/workspace/club-shell";
 import { clubForUser } from "@/lib/club-studio";
+import { PlayerShell } from "@/components/workspace/player-shell";
+import { myPlayer } from "@/lib/player-studio";
 import type { NavItem } from "@/components/workspace/frame";
 import { getUser } from "@/lib/auth";
 import { myWorkspaces, receivedOffers } from "@/lib/brand-data";
@@ -20,6 +22,8 @@ async function Shell({ children }: { children: React.ReactNode }) {
   if (!user) redirect("/login?next=/offers");
   const club = await clubForUser(user.id);
   if (club) return <ClubShell club={club.club}>{children}</ClubShell>; // clubs answer offers inside their studio
+  const player = await myPlayer(user.id);
+  if (player) return <PlayerShell player={{ id: player.p.id, name: player.p.name }}>{children}</PlayerShell>;
   const [spaces, offers] = await Promise.all([myWorkspaces(user.id), receivedOffers(user.id)]);
   const current = spaces.find((s) => s.kind === "club") ?? spaces.find((s) => s.kind === "player") ?? spaces[spaces.length - 1];
   const waiting = offers.filter((o) => o.o.status === "sent").length;

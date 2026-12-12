@@ -18,6 +18,7 @@ import { money } from "@/lib/site-data";
 import { ageOn } from "@/lib/slug";
 import { inkOn } from "@/lib/color";
 import { BRAND } from "@/lib/brand";
+import { SOCIAL_SITES, type SocialSite } from "@/lib/player-rules";
 
 type Props = { params: Promise<{ id: string }> };
 export const metadata: Metadata = { title: `Player | ${BRAND.name}` };
@@ -38,7 +39,11 @@ async function Profile({ params }: Props) {
   const p = await getPlayerById(id);
   if (!p) notFound();
   const user = await getUser();
-  const [clips, me, x, shorts] = await Promise.all([getPlayerClips(p.id), user ? getClubByOwner(user.id) : null, getChannelExtras(p.id, p.clubId, user?.id ?? null), getPlayerFeedClips(p.id, user?.id ?? null, 12)]);
+  const [clips, me, x, shorts] = await Promise.all([getPlayerClips(p.id), user ? getClubByOwner(user.id) : null, getChannelExtras(p.id, p.clubId, user?.id ?? null), getPlayerFeedClips(p.id, user?.id ?? null, 24)]);
+  const pin = shorts.findIndex((c) => c.id === x.pinnedClipId);
+  if (pin > 0) shorts.unshift(...shorts.splice(pin, 1));
+  shorts.splice(12);
+  const links = (Object.keys(SOCIAL_SITES) as SocialSite[]).filter((k) => x.social[k]);
 
   return (
     <main>
@@ -49,9 +54,11 @@ async function Profile({ params }: Props) {
           <div className="min-w-0 flex-1">
             {p.openToOffers && <span className="mk-h bg-[#c9f53b] px-3 py-1 text-lg text-black">Open to offers</span>}
             <h1 className="mk-h mt-3 text-6xl md:text-8xl">{p.name}</h1>
+            {x.headline && <p className="mt-1 text-xl font-semibold text-white">{x.headline}</p>}
             <p className="mt-2 text-lg text-black/85">{POS[p.position]} · Age {ageOn(p.dateOfBirth)} · <Link href={`/clubs/${p.clubSlug}`} className="underline hover:text-black">{p.clubName}</Link></p>
             {x.bio && <p className="mt-3 max-w-xl text-white/85">{x.bio}</p>}
             <div className="mt-4 flex flex-wrap items-center gap-3"><FollowPlayerButton playerId={p.id} following={x.following} count={x.followers} signedIn={Boolean(user)} />
+              {links.map((k) => <a key={k} href={x.social[k]} target="_blank" rel="noopener noreferrer nofollow" className="rounded-full border border-white/30 px-3 py-1 text-sm text-white hover:bg-white hover:text-black">{SOCIAL_SITES[k][0]}</a>)}
               {x.claimed && <span className="flex items-center gap-1 text-sm text-white/80"><BadgeCheck className="size-4" />Run by {p.name.split(" ")[0]}</span>}</div>
           </div>
           <div className="grid grid-cols-4 gap-6 text-center">
@@ -70,7 +77,7 @@ async function Profile({ params }: Props) {
               <ul className="mt-4 flex gap-3 overflow-x-auto pb-2">{shorts.map((c) => (
                 <li key={c.id} className="w-40 shrink-0"><Link href={`/feed?c=${c.id}`} className="block overflow-hidden rounded-xl bg-black text-white hover:opacity-90">
                   <div className="flex aspect-[9/16] items-end bg-cover bg-center p-3" style={c.poster ? { backgroundImage: `linear-gradient(to top, rgba(0,0,0,.8), transparent 60%), url(/media/${c.poster})` } : undefined}>
-                    <span className="line-clamp-3 text-sm font-semibold">{c.caption}</span></div></Link>
+                    <span className="line-clamp-3 text-sm font-semibold">{c.id === x.pinnedClipId && <span className="mb-1 block w-fit rounded-full bg-[#c9f53b] px-2 py-0.5 text-[11px] text-black">Pinned</span>}{c.caption}</span></div></Link>
                   <p className="mt-1 text-xs text-black/55">{Intl.NumberFormat("en", { notation: "compact" }).format(c.views)} views · {c.likes} likes</p></li>))}</ul>
             </section>)}
           {(x.nextFixture || x.tickets.length > 0) && (

@@ -69,6 +69,12 @@ export const players = pgTable("players", {
   /** The player's own account once they claim the profile. Their channel, bio and follows hang off this. */
   userId: uuid("user_id").unique().references((): AnyPgColumn => users.id, { onDelete: "set null" }),
   bio: text("bio"),
+  /** One line under the name on the channel, e.g. "Left-footed winger. U20 national team." Set by the player. */
+  headline: text("headline"),
+  /** JSON object of the player's own social links: instagram, tiktok, x, youtube, facebook. */
+  social: text("social"),
+  /** A clip the player chose to show first on their channel. */
+  pinnedClipId: uuid("pinned_clip_id"),
   /** SHA-256 of the one-time link a club sends so the player can claim this profile. */
   claimTokenHash: text("claim_token_hash"),
   claimExpiresAt: timestamp("claim_expires_at"),

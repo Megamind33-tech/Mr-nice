@@ -1,0 +1,31 @@
+import { getDb, schema as S } from "@/db";
+import { and, eq, sql } from "drizzle-orm";
+import type { NavGroup } from "./frame";
+import { WorkspaceShell } from "./shell";
+
+export async function playerNav(playerId: string): Promise<NavGroup[]> {
+  const db = await getDb();
+  const [{ offers }] = await db.select({ offers: sql<number>`count(*)::int` }).from(S.sponsorshipOffers)
+    .where(and(eq(S.sponsorshipOffers.playerId, playerId), eq(S.sponsorshipOffers.status, "sent")));
+  return [
+    { items: [{ href: "/player", label: "Overview", icon: "dashboard", exact: true }] },
+    { label: "My channel", items: [
+      { href: "/player/channel", label: "Profile and links", icon: "user" },
+      { href: "/player/clips", label: "Clips and stats", icon: "video" },
+      { href: "/player/fans", label: "Fans", icon: "heart" },
+    ] },
+    { label: "Money", items: [
+      { href: "/offers", label: "Sponsorship offers", icon: "handshake", badge: offers },
+      { href: "/player/merch", label: "Shirts and merch", icon: "shop" },
+      { href: "/player/earnings", label: "Earnings", icon: "wallet" },
+    ] },
+    { items: [
+      { href: `/players/${playerId}`, label: "View my channel", icon: "external", newTab: true },
+      { href: "/feed", label: "Clips feed", icon: "home" },
+    ] },
+  ];
+}
+
+export async function PlayerShell({ player, children }: { player: { id: string; name: string }; children: React.ReactNode }) {
+  return <WorkspaceShell current={{ kind: "player", name: player.name, href: "/player", sub: "Player" }} nav={await playerNav(player.id)}>{children}</WorkspaceShell>;
+}
