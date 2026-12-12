@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
 import { Bell, Clapperboard, MessageCircle, Newspaper } from "lucide-react";
@@ -25,6 +26,7 @@ export default function Page() {
 const ICON = { video: Clapperboard, post: Newspaper, comment: MessageCircle, reply: MessageCircle } as const;
 
 async function List() {
+  await connection(); // per-request: relative times use the current clock
   const user = await getUser();
   if (!user) redirect("/login");
   const db = await getDb();
