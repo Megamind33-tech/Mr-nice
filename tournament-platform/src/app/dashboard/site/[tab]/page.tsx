@@ -94,6 +94,7 @@ export default async function SiteSection({ params }: PageProps<"/dashboard/site
           {(await getClubLiveList(club.id)).map((m) => (
             <Panel key={m.id} title={`${m.title} · ${m.status}`}>
               <div className="flex flex-wrap items-center gap-6">
+                {m.fixtureId ? <p className="max-w-sm text-sm text-black/70">This is a competition match. The score comes from the competition&apos;s officials, so it is not edited here.</p> : <>
                 <div className="mk-h text-6xl">{m.scoreFor} - {m.scoreAgainst}</div>
                 <div className="flex flex-wrap gap-2">
                   <form action={bumpScore.bind(null, m.id, "for", 1)}><button className="mk-h bg-[#c9f53b] px-4 py-2 text-black">+ Our goal</button></form>
@@ -101,6 +102,7 @@ export default async function SiteSection({ params }: PageProps<"/dashboard/site
                   <form action={bumpScore.bind(null, m.id, "against", 1)}><button className="mk-h bg-black text-white px-4 py-2">+ Their goal</button></form>
                   <form action={bumpScore.bind(null, m.id, "against", -1)}><button className="border border-black/30 px-3 py-2 text-sm">- theirs</button></form>
                 </div>
+                <p className="w-full text-xs text-black/55">Broadcast score for viewers. It is not an official result.</p></>}
                 <div className="ml-auto flex flex-wrap gap-2">
                   {m.status !== "live" && <form action={setLiveStatus.bind(null, m.id, "live")}><button className="mk-h bg-black text-white px-5 py-2.5 text-lg">Go live</button></form>}
                   {m.status === "live" && <form action={setLiveStatus.bind(null, m.id, "ended")}><button className="mk-h border border-white px-5 py-2.5 text-lg">Full time</button></form>}

@@ -58,3 +58,17 @@ Every row is "preserve": nothing here is to be removed. "Improve" and "Missing" 
 | None | Media studio graphics from real data | **Build** server-rendered graphics (reuse kit/canvas stack) | Low | P4 |
 | `inquiries` + `transfer_offers` | One recruitment pipeline | **Connect**: show enquiries as "pre-offer" conversations; keep the table | Low | P3 |
 | Test payment provider | Real payments | **Integrate** a provider (Flutterwave/DPO etc.) via the existing `PaymentProvider` interface | Medium; needs merchant account and keys | Blocked on user decision |
+
+## Change by product decision (12 Dec 2026): scores come from officials only
+
+The product owner ruled that match scores may only come from match officials or official online systems, never from the clubs playing.
+
+| Feature | Before | Now | Data |
+|---|---|---|---|
+| Club posts a result (`/dashboard/results`) | Any club could post a score | Retired. The page explains who records scores | Existing club-posted matches kept, labelled "Club-posted, not official" |
+| Opponent confirms or disputes | Opponent club confirmed or disputed | Retired | Statuses kept as they were |
+| Scorers on a competition match | Each club entered its own scorers | The competition's officials (members who can confirm results) enter scorers for both sides | Existing scorer rows kept |
+| Live stream score | Club changed the score on any stream | Not editable on streams linked to a competition fixture; viewers see "vs" and the official result comes from the organiser. Unlinked streams keep a score marked "Broadcast score, not official" | Unchanged |
+| Competition and tournament results | Organiser records | Unchanged | Unchanged |
+
+Still to build: a match-official role (referee or commissioner) with a live score console, and an import from official online systems.

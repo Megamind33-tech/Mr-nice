@@ -28,8 +28,6 @@ export default async function StudioOverview() {
   const nextLive = lives.filter((l) => l.status === "scheduled" && new Date(l.startsAt) >= today).sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))[0];
   const names = await getClubNames([...new Set(matches.flatMap((m) => [m.clubId, m.opponentClubId]).filter(Boolean) as string[])]);
   const todo = [
-    c.awaiting && { n: c.awaiting, text: `result${c.awaiting > 1 ? "s" : ""} posted by opponents to confirm`, href: "/dashboard/results" },
-    c.disputed && { n: c.disputed, text: `disputed result${c.disputed > 1 ? "s" : ""} to settle`, href: "/dashboard/results" },
     c.orders && { n: c.orders, text: `order${c.orders > 1 ? "s" : ""} waiting for payment or delivery`, href: "/dashboard/site/orders" },
     c.offers && { n: c.offers, text: `sponsorship offer${c.offers > 1 ? "s" : ""} to answer`, href: "/offers" },
     c.enquiries && { n: c.enquiries, text: `transfer enquir${c.enquiries > 1 ? "ies" : "y"} this month`, href: "/dashboard/enquiries" },
@@ -38,7 +36,7 @@ export default async function StudioOverview() {
   return (
     <>
       <PageHead title={club.name} sub={<>Club studio · your website is at <Link href={`/clubs/${club.slug}`} className="underline">/clubs/{club.slug}</Link></>}
-        actions={<><Link href="/dashboard/squad" className={btnGhost}>Add a player</Link><Link href="/dashboard/results#post" className={btnLime}>Post a result</Link></>} />
+        actions={<><Link href="/dashboard/squad" className={btnGhost}>Add a player</Link><Link href="/dashboard/site/live" className={btnLime}>Stream a match</Link></>} />
       <MatchdayDesk club={club} next={next} onAir={onAir} nextLive={nextLive} form={matches.slice().reverse().map((m) => { const mine = m.clubId === club.id; const [a, b] = mine ? [m.goalsFor, m.goalsAgainst] : [m.goalsAgainst, m.goalsFor]; return (a > b ? "W" : a < b ? "L" : "D") as Outcome; }).slice(-5)} today={today} />
       <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-2 border-y border-black/10 py-3 text-sm">
         {[["Followers", compact(c.followers)], ["Match video views", compact(c.videoViews)], ["Clip views", compact(c.clipViews)], ["Squad", String(c.squad)], ["Ticketed events ahead", String(c.upcomingTickets)]].map(([k, v]) => (
@@ -62,7 +60,7 @@ export default async function StudioOverview() {
               return (
                 <li key={m.id}><ScoreStrip home={h} away={a} homeScore={m.goalsFor} awayScore={m.goalsAgainst}
                   below={<div className="flex items-center justify-between gap-3 text-xs text-black/55"><span>{new Date(m.playedOn).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}{m.status !== "confirmed" && <span className={`ml-2 rounded-full px-2 py-0.5 font-semibold ${m.status === "disputed" ? "bg-red-100 text-red-800" : "bg-black/5 text-black/60"}`}>{m.status === "disputed" ? "Disputed" : "Unverified"}</span>}</span><Link href={`/matches/${m.id}`} className="font-medium text-black/75 underline hover:text-black">Match page</Link></div>} /></li>);
-            })}</ul> : <div className="p-4"><Empty title="No results yet" body="Post your first match. Results with video earn a verified badge and build player rankings." action={<Link href="/dashboard/results#post" className={btnLime}>Post a result</Link>} /></div>}
+            })}</ul> : <div className="p-4"><Empty title="No results yet" body="Post your first match. Results with video earn a verified badge and build player rankings." action={<Link href="/dashboard/site/live" className={btnLime}>Stream a match</Link>} /></div>}
           </Panel>
         </div>
         <div className="grid min-w-0 content-start gap-6">

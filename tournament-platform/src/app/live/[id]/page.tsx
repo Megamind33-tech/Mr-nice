@@ -36,7 +36,7 @@ async function Match({ params }: { params: Promise<{ id: string }> }) {
         </div>
         <div className="mt-6 flex items-center justify-around gap-4 text-center">
           <Link href={`/clubs/${r.clubSlug}`} className="flex flex-1 flex-col items-center gap-2"><Crest club={{ name: r.clubName, logoKey: r.logoKey, accent: r.accent }} size={72} /><span className="mk-h text-2xl">{r.clubName}</span></Link>
-          <div className="mk-h text-6xl md:text-8xl">{m.status === "scheduled" ? "vs" : `${m.scoreFor} - ${m.scoreAgainst}`}</div>
+          <div className="mk-h text-6xl md:text-8xl">{m.status === "scheduled" || m.fixtureId ? "vs" : `${m.scoreFor} - ${m.scoreAgainst}`}</div>
           <div className="flex flex-1 flex-col items-center gap-2"><span className="flex size-[72px] items-center justify-center rounded-full border-2 border-black/30 text-2xl font-extrabold">{m.opponent.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span><span className="mk-h text-2xl">{m.opponent}</span></div>
         </div>
       </div>

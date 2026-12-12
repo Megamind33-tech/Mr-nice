@@ -119,7 +119,7 @@ await step("live match linked to the fixture shows on the competition page", asy
   await org.goto(`${B}/competitions/${edition}`);
   check("live match linked to the fixture shows on the competition page", (await org.getByText("Watch live").count()) > 0);
 });
-await step("official result creates a match record; clubs add scorers", async () => {
+await step("official result creates a match record; officials add scorers", async () => {
   await org.goto(`${B}/competitions/${edition}`);
   await org.getByText("Record the result").first().click();
   const r = formWith(org, "[name=home]"); await r.locator("[name=home]").fill("2"); await r.locator("[name=away]").fill("1"); await press(org, r, "Save result");
@@ -127,13 +127,17 @@ await step("official result creates a match record; clubs add scorers", async ()
   const link = org.locator('a[href^="/matches/"]').first(); const has = (await link.count()) > 0;
   matchUrl = has ? `${B}${await link.getAttribute("href")}` : "";
   check("official result creates a match record", has);
-  const home = buyer; // the buyer now has the transferred player; the seller has none
-  at = "scorers"; await home.goto(matchUrl); await home.getByText("Add your scorers").click(); await shot(home, "m1-match");
-  const sheet = home.locator("form").filter({ hasText: "Save scorers" }); const first = sheet.locator('input[name^="g_"]').first();
-  if ((await first.count()) === 0) { check("home club adds a scorer", true, "home club has no players to list (expected for the club that sold its player)"); return; }
-  await first.fill("1"); await press(home, sheet, "Save scorers"); await home.getByText("Scorers saved.").waitFor({ timeout: 10000 });
-  await home.goto(matchUrl); const listed = (await home.getByText("Player contributions").count()) > 0;
-  check("club adds a scorer to the official result", listed);
+  at = "clubs cannot score"; await buyer.goto(matchUrl);
+  check("clubs get no scorer or confirm controls", (await buyer.getByText("Record scorers").count()) === 0 && (await buyer.getByRole("button", { name: "Confirm result" }).count()) === 0);
+  await buyer.goto(`${B}/dashboard/results`);
+  check("clubs have no score entry form", (await buyer.locator("[name=goalsFor]").count()) === 0 && (await buyer.getByText("Who records scores").count()) > 0);
+  at = "official adds scorers"; await org.goto(matchUrl);
+  await org.getByText(`Record scorers: Buyer ${tag}`).click(); await shot(org, "m1-match");
+  const forms = org.locator("details").filter({ hasText: `Record scorers: Buyer ${tag}` }).locator("form");
+  const first = forms.locator('input[name^="g_"]').first();
+  await first.fill("1"); await press(org, forms, "Save scorers"); await org.getByText("Scorers saved.").waitFor({ timeout: 10000 });
+  await org.goto(matchUrl); const listed = (await org.getByText("Player contributions").count()) > 0;
+  check("official adds a scorer to the official result", listed);
 });
 await step("events page lists what is coming up", async () => {
   await org.goto(`${B}/events`); await settle(org);

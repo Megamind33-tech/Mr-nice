@@ -13,7 +13,8 @@ import { getPlayback } from "@/lib/library";
 import { getUser } from "@/lib/auth";
 import { getClubByOwner, getClubNames, getMatch, getMatchPlayers, getMatchVideos, videoIsPublic } from "@/lib/data";
 import { ReportButton } from "@/components/report-button";
-import { confirmResult, setMatchSheet } from "@/app/actions/match";
+import { setMatchSheet } from "@/app/actions/match";
+import { orgFor } from "@/lib/org-data";
 import { WsForm } from "@/components/workspace/forms";
 import { getDb, schema as S } from "@/db";
 import { eq } from "drizzle-orm";
@@ -37,9 +38,10 @@ export default function MatchPage({ params }: Props) {
 }
 
 const STATUS = {
-  confirmed: { label: "Confirmed by opponent", cls: "bg-[#c9f53b] text-black", icon: BadgeCheck },
-  unverified: { label: "Awaiting verification", cls: "bg-black/15 text-black", icon: ShieldAlert },
-  disputed: { label: "Disputed by opponent", cls: "bg-black text-white", icon: ShieldAlert },
+  official: { label: "Official result", cls: "bg-[#c9f53b] text-black", icon: BadgeCheck },
+  confirmed: { label: "Club-posted, confirmed by opponent", cls: "bg-black/15 text-black", icon: ShieldAlert },
+  unverified: { label: "Club-posted, not official", cls: "bg-black/15 text-black", icon: ShieldAlert },
+  disputed: { label: "Club-posted, disputed", cls: "bg-black text-white", icon: ShieldAlert },
 } as const;
 
 async function Match({ params }: Props) {
@@ -51,9 +53,12 @@ async function Match({ params }: Props) {
   const user = await getUser();
   const myClub = user ? await getClubByOwner(user.id) : null;
   const isOwner = myClub?.id === match.clubId;
-  const isOpponent = !!myClub && myClub.id === match.opponentClubId;
-  const [fixture] = await (await getDb()).select({ editionId: S.fixtures.competitionSeasonId }).from(S.fixtures).where(eq(S.fixtures.matchId, match.id));
-  const sheetSquad = fixture && (isOwner || isOpponent) ? await getSquad(myClub!.id) : [];
+  const [fixture] = await (await getDb()).select({ editionId: S.fixtures.competitionSeasonId, org: S.organizations.slug }).from(S.fixtures)
+    .innerJoin(S.competitionSeasons, eq(S.competitionSeasons.id, S.fixtures.competitionSeasonId)).innerJoin(S.competitions, eq(S.competitions.id, S.competitionSeasons.competitionId))
+    .innerJoin(S.organizations, eq(S.organizations.id, S.competitions.organizationId)).where(eq(S.fixtures.matchId, match.id));
+  // Scorers are part of the official record: only the competition's officials enter them, for both sides.
+  const official = fixture ? await orgFor(fixture.org, "confirm_results") : null;
+  const sheets = official ? await Promise.all([["home", match.clubId], ["away", match.opponentClubId]].filter(([, c]) => c).map(async ([side, c]) => ({ side: side!, clubId: c!, squad: await getSquad(c!) }))) : [];
 
   const ids = [match.clubId, ...(match.opponentClubId ? [match.opponentClubId] : [])];
   const [names, allVideos, scorers] = await Promise.all([getClubNames(ids), getMatchVideos(match.id), getMatchPlayers(match.id)]);
@@ -61,7 +66,7 @@ async function Match({ params }: Props) {
   const underReview = allVideos.some((v) => v.hidden);
   const home = names.get(match.clubId);
   const opp = match.opponentClubId ? names.get(match.opponentClubId) : null;
-  const st = STATUS[match.status as keyof typeof STATUS] ?? STATUS.unverified;
+  const st = fixture ? STATUS.official : STATUS[match.status as keyof typeof STATUS] ?? STATUS.unverified;
   const StIcon = st.icon;
 
   const canWatch = videoIsPublic(match) || isOwner;
@@ -93,29 +98,20 @@ async function Match({ params }: Props) {
 
       {fixture && <p className="mt-4 text-sm text-black/65">Official result from the <Link href={`/competitions/${fixture.editionId}`} className="underline">competition</Link>. Corrections go through the organiser.</p>}
 
-      {sheetSquad.length > 0 && (
-        <details className="mt-6 border border-black/15 bg-[#f4f5ef] p-5">
-          <summary className="cursor-pointer font-semibold">Add your scorers ({myClub!.name})</summary>
-          <p className="mt-2 text-sm text-black/60">Goals and assists count in player stats and rankings. Your goals cannot add up to more than your score.</p>
+      {sheets.filter((x) => x.squad.length).map(({ side, clubId, squad }) => (
+        <details key={side} className="mt-6 border border-black/15 bg-[#f4f5ef] p-5">
+          <summary className="cursor-pointer font-semibold">Record scorers: {names.get(clubId)?.name} (official)</summary>
+          <p className="mt-2 text-sm text-black/60">Goals and assists count in player stats and rankings. Goals cannot add up to more than this side scored.</p>
           <div className="mt-4"><WsForm action={setMatchSheet.bind(null, match.id)} submit="Save scorers" saved="Scorers saved.">
-            <div className="grid gap-2">{sheetSquad.map((p) => { const cur = scorers.find((s) => s.playerId === p.id); return (
+            <input type="hidden" name="side" value={side} />
+            <div className="grid gap-2">{squad.map((p) => { const cur = scorers.find((s) => s.playerId === p.id); return (
               <div key={p.id} className="grid grid-cols-[1fr_5rem_5rem] items-center gap-2 text-sm"><span>{p.name}</span>
-                <label className="sr-only" htmlFor={`g_${p.id}`}>Goals for {p.name}</label><input id={`g_${p.id}`} name={`g_${p.id}`} type="number" min={0} max={20} defaultValue={cur?.goals ?? 0} className="h-9 border border-black/20 bg-white px-2" />
-                <label className="sr-only" htmlFor={`a_${p.id}`}>Assists for {p.name}</label><input id={`a_${p.id}`} name={`a_${p.id}`} type="number" min={0} max={20} defaultValue={cur?.assists ?? 0} className="h-9 border border-black/20 bg-white px-2" /></div>); })}
+                <label className="sr-only" htmlFor={`g_${side}_${p.id}`}>Goals for {p.name}</label><input id={`g_${side}_${p.id}`} name={`g_${p.id}`} type="number" min={0} max={20} defaultValue={cur?.goals ?? 0} className="h-9 border border-black/20 bg-white px-2" />
+                <label className="sr-only" htmlFor={`a_${side}_${p.id}`}>Assists for {p.name}</label><input id={`a_${side}_${p.id}`} name={`a_${p.id}`} type="number" min={0} max={20} defaultValue={cur?.assists ?? 0} className="h-9 border border-black/20 bg-white px-2" /></div>); })}
               <p className="grid grid-cols-[1fr_5rem_5rem] gap-2 text-xs text-black/50"><span /><span>Goals</span><span>Assists</span></p></div>
           </WsForm></div>
         </details>
-      )}
-
-      {isOpponent && !fixture && match.status === "unverified" && (
-        <div className="mt-6 border border-black/30 bg-[#c9f53b]/30 p-5">
-          <p className="font-semibold">{home?.name} posted this result against your club. Is it correct?</p>
-          <div className="mt-4 flex gap-3">
-            <form action={confirmResult.bind(null, match.id, "confirmed")}><button className="mk-h bg-[#c9f53b] px-6 py-2.5 text-lg text-black hover:bg-black hover:text-white">Confirm result</button></form>
-            <form action={confirmResult.bind(null, match.id, "disputed")}><button className="mk-h border border-black px-6 py-2.5 text-lg text-red-600 hover:bg-black hover:text-white">Dispute</button></form>
-          </div>
-        </div>
-      )}
+      ))}
 
       <section className="mt-10">
         <h2 className="mk-h text-4xl">Match video</h2>

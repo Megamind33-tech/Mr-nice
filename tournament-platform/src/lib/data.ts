@@ -73,14 +73,6 @@ export async function getClubMatches(clubId: string, limit = 50) {
     .limit(limit);
 }
 
-export async function getAwaitingConfirmation(clubId: string) {
-  const db = await getDb();
-  return db
-    .select()
-    .from(matches)
-    .where(and(eq(matches.opponentClubId, clubId), eq(matches.status, "unverified")))
-    .orderBy(desc(matches.createdAt));
-}
 
 export async function getClubNames(ids: string[]) {
   if (ids.length === 0) return new Map<string, { name: string; slug: string }>();

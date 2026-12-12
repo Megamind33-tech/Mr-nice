@@ -56,13 +56,13 @@ export async function setLiveStatus(id: string, status: "scheduled" | "live" | "
   if (!m) return;
   await db.update(S.liveMatches).set({ status, ...(status === "live" && !m.minute ? { minute: "1'" } : {}), ...(status === "ended" ? { minute: "FT" } : {}) }).where(eq(S.liveMatches.id, id));
   if (status !== m.status) await db.insert(S.liveEvents).values({ liveId: id, kind: "note", minute: status === "ended" ? "FT" : null, text: status === "live" ? "Kick-off" : status === "ended" ? "Full time" : "Match reset" });
-  if (status === "ended" && m.status !== "ended" && m.fixtureId) await tellOrganiser(m.fixtureId, m.clubId, m.scoreFor, m.scoreAgainst);
+  if (status === "ended" && m.status !== "ended" && m.fixtureId) await tellOrganiser(m.fixtureId);
   done(id);
 }
 
 export async function bumpScore(id: string, side: "for" | "against", delta: 1 | -1) {
   const { db, m, club } = await mine(id);
-  if (!m) return;
+  if (!m || m.fixtureId) return; // a competition match: the score comes from its officials, not the club
   const col = side === "for" ? S.liveMatches.scoreFor : S.liveMatches.scoreAgainst;
   await db.update(S.liveMatches).set(side === "for" ? { scoreFor: sql`greatest(0, ${col} + ${delta})` } : { scoreAgainst: sql`greatest(0, ${col} + ${delta})` }).where(eq(S.liveMatches.id, id));
   if (delta === 1) await db.insert(S.liveEvents).values({ liveId: id, kind: "goal", minute: m.minute, text: side === "for" ? `GOAL for ${club.name}!` : `Goal for ${m.opponent}` });
@@ -91,7 +91,7 @@ export async function removeLive(id: string) {
  * Full time on a live match linked to a fixture: the organiser's results team is told the club's score. The live
  * score is the club's own count, so it never becomes the official result by itself; the organiser records it.
  */
-async function tellOrganiser(fixtureId: string, clubId: string, ours: number, theirs: number) {
+async function tellOrganiser(fixtureId: string) {
   const db = await getDb();
   const [f] = await db.select({ f: S.fixtures, org: S.organizations.id, slug: S.organizations.slug, seasonId: S.competitionSeasons.seasonId, edition: S.competitionSeasons.id })
     .from(S.fixtures).innerJoin(S.competitionSeasons, eq(S.competitionSeasons.id, S.fixtures.competitionSeasonId))
@@ -102,8 +102,7 @@ async function tellOrganiser(fixtureId: string, clubId: string, ours: number, th
     .where(sql`${S.teams.id} in (${f.f.homeTeamId}, ${f.f.awayTeamId})`);
   const home = names.find((n) => n.id === f.f.homeTeamId), away = names.find((n) => n.id === f.f.awayTeamId);
   if (!home || !away) return;
-  const [h, a] = home.clubId === clubId ? [ours, theirs] : [theirs, ours];
   const staff = await db.selectDistinct({ userId: S.organizationMembers.userId }).from(S.organizationMembers)
     .where(and(eq(S.organizationMembers.organizationId, f.org), sql`${S.organizationMembers.role} in ('admin','competitions')`));
-  for (const u of staff) await notifyUser(u.userId, { kind: "competition", title: `Full time: ${home.name} ${h} – ${a} ${away.name}`, body: "Live score from the club. Check it and record the official result.", href: `/competitions/${f.edition}` });
+  for (const u of staff) await notifyUser(u.userId, { kind: "competition", title: `Full time: ${home.name} v ${away.name}`, body: "The broadcast has ended. Record the official result.", href: `/competitions/${f.edition}` });
 }

@@ -24,7 +24,7 @@ export default async function Videos() {
   return (
     <>
       <PageHead title="Videos and clips" sub="Full match videos and the short clips you cut from them for the feed."
-        actions={<Link href="/dashboard/results#post" className={btnLime}>Upload with a result</Link>} />
+        actions={<Link href="/dashboard/results" className={btnLime}>Add video to a result</Link>} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Match videos" value={videos.length} icon={Video} />
         <Stat label="Video views" value={compact(views)} icon={Eye} />
@@ -33,7 +33,7 @@ export default async function Videos() {
       </div>
       <div className="mt-6 grid gap-6 2xl:grid-cols-2">
         <Panel title="Match videos" pad={false}>
-          {!videos.length ? <div className="p-4"><Empty title="No videos yet" body="Post a result, then upload the match video on its page. Open a video to cut clips from it." /></div> : (
+          {!videos.length ? <div className="p-4"><Empty title="No videos yet" body="Open a recorded result and upload the match video on its page. Open a video to cut clips from it." /></div> : (
             <ul className="divide-y divide-black/5">{videos.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
                 <div className="min-w-0 flex-1"><Link href={`/watch/${v.id}`} className="font-semibold hover:underline">{v.title || `vs ${v.opponent} ${v.goalsFor}-${v.goalsAgainst}`}</Link>
