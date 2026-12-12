@@ -9,6 +9,7 @@ export const STAFF_ROLES = {
   coach: "Coach",
   team_manager: "Team manager",
   secretary: "Secretary",
+  gate: "Gate: checks tickets at the entrance",
 } as const;
 export type StaffRole = keyof typeof STAFF_ROLES;
 

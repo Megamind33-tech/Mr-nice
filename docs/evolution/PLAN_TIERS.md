@@ -12,7 +12,7 @@
   |---|---|---|
   | Player (free) | K0 | Unchanged |
   | Player Standard | K30 / month | Pinned clip and social links on the channel |
-  | Player Pro | K45 / month (existing price, kept) | Analytics, pinned clip, social links, Featured for sponsors |
+  | Player Pro | K60 / month (raised from K45 in migration 0035; the old price row is retired, not edited) | Analytics, pinned clip, social links, Featured for sponsors |
   | Fan (free) | K0 | Unchanged |
   | Fan Plus | K20 / month | Plus supporter badge in the Fan Lounge |
   | Fan Premium | K50 / month | Premium supporter badge |
@@ -34,7 +34,7 @@
 
 ## Not done, on purpose
 
-- **Player Pro is still K45.** The prompt says Professional K60. Changing the live price is an admin decision, because it affects people who renew. It is one edit in `/admin/billing`.
+- **Player Pro quarter and year prices are unchanged** (K120 and K420). Against K60 a month they now save 33% and 42%.
 - **No organisation plans are seeded.** The prompt gives no organisation prices or features. The audience exists, so they can be added once decided.
 - **No USD or other-country prices for the new tiers.** Only Kwacha prices were given. Buyers outside Zambia see "Not sold in this country yet".
 - **Fan tiers unlock only the badge for now.** Paid lounges (step 4) and other benefits will attach to these tiers as features. Nothing is promised on the checkout page that does not exist.

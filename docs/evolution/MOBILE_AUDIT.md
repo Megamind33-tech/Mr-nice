@@ -10,6 +10,21 @@ How it was checked: a Playwright script (run outside the repo) signs in as 8 rol
 - form inputs under 16 px (iOS zooms the page when focusing these)
 - errors in the server log during the run
 
+## Before and after
+
+| Check | First run | Final run |
+|---|---|---|
+| Page visits (unique pages) | 490 (242) | 490 (229) |
+| Horizontal overflow | 0 | 0 |
+| HTTP 400 or higher | 0 | 0 |
+| JS or React errors | 1 | 0 |
+| Server log errors | 312 | 0 |
+| Pages with small tap targets | 442 | 58 |
+| Pages with text under 11 px | 48 | 48 |
+| Pages with inputs under 16 px | 313 | 14 (checkboxes counted by the script) |
+
+The final run hit its time limit near the end, so some admin club-site pages were not reached ("nav-fail" in the log); they were clean in the run before. The text-under-11px count did not move: it comes from the club sites' small uppercase labels, which are a design choice of the club themes and are left as they are.
+
 ## What changed
 
 - Club site, channel and watch pages now read per-request data correctly (`await connection()`). This removed the server errors.

@@ -255,6 +255,27 @@ export const ticketEvents = pgTable("ticket_events", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+/**
+ * One admission. Issued when the club marks a ticket order paid (one per seat), voided if the order is cancelled.
+ * code is the secret printed in the QR; status: valid | used | void. Checking in flips valid to used exactly once.
+ */
+export const tickets = pgTable("tickets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  eventId: uuid("event_id").references(() => ticketEvents.id, { onDelete: "set null" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  seq: integer("seq").notNull(),
+  code: text("code").notNull().unique(),
+  status: text("status").notNull().default("valid"),
+  usedAt: timestamp("used_at"),
+  usedBy: uuid("used_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("tickets_status_chk", sql`${t.status} in ('valid','used','void')`),
+  unique("tickets_order_seq_uq").on(t.orderId, t.seq),
+  index("tickets_event_idx").on(t.eventId),
+]);
+
 export const campaigns = pgTable("campaigns", {
   id: uuid("id").primaryKey().defaultRandom(),
   clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
@@ -487,7 +508,7 @@ export const clubStaff = pgTable("club_staff", {
 }, (t) => [
   uniqueIndex("club_staff_unique_idx").on(t.clubId, t.userId, t.role, sql`coalesce(${t.teamId}, '00000000-0000-0000-0000-000000000000'::uuid)`),
   index("club_staff_user_idx").on(t.userId),
-  check("club_staff_role_chk", sql`${t.role} in ('admin','secretary','coach','team_manager','media','finance')`),
+  check("club_staff_role_chk", sql`${t.role} in ('admin','secretary','coach','team_manager','media','finance','gate')`),
 ]);
 
 /** A club's side in one sport, gender and age group: "Lusaka FC Women U17". */

@@ -84,7 +84,11 @@ export async function removeItem(kind: keyof typeof tables, id: string) {
 }
 export async function setOrderStatus(id: string, status: "requested" | "paid" | "fulfilled" | "cancelled") {
   const club = await requireClub();
-  await (await getDb()).update(S.orders).set({ status }).where(and(eq(S.orders.id, id), eq(S.orders.clubId, club.id)));
+  const [o] = await (await getDb()).update(S.orders).set({ status }).where(and(eq(S.orders.id, id), eq(S.orders.clubId, club.id))).returning({ kind: S.orders.kind });
+  if (o?.kind === "ticket") {
+    const { issueTickets, voidTickets } = await import("@/lib/tickets-data");
+    if (status === "paid" || status === "fulfilled") await issueTickets(id); else await voidTickets(id);
+  }
   revalidatePath("/dashboard/site");
 }
 export async function setPlayerTeam(playerId: string, team: "first" | "women" | "academy") {

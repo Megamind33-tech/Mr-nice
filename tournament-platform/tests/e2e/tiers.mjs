@@ -17,11 +17,11 @@ const formWith = (p, sel) => p.locator("form").filter({ has: p.locator(sel) }).f
 
 const fan = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
 await fan.goto(`${B}/signup?next=/pricing`);
-{ const f = formWith(fan, "[name=password]"); await f.locator("[name=email]").fill(`fan-${tag}@example.test`); await f.locator("[name=password]").fill("password123"); await f.locator("button[type=submit]").click(); await fan.waitForURL(/\/pricing/, { timeout: 20000 }); }
+{ const f = formWith(fan, "[name=password]"); await f.locator("[name=email]").fill(`fan-${tag}@example.test`); await f.locator("[name=password]").fill("password123"); await f.locator("button[type=submit]").click(); await fan.waitForURL((u) => new URL(u).pathname === "/pricing", { timeout: 20000 }); }
 
 await step("pricing shows the prompt's tiers in Zambia", async () => {
   await fan.goto(`${B}/pricing?country=ZM`); await settle(fan);
-  const t = await fan.locator("main").innerText();
+  const t = (await fan.locator("main").innerText()).replace(/\s+/g, " ");
   const ok = ["Player Standard", "ZMW 30.00", "Fan Plus", "ZMW 20.00", "Fan Premium", "ZMW 50.00", "Fan VIP", "ZMW 100.00"].every((s) => t.includes(s));
   const wide = await fan.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   check("pricing shows the prompt's tiers in Zambia, no sideways scroll on a phone", ok && !wide);
@@ -46,7 +46,7 @@ await step("buy Fan Plus and get the badge", async () => {
   at = "approve"; await fan.getByRole("button", { name: "Approve with mobile money" }).click(); await fan.waitForURL(/\/billing\/return\//, { timeout: 15000 });
   at = "lounge"; await fan.goto(`${B}/lounge/gsn`); await settle(fan);
   const nameForm = fan.locator("[name=displayName]");
-  if (await nameForm.count()) { await nameForm.fill(`Fan ${tag}`); await formWith(fan, "[name=displayName]").locator("button[type=submit]").click(); await fan.locator("[name=body]").waitFor({ timeout: 10000 }); }
+  if (await nameForm.count()) { await nameForm.fill(`Fan ${tag}`); await fan.getByRole("button", { name: "Save name" }).click(); await fan.locator("[name=body]").waitFor({ timeout: 10000 }); }
   await fan.locator("[name=body]").fill(`Hello from ${tag}`); await fan.getByRole("button", { name: "Send" }).click();
   await fan.getByText(`Hello from ${tag}`).waitFor({ timeout: 10000 });
   const row = fan.locator("li").filter({ hasText: `Hello from ${tag}` }).first();

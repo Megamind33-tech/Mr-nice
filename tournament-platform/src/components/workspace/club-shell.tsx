@@ -25,6 +25,7 @@ export function clubNav(club: Club, c: Awaited<ReturnType<typeof studioCounts>>)
       { href: `${d}/kit`, label: "Jerseys", icon: "shirt", badge: c.kitReady },
       { href: `${d}/needs`, label: "Suppliers and quotes", icon: "report", badge: c.quotes },
       { href: `${s}/tickets`, label: "Tickets", icon: "ticket" },
+      { href: "/gate", label: "Check tickets", icon: "approvals" },
       { href: `${s}/giving`, label: "Donations", icon: "heart" },
       { href: `${d}/earnings`, label: "Earnings", icon: "wallet" },
     ] },
