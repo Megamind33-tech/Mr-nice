@@ -2,18 +2,21 @@
 
 Joining is free. Players can buy **Player Pro**, and clubs can buy **Club Premium**. Plans, features, prices, trials and discount codes are rows in the database. Admins change them at `/admin/billing`, and no price is written in code. The starting prices are in `drizzle/0020_billing_seed.sql`.
 
-## Status: what works and what still needs real credentials
+## Status
+
+See `docs/evolution/PAYMENTS_AUDIT.md` (repository root) for the full audit and the production-readiness assessment.
 
 | Part | State |
 |---|---|
-| Plans, prices per country and currency, trials, discount codes | Working |
-| Checkout, entitlements, expiry, cancel or keep, early renewal | Working |
-| Receipts, a double-entry ledger, refunds (full and partial), audit log | Working |
-| Webhook endpoint (signature check, idempotent, reconciles with the provider) | Working |
-| **Test provider** (`test`): a fake hosted page that approves or declines | Working. **No real money moves.** |
-| A real provider (mobile money or card) | **Not connected.** It needs a chosen provider, a merchant account and API keys. |
-
-The test provider is on in development. In production it is off unless `PAYMENTS_TEST_MODE=1`. While no real provider is configured in production, checkout says that payments are not available yet. It never grants paid features.
+| Central payment service (`createPayment` in `src/lib/billing/server.ts`): one transaction table for every purpose, with a reference, owner, beneficiary, source and purpose | Working |
+| Provider adapters behind one interface; providers switched on, off and configured at `/admin/payments` without code changes | Working |
+| Credentials encrypted at rest (AES-256-GCM, `PAYMENTS_ENCRYPTION_KEY`) and never sent to the browser | Working |
+| Split of each confirmed payment (gross, provider fee, GSN commission, beneficiary share, net settlement); balanced ledger; payout status | Working |
+| Reconciliation sweep (lost webhooks, timeouts, late confirmations, abandoned after 24 hours) and the admin reconciliation table | Working |
+| **Test provider** (`test`) | Working. **No real money moves.** |
+| **Flutterwave** adapter | Built. **Not verified**: it needs a merchant account and sandbox keys. Hosted checkout and the webhook header are unconfirmed, so live mode stays locked until a sandbox payment succeeds end to end. |
+| **Lenco** adapter | Holds the API token and checks Lenco's webhook signature. It **cannot take payments** until Lenco's collection API documentation is provided. |
+| Pesapal, GatePay, ZynlePay | Investigated only (see the audit). No code. |
 
 ## How a payment is trusted
 
@@ -24,16 +27,41 @@ The test provider is on in development. In production it is off unless `PAYMENTS
 
 Money is always stored as integers in minor units (ngwee, cents).
 
-## Adding a real provider (for example Flutterwave or DPO Pay)
+## Adding a provider
 
-1. Create `src/lib/billing/providers/<name>.ts`, implementing `PaymentProvider` (`types.ts`):
-   - `startCheckout`: create the charge and return its hosted URL and reference;
-   - `parseWebhook`: verify the provider's signature header;
-   - `verify`: call the provider's transaction-verify API;
-   - `refund`: call the provider's refund API.
-2. Add the provider to `providers()` in `providers/index.ts`, only when its keys are set.
-3. Set the webhook URL in the provider's dashboard: `https://<your-domain>/api/payments/<name>/webhook`.
-4. Test it in the provider's own sandbox before you switch to live keys.
+1. Write `src/lib/billing/providers/<name>.ts` exporting an `AdapterDef` (`types.ts`). It declares:
+   - the credential fields an admin types in;
+   - what the provider supports (currencies, countries, methods);
+   - any parts not yet confirmed against the provider's docs;
+   - `build(creds, mode, allowed)`, which returns a `PaymentProvider` with these methods:
+     - `startCheckout` creates the hosted checkout and returns its URL and our reference;
+     - `parseWebhook` checks the provider's signature and only names the payment;
+     - `verify` asks the provider's API for the true status, amount, currency, fee and method;
+     - `refund`.
+   - `check(creds, mode)`, a connection check that never moves money.
+2. Add the adapter to `ADAPTERS` in `providers/index.ts`. Business modules never change.
+3. At `/admin/payments`:
+   1. Enter the sandbox credentials.
+   2. Choose currencies, countries and methods.
+   3. Run the connection check.
+   4. Switch the provider on in **sandbox**. Sandbox providers appear at checkout for platform admins only.
+   5. Make a real sandbox payment end to end.
+   6. Change to **live** with live credentials, check again, and switch it on. The live switch refuses until step 5 has happened.
+4. Set the provider's webhook URL to `https://<your-domain>/api/payments/<id>/webhook`.
+
+## Taking a payment for something new
+
+Call `createPayment` with:
+- the `purpose` (`subscription`, `ticket`, `merchandise`, `equipment`, `sponsorship`, `donation`, and so on);
+- the `owner` (who pays);
+- the `beneficiary` (`gsn`, or a club, player, organization or seller);
+- the `source` record;
+- the amount in minor units;
+- a provider from `providersFor`.
+
+GSN's commission comes from `fee_rules` for the purpose (`PURPOSE_FEE` in `src/lib/payments/rules.ts`). When the payment is confirmed, `applySuccess` records the split and the ledger lines. Business effects run per purpose: today only subscriptions extend a plan. A new purpose adds its effect there.
+
+Money paid for a club or seller is recorded as `held_by_provider` until an admin matches it on the provider's settlement report. It is never shown as a balance anyone can withdraw: paying it out needs a regulated arrangement (for example the provider's split or subaccount settlement) that GSN does not have yet.
 
 ## Environment variables
 
@@ -41,9 +69,11 @@ Money is always stored as integers in minor units (ngwee, cents).
 |---|---|
 | `PAYMENTS_TEST_MODE` | `1` turns the test provider on in production (staging only). |
 | `PAYMENTS_TEST_SECRET` | Signing secret for test-provider webhooks. Set it to a long random value. |
-| `CRON_SECRET` | Bearer token for `POST /api/cron/billing`. Call it daily: it expires ended plans and sends renewal reminders a week ahead. |
+| `CRON_SECRET` | Bearer token for `POST /api/cron/billing`. Call it **hourly**: it expires ended plans, sends renewal reminders a week ahead, and re-checks unconfirmed payments with their provider. |
+| `PAYMENTS_ENCRYPTION_KEY` | At least 32 random characters. It encrypts provider credentials. Changing it makes stored credentials unreadable, and they must be entered again. |
+| `APP_URL` | This site's public address, used in provider return and redirect links. |
 | `ADMIN_EMAILS` | Who can open `/admin/billing`. |
-| Provider keys | Depend on the provider chosen, for example `FLW_SECRET_KEY` and `FLW_WEBHOOK_HASH`. |
+| Provider keys | Not environment variables. Entered at `/admin/payments` and stored encrypted. |
 
 ## Rules the code keeps
 

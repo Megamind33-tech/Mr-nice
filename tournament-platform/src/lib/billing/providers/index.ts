@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 import { open } from "@/lib/payments/secrets";
 import { flutterwave } from "./flutterwave";
+import { lenco } from "./lenco";
 import { testProvider } from "./test";
 import type { AdapterDef, PaymentProvider, ProviderMode } from "./types";
 
@@ -10,7 +11,7 @@ import type { AdapterDef, PaymentProvider, ProviderMode } from "./types";
  * Every adapter GSN has code for. Adding one is a new file here; switching it on is an administrator's setting at
  * /admin/payments, never a code change. See docs/payments.md.
  */
-export const ADAPTERS: AdapterDef[] = [flutterwave];
+export const ADAPTERS: AdapterDef[] = [flutterwave, lenco];
 export const adapterById = (id: string) => ADAPTERS.find((a) => a.id === id) ?? null;
 
 export type ActiveProvider = PaymentProvider & { mode: ProviderMode };

@@ -32,7 +32,7 @@ await formWith(club, "[name=clubName]").locator("button[type=submit]").click(); 
 
 const admin = await page();
 await admin.goto(`${B}/signup?next=/admin`);
-{ const f = formWith(admin, "[name=password]"); await f.locator("[name=email]").fill(process.env.E2E_ADMIN_EMAIL); await f.locator("[name=password]").fill("password123"); await f.locator("button[type=submit]").click(); await admin.waitForURL(/\/admin/, { timeout: 20000 }); }
+{ const f = formWith(admin, "[name=password]"); await f.locator("[name=email]").fill(process.env.E2E_ADMIN_EMAIL); await f.locator("[name=password]").fill("password123"); await f.locator("button[type=submit]").click(); await admin.waitForURL((u) => new URL(u).pathname.startsWith("/admin"), { timeout: 20000 }); await settle(admin); }
 
 async function startClubCheckout() {
   await club.goto(`${B}/billing/checkout?plan=club_premium&country=ZM`); await settle(club);
@@ -43,6 +43,12 @@ async function startClubCheckout() {
 }
 
 let ref = "";
+const reconRow = async () => {
+  await admin.goto(`${B}/admin/payments`); await settle(admin);
+  const cells = await admin.locator("tr").filter({ hasText: "test" }).first().locator("td").allInnerTexts().catch(() => []);
+  return cells.length ? { paid: Number(cells[2]), gross: Number(cells[3].replace(/[^\d.]/g, "")), balanced: cells[10] === "Balanced" } : { paid: 0, gross: 0, balanced: true };
+};
+const before = await reconRow();
 await step("delayed confirmation: the payment waits until the provider confirms; the return URL alone grants nothing", async () => {
   at = "checkout"; ref = await startClubCheckout();
   at = "admin sees it waiting"; await admin.goto(`${B}/admin/payments`); await settle(admin);
@@ -85,10 +91,8 @@ await step("unknown payment reference in a signed webhook does nothing", async (
 });
 
 await step("reconciliation: one confirmed payment, split recorded, ledger balanced", async () => {
-  await admin.goto(`${B}/admin/payments`); await settle(admin);
-  const row = admin.locator("tr").filter({ hasText: "test" }).first();
-  const t = await row.innerText();
-  check("reconciliation: one confirmed payment, split recorded, ledger balanced", t.includes("Balanced") && /ZMW\s?250/.test(t.replace(/,/g, "")), t.replace(/\s+/g, " ").slice(0, 160));
+  const after = await reconRow();
+  check("reconciliation: one confirmed payment, split recorded, ledger balanced", after.paid === before.paid + 1 && Math.round((after.gross - before.gross) * 100) === 25000 && after.balanced, JSON.stringify({ before, after }));
 });
 
 await step("admin sets up Flutterwave: credentials encrypted and never shown; cannot switch on unchecked", async () => {
