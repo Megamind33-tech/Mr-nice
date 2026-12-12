@@ -21,7 +21,7 @@ async function origin() {
 
 const checkoutSchema = z.object({
   plan: z.string().min(1).max(60), price: z.string().uuid("Choose how often you want to pay."),
-  provider: z.string().max(40).default(""), voucher: z.string().trim().max(40).default(""), country: z.string().regex(/^([A-Z]{2})?$/).default(""),
+  provider: z.string().max(40).default(""), voucher: z.string().trim().max(40).default(""), country: z.string().regex(/^([A-Z]{2})?$/).default(""), adult: z.string().optional(),
 });
 
 export async function checkout(_p: FormState, fd: FormData): Promise<FormState> {
@@ -31,7 +31,7 @@ export async function checkout(_p: FormState, fd: FormData): Promise<FormState> 
   const values = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
   const d = checkoutSchema.safeParse(values);
   if (!d.success) return { error: d.error.issues[0].message, values };
-  const r = await startCheckout({ userId: user.id, email: user.email, planCode: d.data.plan, priceId: d.data.price, country: d.data.country || null, voucher: d.data.voucher, providerId: d.data.provider, baseUrl: await origin(), includeSandbox: isAdminEmail(user.email) });
+  const r = await startCheckout({ userId: user.id, email: user.email, planCode: d.data.plan, priceId: d.data.price, country: d.data.country || null, voucher: d.data.voucher, providerId: d.data.provider, baseUrl: await origin(), includeSandbox: isAdminEmail(user.email), adult: d.data.adult === "on" });
   if ("error" in r) return { error: r.error, values };
   redirect(r.redirect);
 }

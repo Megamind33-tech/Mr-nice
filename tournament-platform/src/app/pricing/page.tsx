@@ -3,12 +3,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { SiteHeader } from "@/components/site-header";
-import { FREE_CLUB, FREE_PLAYER, PlanCards } from "@/components/workspace/plan-cards";
+import { FREE_CLUB, FREE_FAN, FREE_PLAYER, PlanCards } from "@/components/workspace/plan-cards";
 import { CountryPick } from "@/components/workspace/country-pick";
 import { buyerCountry, plansFor, pricedCountries } from "@/lib/billing/server";
 import { BRAND } from "@/lib/brand";
 
-export const metadata: Metadata = { title: `Plans and prices | ${BRAND.name}`, description: "Free to join. Paid plans for players and clubs who want more." };
+export const metadata: Metadata = { title: `Plans and prices | ${BRAND.name}`, description: "Free to join. Paid plans for players, fans and clubs who want more." };
 
 export default function Pricing({ searchParams }: PageProps<"/pricing">) {
   return (
@@ -27,12 +27,14 @@ async function Plans({ searchParams }: { searchParams: Promise<Record<string, st
   await connection();
   const sp = await searchParams;
   const country = await buyerCountry(sp.country);
-  const [players, clubs, countries] = await Promise.all([plansFor("player", country || null), plansFor("club", country || null), pricedCountries()]);
+  const [players, fans, clubs, countries] = await Promise.all([plansFor("player", country || null), plansFor("fan", country || null), plansFor("club", country || null), pricedCountries()]);
   return (
     <>
       <div className="mt-6"><CountryPick countries={countries} value={country} /></div>
       <h2 id="players" className="mt-10 text-lg font-semibold">For players</h2>
       <div className="mt-3"><PlanCards free={FREE_PLAYER} plans={players} country={country} /></div>
+      <h2 id="fans" className="mt-10 text-lg font-semibold">For fans</h2>
+      <div className="mt-3"><PlanCards free={FREE_FAN} plans={fans} country={country} /></div>
       <h2 id="clubs" className="mt-10 text-lg font-semibold">For clubs</h2>
       <div className="mt-3"><PlanCards free={FREE_CLUB} plans={clubs} country={country} /></div>
       <p className="mt-6 text-sm text-black/60">Already on a plan? <Link href="/billing" className="font-semibold text-black underline">Plans and billing</Link></p>

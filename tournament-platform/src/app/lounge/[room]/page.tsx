@@ -6,6 +6,7 @@ import { ArrowLeft, Radio } from "lucide-react";
 import { getDb, schema as S } from "@/db";
 import { getUser } from "@/lib/auth";
 import { roomInfo, roomMessages } from "@/lib/lounge-data";
+import { fanTiers } from "@/lib/billing/server";
 import { parseRoom, slugToKey } from "@/lib/lounge-rules";
 import { deleteLounge } from "@/app/actions/lounge";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -26,6 +27,7 @@ export default async function Room({ params }: PageProps<"/lounge/[room]">) {
     roomMessages(key),
     user ? (await getDb()).select({ name: S.users.displayName }).from(S.users).where(eq(S.users.id, user.id)).then((r) => r[0]) : null,
   ]);
+  const tiers = await fanTiers(messages.map((m) => m.userId));
   const r = parseRoom(key)!;
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-3xl flex-col px-4 md:px-6">
@@ -44,7 +46,7 @@ export default async function Room({ params }: PageProps<"/lounge/[room]">) {
             <li key={m.id} className={`group flex gap-3 ${sameAsPrev ? "mt-0.5" : "mt-4"}`}>
               <span className={`flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${mine ? "bg-[#c9f53b] text-black" : "bg-white/15"} ${sameAsPrev ? "invisible" : ""}`} aria-hidden>{(m.name ?? "?").slice(0, 1).toUpperCase()}</span>
               <div className="min-w-0 flex-1">
-                {!sameAsPrev && <p className="text-xs"><b className={mine ? "text-[#c9f53b]" : ""}>{m.name ?? "A fan"}</b> <span className="text-white/45">{time(m.createdAt)}</span></p>}
+                {!sameAsPrev && <p className="text-xs"><b className={mine ? "text-[#c9f53b]" : ""}>{m.name ?? "A fan"}</b> {tiers.get(m.userId) && <span className="mr-1 rounded-full border border-[#c9f53b]/60 px-1.5 py-px text-[11px] font-semibold text-[#c9f53b]">{tiers.get(m.userId)} supporter</span>}<span className="text-white/45">{time(m.createdAt)}</span></p>}
                 <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">{m.body}</p>
               </div>
               <div className="flex shrink-0 items-start gap-2 text-xs text-white/50 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none">

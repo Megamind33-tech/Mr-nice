@@ -6,7 +6,7 @@ import { WsField, WsForm } from "./forms";
 type Price = { id: string; label: string; amount: string; note: string };
 type Provider = { id: string; name: string; methods: string; test: boolean; mode?: string };
 
-export function CheckoutForm({ plan, country, prices, providers }: { plan: string; country: string; prices: Price[]; providers: Provider[] }) {
+export function CheckoutForm({ plan, country, prices, providers, askAdult }: { plan: string; country: string; prices: Price[]; providers: Provider[]; askAdult?: boolean }) {
   const [price, setPrice] = useState(prices[0]?.id ?? "");
   const chosen = prices.find((p) => p.id === price);
   return (
@@ -26,6 +26,7 @@ export function CheckoutForm({ plan, country, prices, providers }: { plan: strin
             <span className="flex-1"><b className="font-semibold">{p.methods}</b><span className="block text-xs text-black/55">Processed securely by {p.name}.</span></span>
             {p.test && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{p.mode === "sandbox" ? "Sandbox: admins only" : "Test mode"}</span>}</label>))}
       </fieldset>
+      {askAdult && <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="adult" required className="accent-black" />I am 18 or over</label>}
       <WsField label="Discount code (optional)" name="voucher" autoComplete="off" className="max-w-xs" />
     </WsForm>
   );

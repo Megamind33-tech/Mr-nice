@@ -1085,13 +1085,13 @@ export const offerMessages = pgTable("offer_messages", {
 export const billingPlans = pgTable("billing_plans", {
   id: uuid("id").primaryKey().defaultRandom(),
   code: text("code").notNull().unique(),
-  audience: text("audience").notNull(), // player | club | brand
+  audience: text("audience").notNull(), // player | club | brand | fan | organisation
   name: text("name").notNull(),
   description: text("description"),
   active: boolean("active").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (t) => [check("billing_plans_audience_chk", sql`${t.audience} in ('player','club','brand')`)]);
+}, (t) => [check("billing_plans_audience_chk", sql`${t.audience} in ('player','club','brand','fan','organisation')`)]);
 
 /** Which features a plan unlocks. Feature codes are listed in src/lib/billing/features.ts. */
 export const billingPlanFeatures = pgTable("billing_plan_features", {
@@ -1138,7 +1138,7 @@ export const billingVouchers = pgTable("billing_vouchers", {
  */
 export const billingSubscriptions = pgTable("billing_subscriptions", {
   id: uuid("id").primaryKey().defaultRandom(),
-  subjectType: text("subject_type").notNull(), // user | club | brand
+  subjectType: text("subject_type").notNull(), // user | club | brand | organisation
   subjectId: uuid("subject_id").notNull(),
   /** The account that pays and manages it. */
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -1155,7 +1155,7 @@ export const billingSubscriptions = pgTable("billing_subscriptions", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
   check("billing_subs_status_chk", sql`${t.status} in ('pending','active','canceled','expired','failed')`),
-  check("billing_subs_subject_chk", sql`${t.subjectType} in ('user','club','brand')`),
+  check("billing_subs_subject_chk", sql`${t.subjectType} in ('user','club','brand','organisation')`),
   index("billing_subs_subject_idx").on(t.subjectType, t.subjectId),
   index("billing_subs_user_idx").on(t.userId),
 ]);

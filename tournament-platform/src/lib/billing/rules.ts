@@ -5,10 +5,25 @@ export const FEATURES = {
   "player.profile_plus": { audience: "player", name: "Pinned clip and social links", body: "Pin your best clip to the top of your channel and link your Instagram, TikTok, X, YouTube and Facebook." },
   "player.featured": { audience: "player", name: "Featured for sponsors", body: "A Featured badge, and you are listed first when brands search for players." },
   "club.custom_domain": { audience: "club", name: "Your own web address", body: "Run your club website on your own domain, such as www.yourclub.com." },
+  "fan.badge_plus": { audience: "fan", name: "Plus supporter badge", body: "Shown next to your name in the Fan Lounge." },
+  "fan.badge_premium": { audience: "fan", name: "Premium supporter badge", body: "Shown next to your name in the Fan Lounge." },
+  "fan.badge_vip": { audience: "fan", name: "VIP supporter badge", body: "Shown next to your name in the Fan Lounge." },
   "club.featured": { audience: "club", name: "Featured for sponsors", body: "A Featured badge, and your club is listed first when brands search for clubs." },
 } as const;
 export type Feature = keyof typeof FEATURES;
-export type Audience = "player" | "club" | "brand";
+export type Audience = "player" | "club" | "brand" | "fan" | "organisation";
+
+/** Supporter badge from a fan's features: the highest tier wins. */
+export const FAN_TIERS = [["fan.badge_vip", "VIP"], ["fan.badge_premium", "Premium"], ["fan.badge_plus", "Plus"]] as const;
+export function fanTier(features: Iterable<string>): "VIP" | "Premium" | "Plus" | null {
+  const set = new Set(features);
+  return FAN_TIERS.find(([f]) => set.has(f))?.[1] ?? null;
+}
+
+/** One live plan per subject and audience: a different plan of the same kind waits until the current one ends. */
+export function planClash(live: { planId: string; audience: string; end: Date | null }[], plan: { id: string; audience: string }, now = new Date()) {
+  return live.find((l) => l.audience === plan.audience && l.planId !== plan.id && l.end && l.end > now) ?? null;
+}
 export type Interval = "month" | "quarter" | "year";
 export const INTERVALS: Record<Interval, { label: string; months: number; per: string }> = {
   month: { label: "Monthly", months: 1, per: "month" }, quarter: { label: "Every 3 months", months: 3, per: "3 months" }, year: { label: "Yearly", months: 12, per: "year" },

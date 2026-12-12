@@ -4,7 +4,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizz
 import { getDb, schema as S } from "@/db";
 import { notifyUser } from "@/lib/notify";
 import { clubForUser } from "@/lib/club-studio";
-import { addInterval, ageOnDate, discountFor, entitled, formatMoney, INTERVALS, ledgerLines, nextPeriod, pricesFor, receiptNo, voucherProblem, type Audience, type Feature, type Interval } from "./rules";
+import { addInterval, ageOnDate, discountFor, entitled, fanTier, planClash, formatMoney, INTERVALS, ledgerLines, nextPeriod, pricesFor, receiptNo, voucherProblem, type Audience, type Feature, type Interval } from "./rules";
 import { providerById, providersFor, type ActiveProvider } from "./providers";
 import { ABANDON_AFTER_MS, makeReference, nextCheckDue, paymentLines, PURPOSE_FEE, splitPayment, type Party, type Purpose } from "@/lib/payments/rules";
 import { feeRate } from "@/lib/sponsorship-data";
@@ -50,13 +50,16 @@ export async function subjectsFor(userId: string) {
     db.select({ id: S.players.id, name: S.players.name, dob: S.players.dateOfBirth }).from(S.players).where(eq(S.players.userId, userId)),
     clubForUser(userId),
   ]);
+  const minor = player ? ageOnDate(player.dob) < 18 : false;
   return {
-    player: player ? { type: "user" as const, id: userId, name: player.name, minor: ageOnDate(player.dob) < 18 } : null,
+    player: player ? { type: "user" as const, id: userId, name: player.name, minor } : null,
+    /** Any account can back the game as a fan. The account is the subject; a player's own age still applies. */
+    fan: { type: "user" as const, id: userId, name: "your account", minor },
     club: club ? { type: "club" as const, id: club.club.id, name: club.club.name, minor: false } : null,
   };
 }
 
-const AUDIENCE_SUBJECT: Record<Audience, "player" | "club" | null> = { player: "player", club: "club", brand: null };
+const AUDIENCE_SUBJECT: Record<Audience, "player" | "club" | "fan" | null> = { player: "player", club: "club", brand: null, fan: "fan", organisation: null };
 
 /* ----------------------------------------------------------------------------------------- entitlement */
 
@@ -98,7 +101,7 @@ export async function syncClubPlan(clubId: string) {
 
 /* ----------------------------------------------------------------------------------------- checkout */
 
-export type CheckoutInput = { userId: string; email: string; planCode: string; priceId: string; country: string | null; voucher: string; providerId: string; baseUrl: string; includeSandbox?: boolean };
+export type CheckoutInput = { userId: string; email: string; planCode: string; priceId: string; country: string | null; voucher: string; providerId: string; baseUrl: string; includeSandbox?: boolean; adult?: boolean };
 
 /** Start paying for a plan. Returns where to send the browser, or an error to show. */
 export async function startCheckout(i: CheckoutInput): Promise<{ redirect: string } | { error: string }> {
@@ -108,8 +111,11 @@ export async function startCheckout(i: CheckoutInput): Promise<{ redirect: strin
   const subjects = await subjectsFor(i.userId);
   const key = AUDIENCE_SUBJECT[plan.audience as Audience];
   const subject = key ? subjects[key] : null;
-  if (!subject) return { error: plan.audience === "player" ? "Player plans are for players who run their own channel. Claim your profile with the link from your club first." : "Only the club's owner or an admin can buy a club plan." };
+  if (!subject) return { error: plan.audience === "player" ? "Player plans are for players who run their own channel. Claim your profile with the link from your club first." : plan.audience === "club" ? "Only the club's owner or an admin can buy a club plan." : "This plan cannot be bought online yet." };
   if (subject.minor) return { error: "Players under 18 cannot pay on the platform. A parent or guardian needs to arrange it with your club." };
+  if (plan.audience === "fan" && !i.adult) return { error: "Confirm you are 18 or over. Fan plans are paid by adults." };
+  const clash = await liveClash(subject, plan);
+  if (clash) return { error: `You already have ${clash.name} until ${clash.end!.toISOString().slice(0, 10)}. You can move to ${plan.name} when it ends, or cancel it in Plans and billing.` };
   const prices = await db.select().from(S.billingPrices).where(eq(S.billingPrices.planId, plan.id));
   const price = pricesFor(prices, i.country).find((p) => p.id === i.priceId);
   if (!price) return { error: "Choose one of the prices shown." };
@@ -135,6 +141,29 @@ export async function startCheckout(i: CheckoutInput): Promise<{ redirect: strin
     source: { type: "subscription", id: sub.id }, amountMinor: amount, discountMinor: discount, currency: price.currency, description, provider, baseUrl: i.baseUrl,
     extra: { subscriptionId: sub.id, priceId: price.id, voucherId }, auditData: { plan: plan.code, price: price.id, voucher: i.voucher || undefined },
   });
+}
+
+/** A different live plan of the same kind the subject already has, if any. */
+async function liveClash(subject: { type: string; id: string }, plan: { id: string; audience: string }) {
+  const db = await getDb();
+  const live = await db.select({ planId: S.billingSubscriptions.planId, audience: S.billingPlans.audience, name: S.billingPlans.name, end: S.billingSubscriptions.currentPeriodEnd })
+    .from(S.billingSubscriptions).innerJoin(S.billingPlans, eq(S.billingPlans.id, S.billingSubscriptions.planId))
+    .where(and(eq(S.billingSubscriptions.subjectType, subject.type), eq(S.billingSubscriptions.subjectId, subject.id), inArray(S.billingSubscriptions.status, ["active", "canceled"])));
+  return planClash(live, plan) as (typeof live)[number] | null;
+}
+
+/** Supporter tier of each user, for showing badges next to names. */
+export async function fanTiers(userIds: string[]) {
+  const out = new Map<string, "VIP" | "Premium" | "Plus">();
+  if (!userIds.length) return out;
+  const db = await getDb();
+  const rows = await db.select({ u: S.billingSubscriptions.subjectId, f: S.billingPlanFeatures.feature }).from(S.billingSubscriptions)
+    .innerJoin(S.billingPlanFeatures, eq(S.billingPlanFeatures.planId, S.billingSubscriptions.planId))
+    .where(and(eq(S.billingSubscriptions.subjectType, "user"), inArray(S.billingSubscriptions.subjectId, [...new Set(userIds)]), inArray(S.billingSubscriptions.status, ["active", "canceled"]), gt(S.billingSubscriptions.currentPeriodEnd, new Date()), sql`${S.billingPlanFeatures.feature} like 'fan.badge_%'`));
+  const by = new Map<string, string[]>();
+  for (const r of rows) by.set(r.u, [...(by.get(r.u) ?? []), r.f]);
+  for (const [u, fs] of by) { const t = fanTier(fs); if (t) out.set(u, t); }
+  return out;
 }
 
 /* ----------------------------------------------------------------------------------------- the payment service */

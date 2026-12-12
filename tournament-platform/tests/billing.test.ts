@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addInterval, ageOnDate, discountFor, entitled, formatMoney, ledgerLines, nextPeriod, parseMajor, pricesFor, savingVsMonthly, voucherProblem } from "../src/lib/billing/rules.ts";
+import { addInterval, ageOnDate, discountFor, entitled, fanTier, planClash, formatMoney, ledgerLines, nextPeriod, parseMajor, pricesFor, savingVsMonthly, voucherProblem } from "../src/lib/billing/rules.ts";
 
 const P = (id: string, interval: string, currency: string, country: string | null, amountMinor: number, active = true) => ({ id, interval, currency, country, amountMinor, active });
 const prices = [P("zm-m", "month", "ZMW", "ZM", 4500), P("zm-y", "year", "ZMW", "ZM", 42000), P("us-m", "month", "USD", null, 300), P("us-q", "quarter", "USD", null, 800), P("old", "year", "USD", null, 1, false)];
@@ -65,4 +65,19 @@ test("ledger lines balance", () => {
 test("age for the under-18 payment rule", () => {
   assert.equal(ageOnDate("2008-12-13", new Date("2026-12-12T00:00:00Z")), 17);
   assert.equal(ageOnDate("2008-12-12", new Date("2026-12-12T00:00:00Z")), 18);
+});
+
+test("fan tier: the highest badge wins, none without a badge", () => {
+  assert.equal(fanTier(["fan.badge_plus", "fan.badge_vip"]), "VIP");
+  assert.equal(fanTier(["fan.badge_premium"]), "Premium");
+  assert.equal(fanTier(["player.analytics"]), null);
+});
+
+test("plan clash: one live plan per audience, renewing the same plan is fine", () => {
+  const now = new Date("2026-06-01");
+  const live = [{ planId: "std", audience: "player", end: new Date("2026-06-20") }, { planId: "plus", audience: "fan", end: new Date("2026-05-01") }];
+  assert.equal(planClash(live, { id: "pro", audience: "player" }, now)?.planId, "std");
+  assert.equal(planClash(live, { id: "std", audience: "player" }, now), null);
+  assert.equal(planClash(live, { id: "vip", audience: "fan" }, now), null, "an ended plan does not block");
+  assert.equal(planClash(live, { id: "club", audience: "club" }, now), null);
 });

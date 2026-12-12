@@ -18,7 +18,7 @@ export function ChannelForm({ v, clips, sites, plus }: {
       <fieldset className="grid gap-3 sm:grid-cols-2">
         <legend className="mb-2 text-[13px] font-semibold text-black/75">Social links</legend>
         {sites.map(([k, label, eg]) => <WsField key={k} label={label} name={k} type="url" inputMode="url" defaultValue={v.social[k] ?? ""} placeholder={eg} />)}
-      </fieldset></> : <p className="rounded-md border border-dashed border-black/15 p-3 text-sm text-black/65">A pinned clip and social links are part of Player Pro. <Link href="/billing/checkout?plan=player_pro" className="font-semibold underline">See the price</Link></p>}
+      </fieldset></> : <p className="rounded-md border border-dashed border-black/15 p-3 text-sm text-black/65">A pinned clip and social links come with Player Standard and Player Pro. <Link href="/pricing" className="font-semibold underline">See prices</Link></p>}
     </WsForm>
   );
 }

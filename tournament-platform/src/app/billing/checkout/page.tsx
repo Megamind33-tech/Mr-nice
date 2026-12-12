@@ -23,11 +23,11 @@ export default async function Checkout({ searchParams }: PageProps<"/billing/che
   const code = typeof sp.plan === "string" ? sp.plan : "player_pro";
   if (!user) redirect(`/login?next=${encodeURIComponent(`/billing/checkout?plan=${code}`)}`);
   const country = await buyerCountry(sp.country);
-  const audience = code.startsWith("club") ? "club" : "player";
+  const audience = code.startsWith("club") ? "club" : code.startsWith("fan") ? "fan" : "player";
   const [plans, subjects, countries] = await Promise.all([plansFor(audience, country || null), subjectsFor(user.id), pricedCountries()]);
   const plan = plans.find((p) => p.code === code);
   if (!plan) return <><PageHead title="Checkout" /><Panel><Empty title="That plan is not available" action={<Link href="/pricing" className="underline">See plans</Link>} /></Panel></>;
-  const subject = audience === "player" ? subjects.player : subjects.club;
+  const subject = audience === "player" ? subjects.player : audience === "fan" ? subjects.fan : subjects.club;
   const providers = plan.prices[0] ? await providersFor(country || null, plan.prices[0].currency, { includeSandbox: isAdminEmail(user.email) }) : [];
 
   return (
@@ -35,14 +35,14 @@ export default async function Checkout({ searchParams }: PageProps<"/billing/che
       <PageHead title={`Get ${plan.name}`} sub={subject ? `For ${subject.name}` : undefined} crumbs={[["Plans and billing", "/billing"], ["Checkout"]]} />
       <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <Panel className="min-w-0 self-start">
-          {!subject ? <Empty title={audience === "player" ? "Player Pro is for players with a channel" : "Club plans are bought by the club"}
+          {!subject ? <Empty title={audience === "player" ? `${plan.name} is for players with a channel` : "Club plans are bought by the club"}
               body={audience === "player" ? "Ask your club for a claim link, open it while signed in, and your channel becomes yours. Then come back here." : "Only the club's owner or an admin on its staff can buy a club plan."} />
             : subject.minor ? <div className="flex gap-3 text-sm"><ShieldAlert className="size-5 shrink-0 text-amber-700" /><div><p className="font-semibold">Players under 18 cannot pay here.</p><p className="mt-1 text-black/65">A parent or guardian needs to arrange paid features with your club. Everything free stays open to you.</p></div></div>
             : !plan.prices.length ? <Empty title="Not sold in this country yet" body="Choose another country you can pay from." />
             : !providers.length ? <Empty title="No payment method yet" body="Payments are not open in this country yet. Please check back soon." />
             : <>
               <div className="mb-5"><CountryPick countries={countries} value={country} hidden={{ plan: code }} /></div>
-              <CheckoutForm plan={plan.code} country={country} providers={providers.map((p) => ({ id: p.id, name: p.name, methods: p.methods.map((m) => METHOD[m]).join(" or "), test: p.testMode, mode: p.mode }))}
+              <CheckoutForm plan={plan.code} askAdult={audience === "fan"} country={country} providers={providers.map((p) => ({ id: p.id, name: p.name, methods: p.methods.map((m) => METHOD[m]).join(" or "), test: p.testMode, mode: p.mode }))}
                 prices={plan.prices.map((p) => { const s = savingVsMonthly(plan.prices, p); return { id: p.id, label: INTERVALS[p.interval as Interval].label, amount: formatMoney(p.amountMinor, p.currency), note: [s ? `Save ${s}%` : "", p.trialDays ? `${p.trialDays} days free` : ""].filter(Boolean).join(" · ") }; })} />
               <p className="mt-4 text-xs text-black/55">You pay once for the period you choose. It does not renew by itself; we remind you a week before it ends. Your access starts as soon as the provider confirms the payment. You can ask for a refund from Plans and billing.</p>
             </>}

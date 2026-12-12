@@ -92,7 +92,7 @@ export async function decideRefundAction(id: string, approve: boolean, _p: FormS
   return err ? { error: err } : done();
 }
 
-const grantSchema = z.object({ who: z.string().trim().min(1, "Enter a player's email or a club's web name."), plan: z.enum(["player_pro", "club_premium"]), months: z.coerce.number().int().min(1).max(24) });
+const grantSchema = z.object({ who: z.string().trim().min(1, "Enter a player's email or a club's web name."), plan: z.enum(["player_standard", "player_pro", "fan_plus", "fan_premium", "fan_vip", "club_premium"]), months: z.coerce.number().int().min(1).max(24) });
 
 export async function grantPlan(_p: FormState, fd: FormData): Promise<FormState> {
   const admin = await requireAdmin(); if (!admin) return deny;
@@ -101,14 +101,14 @@ export async function grantPlan(_p: FormState, fd: FormData): Promise<FormState>
   if (!d.success) return { error: d.error.issues[0].message, values };
   const db = await getDb();
   let subject: { type: "user" | "club"; id: string; userId: string } | null = null;
-  if (d.data.plan === "player_pro") {
+  if (!d.data.plan.startsWith("club")) {
     const [u] = await db.select({ id: S.users.id }).from(S.users).where(eq(S.users.email, d.data.who.toLowerCase()));
     if (u) subject = { type: "user", id: u.id, userId: u.id };
   } else {
     const [c] = await db.select({ id: S.clubs.id, owner: S.clubs.ownerId }).from(S.clubs).where(eq(S.clubs.slug, d.data.who.toLowerCase()));
     if (c) subject = { type: "club", id: c.id, userId: c.owner };
   }
-  if (!subject) return { error: d.data.plan === "player_pro" ? "No account has that email." : "No club has that web name.", values };
+  if (!subject) return { error: !d.data.plan.startsWith("club") ? "No account has that email." : "No club has that web name.", values };
   const err = await grantComplimentary(admin.id, subject, d.data.plan, d.data.months);
   return err ? { error: err, values } : done();
 }

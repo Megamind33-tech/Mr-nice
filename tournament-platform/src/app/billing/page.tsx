@@ -28,7 +28,8 @@ export default async function Billing() {
   const db = await getDb();
   const refunds = pays.length ? await db.select().from(S.billingRefunds).where(inArray(S.billingRefunds.paymentId, pays.map((p) => p.id))).orderBy(desc(S.billingRefunds.createdAt)) : [];
   const live = subs.filter((s) => (s.s.status === "active" || s.s.status === "canceled") && s.s.currentPeriodEnd && s.s.currentPeriodEnd > new Date());
-  const offer = [subjects.player && !subjects.player.minor && !live.some((s) => s.plan.audience === "player") ? ["player_pro", "Player Pro", "Analytics, a pinned clip, social links and a Featured spot for sponsors."] : null,
+  const offer = [subjects.player && !subjects.player.minor && !live.some((s) => s.plan.audience === "player") ? ["player_standard", "Player plans", "Standard: a pinned clip and social links. Pro adds analytics and a Featured spot."] : null,
+    !subjects.fan.minor && !live.some((s) => s.plan.audience === "fan") ? ["fan_plus", "Fan plans", "Back the game with a supporter badge in the Fan Lounge."] : null,
     subjects.club && !live.some((s) => s.plan.audience === "club") ? ["club_premium", "Club Premium", `Your own web address and a Featured spot for ${subjects.club.name}.`] : null].filter(Boolean) as string[][];
 
   return (
@@ -36,7 +37,7 @@ export default async function Billing() {
       <PageHead title="Plans and billing" sub="Your plans, payments and receipts." actions={<Link href="/pricing" className={btnGhost}>Compare plans</Link>} />
       {offer.length > 0 && <div className="mb-6 grid gap-3 md:grid-cols-2">{offer.map(([code, name, body]) => (
         <div key={code} className="flex flex-wrap items-center gap-3 rounded-lg border border-black/10 bg-white p-4"><div className="min-w-0 flex-1"><p className="font-semibold">{name}</p><p className="text-sm text-black/60">{body}</p></div>
-          <Link href={`/billing/checkout?plan=${code}`} className={btnLime}>See price</Link></div>))}</div>}
+          <Link href={code === "club_premium" ? `/billing/checkout?plan=${code}` : `/pricing#${code.startsWith("fan") ? "fans" : "players"}`} className={btnLime}>{code === "club_premium" ? "See price" : "Compare"}</Link></div>))}</div>}
 
       <Panel title="Your plans" pad={false} className="mb-6">
         {subs.length ? <ul className="divide-y divide-black/5">{subs.map(({ s, plan, interval, amountMinor, currency }) => {

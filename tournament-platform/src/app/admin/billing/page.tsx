@@ -110,7 +110,7 @@ async function Body() {
       <Panel title="Give a plan for free" className="mt-6">
         <WsForm action={grantPlan} submit="Give plan" saved="Plan given. It is recorded as a gift." className="grid gap-3 sm:grid-cols-4">
           <WsField label="Player email or club web name" name="who" required className="sm:col-span-2" />
-          <WsSelect label="Plan" name="plan" options={[["player_pro", "Player Pro"], ["club_premium", "Club Premium"]]} />
+          <WsSelect label="Plan" name="plan" options={[["player_standard", "Player Standard"], ["player_pro", "Player Pro"], ["fan_plus", "Fan Plus"], ["fan_premium", "Fan Premium"], ["fan_vip", "Fan VIP"], ["club_premium", "Club Premium"]]} />
           <WsField label="Months" name="months" type="number" min={1} max={24} defaultValue="1" />
         </WsForm>
       </Panel>

@@ -7,7 +7,7 @@ type Plan = { id: string; code: string; name: string; description: string | null
 /** Free next to paid, with the real price for the buyer's country. */
 export function PlanCards({ free, plans, country, current }: { free: { name: string; items: string[] }; plans: Plan[]; country: string; current?: Set<string> }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <div className="rounded-lg border border-black/10 bg-white p-5">
         <p className="text-sm font-semibold">{free.name}</p>
         <p className="mt-2 text-3xl font-semibold tracking-tight">Free</p>
@@ -33,4 +33,5 @@ export function PlanCards({ free, plans, country, current }: { free: { name: str
 }
 
 export const FREE_PLAYER = { name: "Player (free)", items: ["Your own channel with photo, headline and bio", "Clips your club tags you in, in the feed", "Followers, and sponsorship offers from brands", "Your shirts in the club shop"] };
+export const FREE_FAN = { name: "Fan (free)", items: ["Follow clubs and players", "Watch clips, videos and live games", "Chat in the Fan Lounge", "Buy shirts and tickets"] };
 export const FREE_CLUB = { name: "Club (free)", items: ["Club studio: squad, results, competitions", "Club website, shop, tickets and donations", "Videos, clips and live match days", "Sponsorship offers from brands"] };
