@@ -179,6 +179,7 @@ await step("match official runs the live score; full time makes it official", as
   await home.getByRole("button", { name: "Goal", exact: true }).click(); await org.getByText("1–0").first().waitFor({ timeout: 10000 });
   at = "away goal"; const away = org.locator("form[aria-label$='events']").nth(1);
   await away.locator("[name=minute]").fill("45+2"); await away.getByRole("button", { name: "Goal", exact: true }).click(); await org.getByText("1–1").first().waitFor({ timeout: 10000 });
+  at = "card"; await away.locator("[name=minute]").fill("60"); await away.getByRole("button", { name: "Yellow card" }).click(); await org.getByText("Yellow card,").first().waitFor({ timeout: 10000 });
   await shot(org, "officiate-live");
   const pub = await page(); await pub.goto(`${B}/competitions/${edition}`);
   check("public sees the live score", (await text(pub)).includes("Live"));
@@ -188,6 +189,8 @@ await step("match official runs the live score; full time makes it official", as
   check("full time records the official result", done);
   const m = pub.locator('a[href^="/matches/"]').nth(1); await pub.goto(`${B}${await m.getAttribute("href")}`);
   check("the official's goal log becomes the scorers", (await pub.getByText("Player contributions").count()) > 0);
+  await org.goto(`${B}${orgHome}`); await settle(org);
+  check("league overview shows the card in discipline and the table", (await text(org)).includes("1 yellow") && (await org.locator("article table").count()) > 0);
 });
 
 /* --------------------------------------------------------------- pages respond */
