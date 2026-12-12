@@ -195,7 +195,7 @@ await step("match official runs the live score; full time makes it official", as
 
 /* --------------------------------------------------------------- pages respond */
 for (const u of ["/", "/notifications", "/me", "/feed", "/videos", "/clubs", "/players", "/tournaments", "/tournaments/new", "/subscriptions", "/live", "/matches", "/pricing", "/events", "/transfers", "/market", "/market?tab=gear", "/agencies/register",
-  "/dashboard", "/dashboard/squad", "/dashboard/site", "/dashboard/kit", "/dashboard/transfers", "/dashboard/agents", "/dashboard/scouting", "/dashboard/development", "/dashboard/competitions", "/officiate"]) {
+  "/dashboard", "/dashboard/squad", "/dashboard/site", "/dashboard/kit", "/dashboard/transfers", "/dashboard/agents", "/dashboard/scouting", "/dashboard/development", "/dashboard/competitions", "/officiate", "/lounge"]) {
   await step(`GET ${u}`, async () => { let r = await seller.goto(B + u); if (!r) r = await seller.goto(B + u); check(`GET ${u}`, !!r && r.status() < 400, String(r?.status())); });
 }
 await step("a player claims their profile and opens the player studio", async () => {
@@ -207,6 +207,28 @@ await step("a player claims their profile and opens the player studio", async ()
   await org.getByRole("button", { name: "This is me: claim my profile" }).click(); await org.waitForURL(/\/me/, { timeout: 20000 });
   at = "studio"; await org.goto(`${B}/player`); await settle(org);
   check("the player studio opens on the player's own hero", (await org.locator("h1").first().innerText()).includes(`Striker ${tag}`));
+});
+await step("fan home is a video app and the Fan Lounge works end to end", async () => {
+  at = "home"; await seller.goto(`${B}/me`); await settle(seller);
+  const home = await text(seller);
+  check("fan home shows clips, match videos and the lounge", home.includes("Clips") && home.includes("Match videos") && home.includes("Fan Lounge"));
+  at = "lounge name"; await seller.goto(`${B}/lounge/gsn`); await settle(seller);
+  const nf = formWith(seller, "[name=displayName]");
+  await nf.locator("[name=displayName]").fill("me@mail.com"); await nf.locator("button").click(); await seller.locator("#name-err").waitFor({ timeout: 15000 });
+  check("an email is refused as a lounge name", (await text(seller)).includes("Do not use an email"));
+  await formWith(seller, "[name=displayName]").locator("[name=displayName]").fill(`Fan ${tag}`); await formWith(seller, "[name=displayName]").locator("button").click();
+  at = "post"; await seller.locator("#lounge-body").waitFor({ timeout: 15000 });
+  await seller.locator("#lounge-body").fill(`Up the league ${tag}`); await seller.getByRole("button", { name: "Send" }).click();
+  await seller.getByText(`Up the league ${tag}`).waitFor({ timeout: 15000 });
+  at = "other fan"; await buyer.goto(`${B}/lounge/gsn`); await settle(buyer);
+  const t2 = await text(buyer);
+  check("another fan sees the message under the lounge name, never the email", t2.includes(`Up the league ${tag}`) && t2.includes(`Fan ${tag}`) && !t2.includes("@example.test"));
+  check("other fans can report a lounge message", (await buyer.locator("li", { hasText: `Up the league ${tag}` }).getByText("Report").count()) > 0);
+  at = "delete"; await seller.locator("li", { hasText: `Up the league ${tag}` }).getByRole("button", { name: "Delete" }).click({ force: true }); await settle(seller);
+  await seller.reload(); await settle(seller);
+  check("authors can delete their own message", !(await text(seller)).includes(`Up the league ${tag}`));
+  at = "closed room"; await seller.goto(`${B}/lounge/club-00000000-0000-4000-8000-000000000000`); await settle(seller);
+  check("unknown lounges are closed", (await text(seller)).includes("This lounge is closed"));
 });
 let admin;
 if (process.env.E2E_ADMIN_EMAIL) await step("a platform admin gets the admin overview; others do not", async () => {
@@ -220,7 +242,7 @@ if (process.env.E2E_ADMIN_EMAIL) await step("a platform admin gets the admin ove
 });
 if (SHOTS) {
   // Design review shots at 2x, desktop and phone, reusing the signed-in sessions.
-  for (const [who, url, n] of [[org, `/competitions/${edition}`, "competition"], [buyer, "/dashboard", "club-desk"], [org, orgHome, "org-desk"], [seller, "/me", "fan-desk"], [org, "/player", "player-desk"], ...(admin ? [[admin, "/admin", "admin-desk"]] : []), ...(brandPage ? [[brandPage, brandHome, "brand-desk"]] : [])]) {
+  for (const [who, url, n] of [[org, `/competitions/${edition}`, "competition"], [buyer, "/dashboard", "club-desk"], [org, orgHome, "org-desk"], [seller, "/me", "fan-desk"], [buyer, "/lounge/gsn", "lounge-room"], [org, "/player", "player-desk"], ...(admin ? [[admin, "/admin", "admin-desk"]] : []), ...(brandPage ? [[brandPage, brandHome, "brand-desk"]] : [])]) {
     for (const [w, h, suffix] of [[1280, 900, ""], [375, 812, "-375"]]) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, storageState: await who.context().storageState() });
       const p = await ctx.newPage(); await p.goto(B + url); await settle(p); await p.waitForTimeout(500); await p.screenshot({ path: `${SHOTS}/${n}${suffix}.png`, fullPage: true }); await ctx.close();

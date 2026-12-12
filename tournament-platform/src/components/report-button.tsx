@@ -3,7 +3,7 @@ import { useActionState } from "react";
 import { Flag } from "lucide-react";
 import { reportTarget } from "@/app/actions/report";
 
-export function ReportButton({ type, id, className = "" }: { type: "club" | "player" | "match" | "comment" | "listing"; id: string; className?: string }) {
+export function ReportButton({ type, id, className = "" }: { type: "club" | "player" | "match" | "comment" | "listing" | "lounge"; id: string; className?: string }) {
   const [state, action, pending] = useActionState(reportTarget.bind(null, type, id), undefined);
   return (
     <details className={`group text-sm ${className}`}>

@@ -53,9 +53,11 @@ async function Match({ params }: { params: Promise<{ id: string }> }) {
           {!yt && !fb ? <div className="flex aspect-video items-center justify-center border border-dashed border-black/20 p-6 text-center text-black/60">{m.status === "ended" ? "No stream recording was linked to this match." : "The club has not added a stream. Follow the score and updates here."}</div> : (
             <div className="space-y-6">{[yt, fb].filter(Boolean).map((e) => (
               <div key={e!.kind}><div className="aspect-video overflow-hidden bg-black"><iframe src={e!.src} title={`${e!.kind} stream`} className="size-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin" /></div>
-                <p className="mt-2 text-sm text-black/60">Not loading? <a className="font-semibold text-black underline" href={e!.link} target="_blank" rel="noopener noreferrer">Open on {e!.kind === "youtube" ? "YouTube" : "Facebook"}</a></p></div>))}</div>)}
+                <p className="mt-2 text-sm text-black/60">To watch on a TV, use the cast button in the player. Not loading? <a className="font-semibold text-black underline" href={e!.link} target="_blank" rel="noopener noreferrer">Open on {e!.kind === "youtube" ? "YouTube" : "Facebook"}</a></p></div>))}</div>)}
         </section>
-        <aside><h2 className="mk-h text-3xl">Match timeline</h2>
+        <aside>
+          <Link href={`/lounge/live-${m.id}`} className="mb-6 flex items-center justify-between gap-3 bg-[#14160f] p-4 text-white hover:bg-black"><span><span className="mk-h block text-2xl">Match lounge</span><span className="text-sm text-white/65">Talk about the game with other fans</span></span><span className="bg-[#c9f53b] px-3 py-1.5 text-sm font-semibold text-black">Join</span></Link>
+          <h2 className="mk-h text-3xl">Match timeline</h2>
           {events.length ? <ol className="mt-4 divide-y divide-black/10 border border-black/10 bg-[#f4f5ef]">{events.map((e) => <li key={e.id} className="flex gap-4 p-4"><span className="mk-h w-12 shrink-0 text-xl text-black">{e.minute ?? ""}</span><span className={e.kind === "goal" ? "font-bold" : ""}>{e.kind === "goal" ? "⚽ " : e.kind === "card" ? "🟨 " : ""}{e.text}</span></li>)}</ol> : <p className="mt-4 text-black/60">Updates will appear here during the match.</p>}
         </aside>
       </div>

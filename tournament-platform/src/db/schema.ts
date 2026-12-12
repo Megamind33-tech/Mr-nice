@@ -10,6 +10,8 @@ export const users = pgTable("users", {
   notifyEmails: boolean("notify_emails").notNull().default(true),
   /** Secret in the one-click unsubscribe link of notification emails. */
   notifyToken: uuid("notify_token").notNull().defaultRandom(),
+  /** The name a fan shows in the Fan Lounge. Never the email. Chosen before their first message. */
+  displayName: text("display_name"),
 });
 
 /** Session id is the SHA-256 of the cookie token, so a leaked database cannot be used to sign in. */
@@ -1477,3 +1479,20 @@ export const clipViewDays = pgTable("clip_view_days", {
   day: date("day").notNull(),
   views: integer("views").notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.clipId, t.day] })]);
+
+/**
+ * Fan Lounge: short chat messages in a room. Rooms are "gsn" (everyone), "club:<clubId>" (a club's fans) and
+ * "live:<liveMatchId>" (during a broadcast). Moderated like comments: reports, auto-hide at three, admin review.
+ */
+export const loungeMessages = pgTable("lounge_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  room: text("room").notNull(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  hidden: boolean("hidden").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("lounge_messages_room_idx").on(t.room, t.createdAt),
+  check("lounge_messages_body_chk", sql`char_length(${t.body}) between 1 and 280`),
+  check("lounge_messages_room_chk", sql`${t.room} = 'gsn' or ${t.room} ~ '^(club|live):[0-9a-f-]{36}$'`),
+]);

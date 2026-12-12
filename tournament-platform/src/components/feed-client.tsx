@@ -7,6 +7,7 @@ import { ArrowLeft, Check, Heart, Play, Plus, Share2, Tv, Volume2, VolumeX } fro
 import { toggleClipLike, toggleClubFollow } from "@/app/actions/clips";
 import type { FeedClip } from "@/lib/feed";
 import { formatTime } from "@/lib/clip-rules";
+import { CastButton } from "@/components/cast-button";
 
 const LIME = "#c9f53b";
 
@@ -77,6 +78,7 @@ function Slide({ clip, index, active, near, muted, signedIn, onVisible, onToggle
 }) {
   const box = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const castTarget = useCallback(() => video.current, []);
   const [paused, setPaused] = useState(false);
   const [liked, setLiked] = useState(clip.liked);
   const [likes, setLikes] = useState(clip.likes);
@@ -176,6 +178,7 @@ function Slide({ clip, index, active, near, muted, signedIn, onVisible, onToggle
         <RailButton label={following ? `Following ${clip.clubName}` : `Follow ${clip.clubName}`} pressed={following} onClick={follow}>{following ? <Check className="size-7" /> : <Plus className="size-7" />}</RailButton>
         <RailButton label="Share" onClick={share} count={copied ? "Copied" : undefined}><Share2 className="size-7" /></RailButton>
         <RailButton label={muted ? "Turn sound on" : "Turn sound off"} onClick={onToggleMute}>{muted ? <VolumeX className="size-7" /> : <Volume2 className="size-7" />}</RailButton>
+        <CastButton target={castTarget} className="size-12 justify-center rounded-full bg-black/40 text-xs font-semibold drop-shadow backdrop-blur hover:bg-black/60 [&>span]:sr-only" />
       </div>
     </section>
   );

@@ -4,7 +4,10 @@ import { redirect } from "next/navigation";
 import { getUser } from "@/lib/auth";
 import { unreadCount } from "@/lib/notify";
 import type { NavGroup } from "./frame";
-import { WorkspaceShell } from "./shell";
+import { logout } from "@/app/actions/auth";
+import { MkLogo } from "@/components/marketing";
+import { MediaFrame } from "@/components/fan/media-frame";
+import { myWorkspaces } from "@/lib/brand-data";
 import { ShellSkeleton } from "./ui";
 
 export function fanNav(unread: number): NavGroup[] {
@@ -25,7 +28,7 @@ export function fanNav(unread: number): NavGroup[] {
   ];
 }
 
-/** The fan's home workspace. Any signed-in person has one. */
+/** The fan's home: a media app frame (see MediaFrame). Any signed-in person has one. */
 export function FanLayout({ next, children }: { next: string; children: React.ReactNode }) {
   return <Suspense fallback={<ShellSkeleton />}><Fan next={next}>{children}</Fan></Suspense>;
 }
@@ -34,5 +37,6 @@ async function Fan({ next, children }: { next: string; children: React.ReactNode
   await connection();
   const user = await getUser();
   if (!user) redirect(`/login?next=${next}`);
-  return <WorkspaceShell current={{ kind: "fan", name: "My home", href: "/me", sub: "Fan" }} nav={fanNav(await unreadCount(user.id))}>{children}</WorkspaceShell>;
+  const [unread, spaces] = await Promise.all([unreadCount(user.id), myWorkspaces(user.id)]);
+  return <MediaFrame logo={<MkLogo className="text-lg" />} email={user.email} unread={unread} spaces={spaces} logout={logout}>{children}</MediaFrame>;
 }
