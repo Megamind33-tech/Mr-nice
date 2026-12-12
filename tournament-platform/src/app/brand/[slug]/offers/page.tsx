@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Empty, OfferPill, PageHead, Tabs, btnLime } from "@/components/workspace/ui";
@@ -11,6 +12,7 @@ export const metadata: Metadata = { title: `Offers | ${BRAND.name}` };
 const TABS: [string, string][] = [["", "All"], ["applications", "Applications"], ["sent", "Awaiting reply"], ["accepted", "Live"], ["completed", "Completed"], ["declined", "Declined"], ["withdrawn", "Withdrawn"]];
 
 export default async function Offers({ params, searchParams }: PageProps<"/brand/[slug]/offers">) {
+  await connection(); // per-request data
   const { slug } = await params;
   const ctx = await brandFor(slug);
   if (!ctx) notFound();

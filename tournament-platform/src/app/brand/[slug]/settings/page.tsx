@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { addBrandMember, removeBrandMember, updateBrand } from "@/app/actions/brand";
 import { InterestsForm } from "@/components/workspace/interests-form";
@@ -11,6 +12,7 @@ import { BRAND } from "@/lib/brand";
 export const metadata: Metadata = { title: `Profile and team | ${BRAND.name}` };
 
 export default async function BrandSettings({ params }: PageProps<"/brand/[slug]/settings">) {
+  await connection(); // per-request data
   const { slug } = await params;
   const ctx = await brandFor(slug);
   if (!ctx) notFound();

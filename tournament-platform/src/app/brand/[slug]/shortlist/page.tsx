@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { toggleShortlist } from "@/app/actions/brand";
@@ -11,6 +12,7 @@ import { BRAND } from "@/lib/brand";
 export const metadata: Metadata = { title: `Shortlist | ${BRAND.name}` };
 
 export default async function Shortlist({ params }: PageProps<"/brand/[slug]/shortlist">) {
+  await connection(); // per-request data
   const { slug } = await params;
   const ctx = await brandFor(slug);
   if (!ctx) notFound();
