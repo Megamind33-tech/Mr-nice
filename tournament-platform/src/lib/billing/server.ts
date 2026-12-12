@@ -1,0 +1,332 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { getDb, schema as S } from "@/db";
+import { notifyUser } from "@/lib/notify";
+import { clubForUser } from "@/lib/club-studio";
+import { addInterval, ageOnDate, discountFor, entitled, formatMoney, INTERVALS, ledgerLines, nextPeriod, pricesFor, receiptNo, voucherProblem, type Audience, type Feature, type Interval } from "./rules";
+import { providerById, providersFor } from "./providers";
+
+export type Subject = { type: "user" | "club" | "brand"; id: string; name: string };
+type Db = Awaited<ReturnType<typeof getDb>>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/* ----------------------------------------------------------------------------------------- audit */
+
+export async function audit(actorId: string | null, action: string, target: string | null, data?: unknown, tx?: Tx) {
+  const db = tx ?? await getDb();
+  await db.insert(S.auditLog).values({ actorId, action, target, data: data === undefined ? null : JSON.stringify(data) });
+}
+
+/* ----------------------------------------------------------------------------------------- catalogue */
+
+export async function plansFor(audience: Audience, country: string | null) {
+  const db = await getDb();
+  const plans = await db.select().from(S.billingPlans).where(and(eq(S.billingPlans.audience, audience), eq(S.billingPlans.active, true))).orderBy(asc(S.billingPlans.sortOrder));
+  if (!plans.length) return [];
+  const ids = plans.map((p) => p.id);
+  const [features, prices] = await Promise.all([
+    db.select().from(S.billingPlanFeatures).where(inArray(S.billingPlanFeatures.planId, ids)),
+    db.select().from(S.billingPrices).where(inArray(S.billingPrices.planId, ids)),
+  ]);
+  return plans.map((p) => ({ ...p, features: features.filter((f) => f.planId === p.id).map((f) => f.feature), prices: pricesFor(prices.filter((x) => x.planId === p.id), country) }));
+}
+
+/** Countries that have their own prices, for the "paying from" choice. */
+export async function pricedCountries() {
+  const db = await getDb();
+  const rows = await db.selectDistinct({ c: S.billingPrices.country }).from(S.billingPrices).where(eq(S.billingPrices.active, true));
+  return rows.map((r) => r.c).filter((c): c is string => Boolean(c)).sort();
+}
+
+/* ----------------------------------------------------------------------------------------- subjects */
+
+/** What the signed-in user may buy for, and whether they may pay at all. */
+export async function subjectsFor(userId: string) {
+  const db = await getDb();
+  const [[player], club] = await Promise.all([
+    db.select({ id: S.players.id, name: S.players.name, dob: S.players.dateOfBirth }).from(S.players).where(eq(S.players.userId, userId)),
+    clubForUser(userId),
+  ]);
+  return {
+    player: player ? { type: "user" as const, id: userId, name: player.name, minor: ageOnDate(player.dob) < 18 } : null,
+    club: club ? { type: "club" as const, id: club.club.id, name: club.club.name, minor: false } : null,
+  };
+}
+
+const AUDIENCE_SUBJECT: Record<Audience, "player" | "club" | null> = { player: "player", club: "club", brand: null };
+
+/* ----------------------------------------------------------------------------------------- entitlement */
+
+/** Expire subscriptions whose paid period is over, and keep club plans in step. Safe to call often. */
+export async function expireDue() {
+  const db = await getDb();
+  const gone = await db.update(S.billingSubscriptions).set({ status: "expired" })
+    .where(and(inArray(S.billingSubscriptions.status, ["active", "canceled"]), lte(S.billingSubscriptions.currentPeriodEnd, new Date())))
+    .returning({ id: S.billingSubscriptions.id, subjectType: S.billingSubscriptions.subjectType, subjectId: S.billingSubscriptions.subjectId, userId: S.billingSubscriptions.userId });
+  for (const s of gone) {
+    if (s.subjectType === "club") await syncClubPlan(s.subjectId);
+    await notifyUser(s.userId, { kind: "billing", title: "Your plan has ended", body: "Paid features are off until you renew.", href: "/billing" });
+  }
+  return gone.length;
+}
+
+/** Features a subject has right now. */
+export async function featuresOf(subjectType: Subject["type"], subjectId: string): Promise<Set<string>> {
+  const db = await getDb();
+  const rows = await db.select({ feature: S.billingPlanFeatures.feature, status: S.billingSubscriptions.status, end: S.billingSubscriptions.currentPeriodEnd })
+    .from(S.billingSubscriptions).innerJoin(S.billingPlanFeatures, eq(S.billingPlanFeatures.planId, S.billingSubscriptions.planId))
+    .where(and(eq(S.billingSubscriptions.subjectType, subjectType), eq(S.billingSubscriptions.subjectId, subjectId), inArray(S.billingSubscriptions.status, ["active", "canceled"]), gt(S.billingSubscriptions.currentPeriodEnd, new Date())));
+  return new Set(rows.filter((r) => entitled({ status: r.status, currentPeriodEnd: r.end })).map((r) => r.feature));
+}
+export const hasFeature = async (subjectType: Subject["type"], subjectId: string, f: Feature) => (await featuresOf(subjectType, subjectId)).has(f);
+
+/** SQL: whether a player (by players.user_id) or club (by clubs.id) currently has a feature. For lists. */
+export const featureSql = (subjectType: "user" | "club", idExpr: ReturnType<typeof sql>, f: Feature) => sql<boolean>`exists (select 1 from billing_subscriptions bs
+  join billing_plan_features bf on bf.plan_id = bs.plan_id and bf.feature = ${f}
+  where bs.subject_type = ${subjectType} and bs.subject_id = ${idExpr} and bs.status in ('active','canceled') and bs.current_period_end > now())`;
+
+/** Club premium (custom domain) follows the club's entitlement. */
+export async function syncClubPlan(clubId: string) {
+  const db = await getDb();
+  const on = await hasFeature("club", clubId, "club.custom_domain");
+  await db.update(S.clubs).set(on ? { plan: "premium" } : { plan: "free", customDomain: null, domainToken: null, domainVerified: false })
+    .where(and(eq(S.clubs.id, clubId), sql`${S.clubs.plan} <> ${on ? "premium" : "free"}`));
+}
+
+/* ----------------------------------------------------------------------------------------- checkout */
+
+export type CheckoutInput = { userId: string; email: string; planCode: string; priceId: string; country: string | null; voucher: string; providerId: string; baseUrl: string };
+
+/** Start paying for a plan. Returns where to send the browser, or an error to show. */
+export async function startCheckout(i: CheckoutInput): Promise<{ redirect: string } | { error: string }> {
+  const db = await getDb();
+  const [plan] = await db.select().from(S.billingPlans).where(and(eq(S.billingPlans.code, i.planCode), eq(S.billingPlans.active, true)));
+  if (!plan) return { error: "That plan is not available." };
+  const subjects = await subjectsFor(i.userId);
+  const key = AUDIENCE_SUBJECT[plan.audience as Audience];
+  const subject = key ? subjects[key] : null;
+  if (!subject) return { error: plan.audience === "player" ? "Player plans are for players who run their own channel. Claim your profile with the link from your club first." : "Only the club's owner or an admin can buy a club plan." };
+  if (subject.minor) return { error: "Players under 18 cannot pay on the platform. A parent or guardian needs to arrange it with your club." };
+  const prices = await db.select().from(S.billingPrices).where(eq(S.billingPrices.planId, plan.id));
+  const price = pricesFor(prices, i.country).find((p) => p.id === i.priceId);
+  if (!price) return { error: "Choose one of the prices shown." };
+  let voucherId: string | null = null, discount = 0;
+  if (i.voucher.trim()) {
+    const [v] = await db.select().from(S.billingVouchers).where(eq(S.billingVouchers.code, i.voucher.trim().toUpperCase()));
+    const problem = voucherProblem(v, plan.id, price.currency);
+    if (problem) return { error: problem };
+    voucherId = v!.id; discount = discountFor(v!, price.amountMinor);
+  }
+  const amount = price.amountMinor - discount;
+  const provider = amount > 0 ? providerById(i.providerId) : null;
+  if (amount > 0 && (!provider || !providersFor(i.country, price.currency).some((p) => p.id === provider.id))) return { error: "Choose a way to pay that works in your country." };
+
+  // One subscription per subject and plan, reused across renewals.
+  let [sub] = await db.select().from(S.billingSubscriptions).where(and(eq(S.billingSubscriptions.subjectType, subject.type), eq(S.billingSubscriptions.subjectId, subject.id), eq(S.billingSubscriptions.planId, plan.id)))
+    .orderBy(desc(S.billingSubscriptions.createdAt)).limit(1);
+  if (!sub) [sub] = await db.insert(S.billingSubscriptions).values({ subjectType: subject.type, subjectId: subject.id, userId: i.userId, planId: plan.id, priceId: price.id }).returning();
+
+  const description = `${plan.name} for ${subject.name}, ${INTERVALS[price.interval as Interval].label.toLowerCase()}`;
+  const [pay] = await db.insert(S.billingPayments).values({
+    userId: i.userId, subscriptionId: sub.id, priceId: price.id, voucherId, description, provider: provider?.id ?? "voucher", amountMinor: amount, discountMinor: discount, currency: price.currency,
+  }).returning();
+  await audit(i.userId, "checkout.start", `payment:${pay.id}`, { plan: plan.code, price: price.id, amount, currency: price.currency, voucher: i.voucher || undefined });
+
+  if (amount === 0) { // fully discounted: nothing to collect
+    await applySuccess(pay.id, { amountMinor: 0, currency: price.currency }, i.userId);
+    return { redirect: `/billing/return/${pay.id}` };
+  }
+  try {
+    const r = await provider!.startCheckout({ paymentId: pay.id, amountMinor: amount, currency: price.currency, description, email: i.email, returnUrl: `${i.baseUrl}/billing/return/${pay.id}` });
+    await db.update(S.billingPayments).set({ providerRef: r.providerRef }).where(eq(S.billingPayments.id, pay.id));
+    return { redirect: r.redirectUrl };
+  } catch (e) {
+    await db.update(S.billingPayments).set({ status: "failed", failureReason: "The payment provider could not start the payment." }).where(eq(S.billingPayments.id, pay.id));
+    console.error("checkout start failed", e);
+    return { error: "The payment could not be started. Please try again in a moment." };
+  }
+}
+
+/* ----------------------------------------------------------------------------------------- confirmation */
+
+/**
+ * Ask the provider about a payment and apply the answer. Called from webhooks and when the customer returns.
+ * Idempotent: the payment row is locked, and a payment already settled is left as it is.
+ */
+export async function reconcile(providerId: string, providerRef: string, actor: string | null = null) {
+  const provider = providerById(providerId);
+  if (!provider) return "unknown provider";
+  const db = await getDb();
+  const [pay] = await db.select().from(S.billingPayments).where(and(eq(S.billingPayments.provider, providerId), eq(S.billingPayments.providerRef, providerRef)));
+  if (!pay) return "unknown payment";
+  if (pay.status !== "initiated") return `already ${pay.status}`;
+  const v = await provider.verify(providerRef);
+  if (v.status === "pending") return "pending";
+  if (v.status === "failed") {
+    const done = await db.update(S.billingPayments).set({ status: "failed", failureReason: v.failureReason ?? "The payment did not go through." })
+      .where(and(eq(S.billingPayments.id, pay.id), eq(S.billingPayments.status, "initiated"))).returning({ id: S.billingPayments.id });
+    if (done.length) {
+      await audit(actor, "payment.failed", `payment:${pay.id}`, { reason: v.failureReason });
+      await notifyUser(pay.userId, { kind: "billing", title: "Your payment did not go through", body: v.failureReason ?? "No money was taken. You can try again.", href: "/billing" });
+    }
+    return "failed";
+  }
+  if (v.amountMinor !== pay.amountMinor || v.currency !== pay.currency) {
+    await audit(actor, "payment.mismatch", `payment:${pay.id}`, { expected: [pay.amountMinor, pay.currency], provider: [v.amountMinor, v.currency] });
+    await db.update(S.billingPayments).set({ status: "failed", failureReason: "The amount paid did not match. Contact support." }).where(and(eq(S.billingPayments.id, pay.id), eq(S.billingPayments.status, "initiated")));
+    return "amount mismatch";
+  }
+  return (await applySuccess(pay.id, v, actor)) ? "succeeded" : "already succeeded";
+}
+
+/** Mark a payment paid and extend its subscription, once. Returns false when another call got there first. */
+async function applySuccess(paymentId: string, v: { amountMinor: number; currency: string }, actor: string | null) {
+  const db = await getDb();
+  const result = await db.transaction(async (tx) => {
+    const [pay] = await tx.select().from(S.billingPayments).where(eq(S.billingPayments.id, paymentId)).for("update");
+    if (!pay || pay.status !== "initiated") return null;
+    const res = await tx.execute(sql`select nextval('billing_receipt_seq')::int as seq`) as unknown as { rows?: { seq: number }[] } & { seq: number }[];
+    const seq = (res.rows ?? res)[0].seq;
+    const now = new Date();
+    await tx.update(S.billingPayments).set({ status: "succeeded", confirmedAt: now, receiptNo: receiptNo(seq, now.getUTCFullYear()) }).where(eq(S.billingPayments.id, pay.id));
+    if (pay.amountMinor > 0) {
+      const entryId = randomUUID();
+      await tx.insert(S.billingLedger).values(ledgerLines("payment", pay.amountMinor).map((l) => ({ ...l, entryId, paymentId: pay.id, currency: pay.currency, memo: pay.description })));
+    }
+    if (pay.voucherId) await tx.update(S.billingVouchers).set({ used: sql`${S.billingVouchers.used} + 1` }).where(eq(S.billingVouchers.id, pay.voucherId));
+    let sub = null;
+    if (pay.subscriptionId) {
+      const [s] = await tx.select().from(S.billingSubscriptions).where(eq(S.billingSubscriptions.id, pay.subscriptionId)).for("update");
+      const [price] = pay.priceId ? await tx.select().from(S.billingPrices).where(eq(S.billingPrices.id, pay.priceId)) : [];
+      if (s && price) {
+        const firstEver = s.currentPeriodEnd === null;
+        const p = nextPeriod(s, price.interval as Interval, now, firstEver ? price.trialDays : 0);
+        [sub] = await tx.update(S.billingSubscriptions).set({ status: "active", priceId: price.id, currentPeriodStart: p.start, currentPeriodEnd: p.end, canceledAt: null, renewalRemindedAt: null })
+          .where(eq(S.billingSubscriptions.id, s.id)).returning();
+      }
+    }
+    await audit(actor, "payment.succeeded", `payment:${pay.id}`, { amount: v.amountMinor, currency: v.currency }, tx);
+    return { pay, sub };
+  });
+  if (!result) return false;
+  if (result.sub?.subjectType === "club") await syncClubPlan(result.sub.subjectId);
+  await notifyUser(result.pay.userId, { kind: "billing", title: "Payment received: your plan is on",
+    body: `${result.pay.description}. Paid until ${result.sub?.currentPeriodEnd?.toISOString().slice(0, 10) ?? "-"}.`, href: `/billing/receipts/${result.pay.id}` });
+  return true;
+}
+
+/** Record a webhook once, then reconcile. */
+export async function handleWebhook(providerId: string, headers: Headers, body: string) {
+  const provider = providerById(providerId);
+  if (!provider) return { status: 404, result: "unknown provider" };
+  const e = await provider.parseWebhook(headers, body);
+  if (!e) return { status: 401, result: "bad signature" };
+  const db = await getDb();
+  const [fresh] = await db.insert(S.billingWebhookEvents).values({ provider: providerId, eventId: e.eventId, payload: body.slice(0, 20000) }).onConflictDoNothing().returning({ id: S.billingWebhookEvents.id });
+  if (!fresh) return { status: 200, result: "duplicate event ignored" };
+  const result = await reconcile(providerId, e.providerRef, null);
+  await db.update(S.billingWebhookEvents).set({ result }).where(eq(S.billingWebhookEvents.id, fresh.id));
+  return { status: 200, result };
+}
+
+/* ----------------------------------------------------------------------------------------- managing */
+
+export async function mySubscriptions(userId: string) {
+  const db = await getDb();
+  return db.select({ s: S.billingSubscriptions, plan: S.billingPlans, interval: S.billingPrices.interval, amountMinor: S.billingPrices.amountMinor, currency: S.billingPrices.currency })
+    .from(S.billingSubscriptions).innerJoin(S.billingPlans, eq(S.billingPlans.id, S.billingSubscriptions.planId)).leftJoin(S.billingPrices, eq(S.billingPrices.id, S.billingSubscriptions.priceId))
+    .where(and(eq(S.billingSubscriptions.userId, userId), or(inArray(S.billingSubscriptions.status, ["active", "canceled", "expired"]), eq(S.billingSubscriptions.complimentary, true)))).orderBy(desc(S.billingSubscriptions.createdAt));
+}
+
+export async function myPayments(userId: string) {
+  const db = await getDb();
+  return db.select().from(S.billingPayments).where(eq(S.billingPayments.userId, userId)).orderBy(desc(S.billingPayments.createdAt)).limit(100);
+}
+
+export async function setCanceled(userId: string, subscriptionId: string, cancel: boolean) {
+  const db = await getDb();
+  const [s] = await db.update(S.billingSubscriptions).set(cancel ? { status: "canceled", canceledAt: new Date() } : { status: "active", canceledAt: null })
+    .where(and(eq(S.billingSubscriptions.id, subscriptionId), eq(S.billingSubscriptions.userId, userId), eq(S.billingSubscriptions.status, cancel ? "active" : "canceled"), gt(S.billingSubscriptions.currentPeriodEnd, new Date())))
+    .returning();
+  if (s) await audit(userId, cancel ? "subscription.cancel" : "subscription.resume", `subscription:${s.id}`);
+  return Boolean(s);
+}
+
+export async function requestRefund(userId: string, paymentId: string, reason: string) {
+  const db = await getDb();
+  const [pay] = await db.select().from(S.billingPayments).where(and(eq(S.billingPayments.id, paymentId), eq(S.billingPayments.userId, userId), eq(S.billingPayments.status, "succeeded")));
+  if (!pay || pay.amountMinor === 0) return "This payment cannot be refunded.";
+  const [open] = await db.select({ id: S.billingRefunds.id }).from(S.billingRefunds).where(and(eq(S.billingRefunds.paymentId, pay.id), eq(S.billingRefunds.status, "requested")));
+  if (open) return "You have already asked for a refund of this payment.";
+  await db.insert(S.billingRefunds).values({ paymentId: pay.id, amountMinor: pay.amountMinor, reason, requestedBy: userId });
+  await audit(userId, "refund.request", `payment:${pay.id}`, { reason });
+  return null;
+}
+
+/** An administrator approves a refund: money goes back through the provider, then the records follow. */
+export async function decideRefund(adminId: string, refundId: string, approve: boolean, amountMinor?: number) {
+  const db = await getDb();
+  const [r] = await db.select({ r: S.billingRefunds, pay: S.billingPayments }).from(S.billingRefunds).innerJoin(S.billingPayments, eq(S.billingPayments.id, S.billingRefunds.paymentId)).where(eq(S.billingRefunds.id, refundId));
+  if (!r || r.r.status !== "requested") return "This refund is already decided.";
+  if (!approve) {
+    await db.update(S.billingRefunds).set({ status: "rejected", decidedBy: adminId, decidedAt: new Date() }).where(eq(S.billingRefunds.id, refundId));
+    await audit(adminId, "refund.reject", `refund:${refundId}`);
+    await notifyUser(r.pay.userId, { kind: "billing", title: "Your refund request was not approved", href: "/billing" });
+    return null;
+  }
+  const already = await db.select({ n: sql<number>`coalesce(sum(${S.billingRefunds.amountMinor}),0)::int` }).from(S.billingRefunds).where(and(eq(S.billingRefunds.paymentId, r.pay.id), eq(S.billingRefunds.status, "completed")));
+  const amount = Math.min(amountMinor ?? r.r.amountMinor, r.pay.amountMinor - already[0].n);
+  if (amount <= 0) return "Nothing is left to refund on this payment.";
+  const provider = providerById(r.pay.provider);
+  if (!provider || !r.pay.providerRef) return "This payment's provider is not available, so it cannot be refunded here.";
+  try { await provider.refund(r.pay.providerRef, amount); } catch (e) { return `The provider refused the refund: ${(e as Error).message}`; }
+  const full = already[0].n + amount >= r.pay.amountMinor;
+  await db.transaction(async (tx) => {
+    await tx.update(S.billingRefunds).set({ status: "completed", amountMinor: amount, decidedBy: adminId, decidedAt: new Date() }).where(eq(S.billingRefunds.id, refundId));
+    await tx.update(S.billingPayments).set({ status: full ? "refunded" : "partially_refunded" }).where(eq(S.billingPayments.id, r.pay.id));
+    const entryId = randomUUID();
+    await tx.insert(S.billingLedger).values(ledgerLines("refund", amount).map((l) => ({ ...l, entryId, paymentId: r.pay.id, currency: r.pay.currency, memo: `Refund ${r.pay.receiptNo ?? ""}` })));
+    if (full && r.pay.subscriptionId) await tx.update(S.billingSubscriptions).set({ status: "expired", currentPeriodEnd: new Date() }).where(eq(S.billingSubscriptions.id, r.pay.subscriptionId));
+    await audit(adminId, "refund.complete", `payment:${r.pay.id}`, { amount, full }, tx);
+  });
+  if (full && r.pay.subscriptionId) {
+    const [s] = await db.select().from(S.billingSubscriptions).where(eq(S.billingSubscriptions.id, r.pay.subscriptionId));
+    if (s?.subjectType === "club") await syncClubPlan(s.subjectId);
+  }
+  await notifyUser(r.pay.userId, { kind: "billing", title: `Refund sent: ${formatMoney(amount, r.pay.currency)}`, body: full ? "Your plan has ended." : undefined, href: "/billing" });
+  return null;
+}
+
+/** An administrator gives a plan without payment, for a fixed time. */
+export async function grantComplimentary(adminId: string, subject: { type: "user" | "club"; id: string; userId: string }, planCode: string, months: number) {
+  const db = await getDb();
+  const [plan] = await db.select().from(S.billingPlans).where(eq(S.billingPlans.code, planCode));
+  if (!plan) return "Unknown plan.";
+  const end = addInterval(new Date(), "month");
+  end.setUTCMonth(end.getUTCMonth() + months - 1);
+  await db.insert(S.billingSubscriptions).values({ subjectType: subject.type, subjectId: subject.id, userId: subject.userId, planId: plan.id, status: "active", complimentary: true, currentPeriodStart: new Date(), currentPeriodEnd: end });
+  await audit(adminId, "subscription.grant", `${subject.type}:${subject.id}`, { plan: planCode, months });
+  if (subject.type === "club") await syncClubPlan(subject.id);
+  return null;
+}
+
+/** Remind people a week before their plan ends. Mobile money cannot be charged again automatically, so renewing is a new payment. */
+export async function remindRenewals() {
+  const db = await getDb();
+  const soon = new Date(Date.now() + 7 * 86400000);
+  const due = await db.update(S.billingSubscriptions).set({ renewalRemindedAt: new Date() })
+    .where(and(eq(S.billingSubscriptions.status, "active"), eq(S.billingSubscriptions.complimentary, false), lt(S.billingSubscriptions.currentPeriodEnd, soon), gt(S.billingSubscriptions.currentPeriodEnd, new Date()), isNull(S.billingSubscriptions.renewalRemindedAt)))
+    .returning();
+  for (const s of due) await notifyUser(s.userId, { kind: "billing", title: "Your plan ends soon", body: `Renew before ${s.currentPeriodEnd!.toISOString().slice(0, 10)} to keep your paid features.`, href: "/billing" });
+  return due.length;
+}
+
+/** The buyer's country: what they chose, else the CDN's guess, else Zambia (the launch market). */
+export async function buyerCountry(chosen: string | string[] | undefined) {
+  if (typeof chosen === "string") return /^[A-Z]{2}$/.test(chosen) ? chosen : "";
+  const { headers } = await import("next/headers");
+  const h = await headers();
+  const geo = (h.get("x-vercel-ip-country") ?? h.get("cf-ipcountry") ?? "").toUpperCase();
+  return /^[A-Z]{2}$/.test(geo) && geo !== "XX" ? geo : "ZM";
+}

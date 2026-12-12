@@ -1,0 +1,21 @@
+{
+  "_doc": "Model register. A detector loads a model only if it is listed here, approved, and the file's SHA-256 matches. Record the licence of the code, the weights and the training data separately.",
+  "models": [
+    {
+      "id": "rtdetr-r18vd-coco",
+      "file": "rtdetr_r18vd.onnx",
+      "sha256": "11843b02455cc24009aed24d4c40db721b1093be5ccd6bbe7b9c441abb1d0558",
+      "format": "detr",
+      "inputSize": 640,
+      "classes": { "person": 0, "ball": 32 },
+      "source": "https://huggingface.co/onnx-community/rtdetr_r18vd (ONNX export of PekingU/rtdetr_r18vd)",
+      "licence": {
+        "code": "Apache-2.0 (lyuwenyu/RT-DETR)",
+        "weights": "Apache-2.0 (model card of PekingU/rtdetr_r18vd)",
+        "trainingData": "COCO 2017: annotations CC BY 4.0; images under their Flickr licences",
+        "notes": "General-purpose detector, not trained on football. Commercial use permitted by the stated licences; confirm with counsel before release."
+      },
+      "approved": true
+    }
+  ]
+}

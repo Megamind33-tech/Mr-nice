@@ -11,7 +11,7 @@ import { Readable } from "node:stream";
 export type Opened = { stream: Readable; size: number; start: number; end: number };
 
 const ROOT = process.env.UPLOAD_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), ".data", "uploads");
-const KEY_RE = /^[a-f0-9-]{36}\.(mp4|webm|mov|jpg|png|webp)$/;
+const KEY_RE = /^[a-f0-9-]{36}\.(mp4|webm|mov|ts|jpg|png|webp)$/;
 
 function filePath(key: string) {
   if (!KEY_RE.test(key)) throw new Error("Invalid storage key");
@@ -80,7 +80,7 @@ const remote = {
     const { client, lib } = await s3();
     const { PassThrough } = await import("node:stream");
     const pass = new PassThrough();
-    const mime = key.endsWith(".mp4") ? "video/mp4" : key.endsWith(".webm") ? "video/webm" : key.endsWith(".mov") ? "video/quicktime" : key.endsWith(".png") ? "image/png" : key.endsWith(".webp") ? "image/webp" : "image/jpeg";
+    const mime = key.endsWith(".mp4") ? "video/mp4" : key.endsWith(".webm") ? "video/webm" : key.endsWith(".mov") ? "video/quicktime" : key.endsWith(".ts") ? "video/mp2t" : key.endsWith(".png") ? "image/png" : key.endsWith(".webp") ? "image/webp" : "image/jpeg";
     const up = new lib.Upload({ client, params: { Bucket: BUCKET(), Key: key, Body: pass, ContentType: mime }, queueSize: 3, partSize: 8 * 1024 * 1024 });
     const done = up.done();
     done.catch(() => {}); // surfaced from end()

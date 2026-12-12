@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "fixtures_match_uq" ON "fixtures" USING btree ("match_id") WHERE "fixtures"."match_id" is not null;

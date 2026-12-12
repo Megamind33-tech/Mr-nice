@@ -87,6 +87,21 @@ export async function getLiveFeed(status: "live" | "scheduled" | "ended", limit 
     .from(S.liveMatches).innerJoin(S.clubs, eq(S.clubs.id, S.liveMatches.clubId)).where(cond)
     .orderBy(status === "scheduled" ? asc(S.liveMatches.startsAt) : desc(S.liveMatches.startsAt)).limit(limit);
 }
+/** The club's association fixtures that are not yet official, to attach a live match to. */
+export type OpenFixture = { id: string; kickoffAt: string | Date | null; competition: string; edition: string; stage: string | null; round: number; venue: string | null;
+  home: string; away: string; homeClubId: string; awayClubId: string; homeAccent: string; awayAccent: string; homeLogo: string | null; awayLogo: string | null };
+export async function getClubOpenFixtures(clubId: string) {
+  const db = await getDb();
+  const res = await db.execute(sql`select f.id, f.kickoff_at as "kickoffAt", c.name as competition, cs.id as edition, f.stage, f.round, f.venue,
+      hc.name as home, ac.name as away, hc.id as "homeClubId", ac.id as "awayClubId", hc.accent as "homeAccent", ac.accent as "awayAccent", hc.logo_key as "homeLogo", ac.logo_key as "awayLogo"
+    from fixtures f join competition_seasons cs on cs.id = f.competition_season_id join competitions c on c.id = cs.competition_id
+      join teams ht on ht.id = f.home_team_id join clubs hc on hc.id = ht.club_id
+      join teams at2 on at2.id = f.away_team_id join clubs ac on ac.id = at2.club_id
+    where f.confirmed_at is null and ${clubId} in (hc.id, ac.id)
+    order by f.kickoff_at nulls last, f.round limit 40`);
+  return ((Array.isArray(res) ? res : (res as unknown as { rows: unknown[] }).rows) as OpenFixture[]);
+}
+
 export async function getClubLiveList(clubId: string) {
   const db = await getDb();
   return db.select().from(S.liveMatches).where(eq(S.liveMatches.clubId, clubId)).orderBy(desc(S.liveMatches.startsAt)).limit(30);

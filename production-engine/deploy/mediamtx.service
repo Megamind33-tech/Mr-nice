@@ -1,0 +1,14 @@
+[Unit]
+Description=MediaMTX (camera ingest and recording) for the Rondo venue box
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Environment=TZ=UTC
+ExecStart=/opt/rondo-box/mediamtx /etc/rondo-box/mediamtx.yml
+Restart=always
+RestartSec=1
+User=rondo
+
+[Install]
+WantedBy=multi-user.target

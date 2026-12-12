@@ -11,9 +11,9 @@ const tech = Unbounded({ variable: "--font-tech", subsets: ["latin"], display: "
 const display = Barlow_Condensed({ variable: "--font-display", subsets: ["latin"], weight: ["600", "700", "800"] });
 
 export const metadata: Metadata = {
-  title: `${BRAND.name} | Free club websites, player market and tournaments`,
+  title: `${BRAND.name} | ${BRAND.fullName}: ${BRAND.tagline.toLowerCase()}`,
   description:
-    "Every club gets a free website. Post match results with video evidence, get your players seen and signed, run your squad, and enter tournaments. Football for every club, everywhere.",
+    "The Global Sports Network for live matches, highlights and player connections. Every club gets a free website: post results with video, get players seen and signed, run your squad and enter competitions.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

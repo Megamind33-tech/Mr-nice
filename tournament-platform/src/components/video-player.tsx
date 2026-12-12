@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CastButton } from "@/components/cast-button";
 import { fmtClock } from "@/lib/time";
 
 type Src = { key: string; height: number; mime: string; label: string };
@@ -14,6 +15,7 @@ export type PlayerProps = {
  */
 export function VideoPlayer({ videoId, poster, original, renditions, chapters, startAt }: PlayerProps) {
   const ref = useRef<HTMLVideoElement>(null);
+  const castTarget = useCallback(() => ref.current, []);
   const sources: Src[] = [
     ...renditions.map((r) => ({ key: r.key, height: r.height, mime: r.mime, label: `${r.height}p` })),
     { key: original.key, height: original.height ?? 9999, mime: original.mime, label: original.height ? `Original (${original.height}p)` : "Original" },
@@ -63,6 +65,7 @@ export function VideoPlayer({ videoId, poster, original, renditions, chapters, s
             </select>
           </label>
         )}
+        <CastButton key={src.key} target={castTarget} className="rounded-lg bg-[#f4f5ef] px-2.5 py-1 font-semibold text-black hover:bg-black hover:text-white" />
         {active && <span className="text-black/60">Now: <b className="text-black">{active.label}</b></span>}
       </div>
       {chapters.length > 0 && (

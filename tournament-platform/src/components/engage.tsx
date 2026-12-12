@@ -57,3 +57,4 @@ export function Comments({ comments, videoId, viewerId, videoOwnerId }: { commen
   if (comments.length === 0) return <p className="text-sm text-black/55">No comments yet. Be the first.</p>;
   return <ul className="grid gap-6">{comments.map((c) => <Item key={c.id} c={c} videoId={videoId} viewerId={viewerId} videoOwnerId={videoOwnerId} />)}</ul>;
 }
+

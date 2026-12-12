@@ -1,0 +1,2 @@
+ALTER TABLE "live_matches" ADD COLUMN "fixture_id" uuid;--> statement-breakpoint
+ALTER TABLE "live_matches" ADD CONSTRAINT "live_matches_fixture_id_fixtures_id_fk" FOREIGN KEY ("fixture_id") REFERENCES "public"."fixtures"("id") ON DELETE set null ON UPDATE no action;

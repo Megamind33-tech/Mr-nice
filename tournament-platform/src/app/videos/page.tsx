@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { Clapperboard, Search } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { VideoGrid } from "@/components/video-bits";
@@ -32,6 +33,7 @@ export default function VideosPage({ searchParams }: Props) {
 }
 
 async function Library({ searchParams }: Props) {
+  await connection(); // per-request: uses the current time
   const sp = await searchParams;
   const q = (sp.q ?? "").slice(0, 80);
   const sort = sp.sort === "top" ? "top" : "new";

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { SiteHeader } from "@/components/site-header";
 import { LiveCard } from "@/components/live-card";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -31,6 +32,7 @@ function Block({ title, rows, empty }: { title: string; rows: Rows; empty: strin
 }
 
 async function Feed() {
+  await connection(); // live data: render per request, not at build time
   const [live, soon, done] = await Promise.all([getLiveFeed("live", 24), getLiveFeed("scheduled", 12), getLiveFeed("ended", 12)]);
   return <>{live.length > 0 && <AutoRefresh seconds={20} />}<Block title="Live now" rows={live} empty="No matches are live right now." /><Block title="Coming up" rows={soon} empty="No matches scheduled yet." /><Block title="Recent results" rows={done} empty="Finished matches will appear here." /></>;
 }

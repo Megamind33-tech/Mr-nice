@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { BadgeCheck } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { PlayerTile } from "@/components/player-tile";
@@ -28,6 +29,7 @@ export default function PlayersPage({ searchParams }: Props) {
 const POSITIONS = [["", "All positions"], ["GK", "Goalkeepers"], ["DEF", "Defenders"], ["MID", "Midfielders"], ["FWD", "Forwards"]];
 
 async function Board({ searchParams }: Props) {
+  await connection(); // per-request: uses the current time
   const sp = await searchParams;
   const pos = POSITIONS.some(([c]) => c === sp.pos) ? sp.pos : "";
   const open = sp.open === "1";

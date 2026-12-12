@@ -1,0 +1,19 @@
+{
+  "api": "https://your-platform.example",
+  "secret": "rpd_paste-the-secret-shown-when-you-registered-the-box",
+  "dataDir": "/var/lib/rondo-box",
+  "mediamtxRtsp": "rtsp://127.0.0.1:8554",
+  "mediamtxApi": "http://127.0.0.1:9997",
+  "segmentSeconds": 2,
+  "retentionHours": 12,
+  "minFreeMb": 20480,
+  "heartbeatSeconds": 5,
+  "sources": {
+    "main": {
+      "kind": "rtsp",
+      "url": "rtsp://user:password@192.168.1.20:554/stream1"
+    }
+  },
+  "operatorPin": "choose-a-pin",
+  "operatorPort": 8080
+}

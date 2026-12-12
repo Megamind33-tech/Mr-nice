@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { Trophy } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { getTournaments, money } from "@/lib/site-data";
@@ -20,6 +21,7 @@ export default function Tournaments() {
 }
 
 async function List() {
+  await connection(); // live data: render per request, not at build time
   const rows = await getTournaments();
   if (!rows.length) return <p className="mt-10 border border-dashed border-black/20 p-10 text-center text-black/60">No tournaments yet. Be the first club to organise one.</p>;
   return (

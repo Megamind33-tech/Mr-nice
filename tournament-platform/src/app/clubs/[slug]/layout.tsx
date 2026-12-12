@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { ClubShell } from "@/components/club-site/shell";
 import { loadSiteClub } from "@/lib/site-club";
@@ -12,6 +13,7 @@ export default function ClubLayout({ children, params }: LayoutProps<"/clubs/[sl
 }
 
 async function Shell({ params, children }: { params: Promise<{ slug: string }>; children: React.ReactNode }) {
+  await connection(); // per-request data
   const { slug } = await params;
   const club = await loadSiteClub(slug);
   if (!club) notFound();

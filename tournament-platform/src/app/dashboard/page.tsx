@@ -1,155 +1,175 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { ExternalLink, EyeOff } from "lucide-react";
-import { SiteHeader } from "@/components/site-header";
-import { AddPlayerForm, ClubSettingsForm } from "@/components/club-forms";
+import { BedDouble, Bus, ChevronRight, GraduationCap, Handshake, HeartHandshake, Radio, Shirt, Ticket, Trophy, UserSearch, Utensils, Warehouse } from "lucide-react";
 import { getUser } from "@/lib/auth";
-import { PostResultForm } from "@/components/post-result-form";
-import { getInbox, getAwaitingConfirmation, getClubByOwner, getClubMatches, getClubNames, getSquad, listClubs } from "@/lib/data";
-import { deleteMatch, resendDisputed } from "@/app/actions/match";
-import { toggleOpenToOffers } from "@/app/actions/market";
-import { removePlayer } from "@/app/actions/club";
-import { setPlayerTeam } from "@/app/actions/site";
-import { PlayerPhotoButton } from "@/components/player-photo";
-import { ageOn } from "@/lib/slug";
+import { clubEarnings, clubForUser, studioCounts } from "@/lib/club-studio";
+import { clubCompetitions, officialRecord, opportunityCounts } from "@/lib/club-desk";
+import { IdentityHero, HeroLink } from "@/components/gsn/identity-hero";
+import { MoneyLedger } from "@/components/gsn/money-ledger";
+import { OpportunityGrid } from "@/components/gsn/opportunity-grid";
+import { getClubMatches, getClubNames } from "@/lib/data";
+import { getClubLiveList, getClubOpenFixtures, getOrders, money } from "@/lib/site-data";
+import { compact } from "@/lib/sponsor";
+import { btnGhost, btnLime, Empty, Panel } from "@/components/workspace/ui";
+import { Crest, FormGuide, ScoreStrip } from "@/components/scoreboard";
+import { untilText, type Outcome } from "@/lib/form-guide";
 import { BRAND } from "@/lib/brand";
 
-export const metadata: Metadata = { title: `Dashboard | ${BRAND.name}` };
+export const metadata: Metadata = { title: `Club studio | ${BRAND.name}` };
 
-export default function DashboardPage() {
+export default async function StudioOverview() {
+  await connection();
+  const user = await getUser();
+  const ctx = user && await clubForUser(user.id);
+  if (!ctx) redirect("/login");
+  const { club } = ctx;
+  const [c, matches, orders, fixtures, lives, comps, record, earn, opp] = await Promise.all([studioCounts(club.id), getClubMatches(club.id, 5), getOrders(club.id, 5),
+    getClubOpenFixtures(club.id), getClubLiveList(club.id), clubCompetitions(club.id), officialRecord(club.id), clubEarnings(club.id), opportunityCounts(club.id)]);
+  const today = new Date();
+  const next = fixtures[0];
+  const onAir = lives.find((l) => l.status === "live");
+  const nextLive = lives.filter((l) => l.status === "scheduled" && new Date(l.startsAt) >= today).sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))[0];
+  const names = await getClubNames([...new Set(matches.flatMap((m) => [m.clubId, m.opponentClubId]).filter(Boolean) as string[])]);
+  const todo = [
+    c.orders && { n: c.orders, text: `order${c.orders > 1 ? "s" : ""} waiting for payment or delivery`, href: "/dashboard/site/orders" },
+    c.offers && { n: c.offers, text: `sponsorship offer${c.offers > 1 ? "s" : ""} to answer`, href: "/offers" },
+    c.transfers && { n: c.transfers, text: `transfer offer${c.transfers > 1 ? "s" : ""} waiting for you`, href: "/dashboard/transfers" },
+    c.enquiries && { n: c.enquiries, text: `transfer enquir${c.enquiries > 1 ? "ies" : "y"} this month`, href: "/dashboard/enquiries" },
+    c.agentRequests && { n: c.agentRequests, text: `agent request${c.agentRequests > 1 ? "s" : ""} for your players`, href: "/dashboard/agents" },
+    c.kitReady && { n: c.kitReady, text: `jersey order${c.kitReady > 1 ? "s" : ""} with news from the printer`, href: "/dashboard/kit" },
+    c.needConsent && { n: c.needConsent, text: `under-18 player${c.needConsent > 1 ? "s" : ""} hidden until a guardian consents`, href: "/dashboard/squad" },
+  ].filter(Boolean) as { n: number; text: string; href: string }[];
+  const KIND: Record<string, string> = { ticket: "Tickets", product: "Shop and merchandise", donation: "Donations" };
+  const lines = [...earn.byKind.map((k) => ({ label: KIND[k.kind] ?? k.kind, cents: k.cents, currency: k.currency, n: k.n })),
+    ...earn.sponsor.map((s) => ({ label: "Sponsorship", cents: s.cents, currency: s.currency, n: s.n, note: "Accepted and completed deals" }))];
+  const months = lastSixMonths(today).map((m) => ({ month: m, cents: earn.byMonth.filter((r) => r.month === m && r.currency === club.currency).reduce((t, r) => t + r.cents, 0) }));
+  const form = matches.slice().reverse().map((m) => { const mine = m.clubId === club.id; const [a, b] = mine ? [m.goalsFor, m.goalsAgainst] : [m.goalsAgainst, m.goalsFor]; return (a > b ? "W" : a < b ? "L" : "D") as Outcome; }).slice(-5);
+  const place = [club.city, club.country].filter(Boolean).join(", ");
+
   return (
-    <div className="min-h-screen bg-white text-black">
-      <SiteHeader />
-      <Suspense fallback={<p className="mx-auto max-w-6xl px-5 py-16 text-black/60">Loading your club...</p>}>
-        <Dashboard />
-      </Suspense>
+    <div className="grid gap-6">
+      <IdentityHero name={club.name} accent={club.accent} logoKey={club.logoKey} coverKey={club.heroKey}
+        lines={[place || null, comps.length ? comps.map((x) => x.name).join(", ") : "Not in a competition yet", <Link key="site" href={`/clubs/${club.slug}`} className="underline underline-offset-2">Public site</Link>]}
+        actions={<><HeroLink href="/dashboard/squad">Add a player</HeroLink><HeroLink href="/dashboard/site/live" solid>Stream a match</HeroLink></>} />
+
+      <MatchdayDesk club={club} next={next} onAir={onAir} nextLive={nextLive} form={form} today={today} />
+
+      <dl className="-mt-2 grid grid-cols-2 gap-x-6 gap-y-3 border-y border-black/10 py-4 text-sm sm:grid-cols-4 xl:grid-cols-7">
+        {([["Followers", compact(c.followers)], ["Squad", String(c.squad)], ["Official games", String(record.played)], ["Won, drawn, lost", `${record.won}-${record.drawn}-${record.lost}`],
+          ["Scored, conceded", `${record.scored}-${record.conceded}`], ["Match video views", compact(c.videoViews)], ["Clip views", compact(c.clipViews)]] as [string, string][]).map(([k, v]) => (
+          <div key={k}><dt className="text-black/55">{k}</dt><dd className="font-[family-name:var(--font-display)] text-2xl font-bold tabular-nums">{v}</dd></div>))}
+      </dl>
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 content-start gap-6">
+          <Panel title="Needs you" pad={false}>
+            {todo.length ? <ul className="divide-y divide-black/5">{todo.map((t) => (
+              <li key={t.text}><Link href={t.href} className="flex min-h-12 items-center gap-3 px-4 py-3 text-sm hover:bg-black/[0.02]">
+                <span className="flex size-7 items-center justify-center rounded-full bg-amber-100 text-xs font-bold tabular-nums text-amber-900">{t.n}</span>
+                <span className="flex-1">{t.text}</span><ChevronRight className="size-4 text-black/30" /></Link></li>))}</ul>
+              : <p className="px-4 py-6 text-center text-sm text-black/55">All caught up. Nothing is waiting for you.</p>}
+          </Panel>
+          <Panel title="Latest results" pad={false} action={<Link href="/dashboard/results" className="text-sm text-black/60 hover:text-black hover:underline">All results</Link>}>
+            {matches.length ? <ul className="divide-y divide-black/[0.07]">{matches.map((m) => {
+              const mine = m.clubId === club.id;
+              const opp = { name: (mine ? (m.opponentClubId ? names.get(m.opponentClubId)?.name : null) ?? m.opponentName : names.get(m.clubId)?.name) ?? "Opponent" };
+              const us = { name: club.name, accent: club.accent, logoKey: club.logoKey };
+              const [h, a] = mine ? [us, opp] : [opp, us];
+              return (
+                <li key={m.id}><ScoreStrip home={h} away={a} homeScore={m.goalsFor} awayScore={m.goalsAgainst}
+                  below={<div className="flex items-center justify-between gap-3 text-xs text-black/55"><span>{new Date(m.playedOn).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}{m.competition ? `, ${m.competition}` : ""}</span><Link href={`/matches/${m.id}`} className="font-medium text-black/75 underline hover:text-black">Match page</Link></div>} /></li>);
+            })}</ul> : <div className="p-4"><Empty title="No results yet" body="Results appear here when the league or tournament running your match records them." action={<Link href="/events" className={btnLime}>Find a competition</Link>} /></div>}
+          </Panel>
+        </div>
+        <div className="grid min-w-0 content-start gap-6">
+          <Panel title="Money in" action={<Link href="/dashboard/earnings" className="text-sm text-black/60 hover:text-black hover:underline">Earnings</Link>}>
+            <MoneyLedger lines={lines} months={months.some((m) => m.cents) ? months : []} currency={club.currency}
+              empty="Nothing received yet. Tickets, shop sales, donations and sponsorship appear here once paid." />
+          </Panel>
+          <Panel title="Recent orders" pad={false} action={<Link href="/dashboard/site/orders" className="text-sm text-black/60 hover:text-black hover:underline">All orders</Link>}>
+            {orders.length ? <ul className="divide-y divide-black/5">{orders.map((o) => (
+              <li key={o.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                <span className="min-w-0 flex-1"><span className="block truncate font-medium">{o.itemName}{o.quantity > 1 ? ` × ${o.quantity}` : ""}</span><span className="block truncate text-xs text-black/55">{o.buyerName}, {KIND[o.kind]?.toLowerCase() ?? o.kind}</span></span>
+                <span className="tabular-nums">{money(o.amountCents, o.currency)}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${o.status === "requested" ? "bg-amber-100 text-amber-900" : o.status === "cancelled" ? "bg-black/5 text-black/55" : "bg-emerald-100 text-emerald-900"}`}>{o.status === "requested" ? "New" : o.status[0].toUpperCase() + o.status.slice(1)}</span>
+              </li>))}</ul> : <p className="px-4 py-6 text-center text-sm text-black/55">No orders yet. Add products or tickets to start selling.</p>}
+          </Panel>
+        </div>
+      </div>
+
+      <section aria-labelledby="opp-h">
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+          <h2 id="opp-h" className="font-[family-name:var(--font-display)] text-3xl font-bold">Opportunities for {club.name}</h2>
+          <p className="text-sm text-black/55">Counts are live listings on GSN right now.</p>
+        </div>
+        <OpportunityGrid items={[
+          { title: "Sponsorship", icon: Handshake, href: "/offers", count: opp.offers, unit: "to answer", hot: opp.offers > 0, body: `${opp.brands} brand${opp.brands === 1 ? "" : "s"} on GSN can find you and send offers.` },
+          { title: "Kit and equipment", icon: Shirt, href: "/dashboard/kit", count: opp.printers + opp.kit, unit: "suppliers", body: `${opp.printers} kit printer${opp.printers === 1 ? "" : "s"} and ${opp.kit} gear or printing listing${opp.kit === 1 ? "" : "s"}.` },
+          { title: "Player recruitment", icon: UserSearch, href: "/transfers", count: opp.players, unit: "open to offers", body: "Players at other clubs who are open to a move." },
+          { title: "Coaches and staff", icon: GraduationCap, href: "/market?tab=services", count: opp.coaches, unit: "listings", body: "Coaching, fitness, physio and analysis services." },
+          { title: "Tournaments", icon: Trophy, href: "/events", count: opp.tournaments, unit: "open", body: "Tournaments and league registrations accepting clubs." },
+          { title: "Transport", icon: Bus, href: "/market?tab=services", count: opp.travel, unit: "listings", body: "Team travel services listed in the marketplace." },
+          { title: "Funding and donations", icon: HeartHandshake, href: "/dashboard/site/giving", body: "Collect donations from fans on your club site." },
+          { title: "Accommodation", icon: BedDouble, soon: true, body: "Team accommodation is not listed on GSN yet." },
+          { title: "Food and catering", icon: Utensils, soon: true, body: "Catering providers are not listed on GSN yet." },
+          { title: "Training facilities", icon: Warehouse, soon: true, body: "Pitch and gym hire is not listed on GSN yet." },
+        ]} />
+      </section>
     </div>
   );
 }
 
-async function Dashboard() {
-  const user = await getUser();
-  if (!user) redirect("/login");
-  const club = await getClubByOwner(user.id);
-  if (!club) redirect("/register");
-  const squad = await getSquad(club.id);
-  const [allClubs, matches, awaiting] = await Promise.all([listClubs(200), getClubMatches(club.id), getAwaitingConfirmation(club.id)]);
-  const opponents = allClubs.filter((c) => c.id !== club.id).map((c) => ({ id: c.id, name: c.name }));
-  const inbox = await getInbox(club.id);
-  const names = await getClubNames([...new Set([...matches.flatMap((m) => [m.clubId, m.opponentClubId]), ...awaiting.map((m) => m.clubId)].filter(Boolean) as string[])]);
+function lastSixMonths(now: Date) {
+  return Array.from({ length: 6 }, (_, i) => { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + i, 1)); return d.toISOString().slice(0, 7); });
+}
 
+type Live = Awaited<ReturnType<typeof getClubLiveList>>[number];
+type Fx = Awaited<ReturnType<typeof getClubOpenFixtures>>[number];
+
+/** The control panel opens on the club's next match, not on counters: what is coming, how the club is playing, what to do about it. */
+function MatchdayDesk({ club, next, onAir, nextLive, form, today }: { club: { name: string; accent: string; logoKey: string | null }; next?: Fx; onAir?: Live; nextLive?: Live; form: Outcome[]; today: Date }) {
+  const kickoff = next?.kickoffAt ? new Date(next.kickoffAt) : null;
   return (
-    <main className="mx-auto max-w-6xl px-5 py-12">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="mk-h text-lg text-black">Team HQ</p>
-          <h1 className="mk-h text-5xl md:text-6xl">{club.name}</h1>
+    <section aria-labelledby="desk-h" className="overflow-hidden rounded-lg bg-white ring-1 ring-black/10">
+      <div className="h-1.5" style={{ background: `linear-gradient(90deg, ${next?.homeAccent ?? club.accent} 50%, ${next?.awayAccent ?? club.accent} 50%)` }} aria-hidden />
+      <div className="grid gap-6 p-5 md:grid-cols-[minmax(0,1fr)_auto] md:p-6">
+        <div className="min-w-0">
+          <h2 id="desk-h" className="text-sm font-medium text-black/60">
+            {onAir ? "On air now" : next ? <>Next match: {next.competition}, {next.stage ?? `round ${next.round}`}</> : nextLive ? "Next broadcast" : "Next match"}
+          </h2>
+          {onAir ? (
+            <div className="mt-3 flex flex-wrap items-center gap-4">
+              <span className="inline-flex items-center gap-2 rounded-full bg-[#14160f] px-3 py-1 text-sm font-semibold text-[#c9f53b]"><span className="size-2 animate-pulse rounded-full bg-[#c9f53b] motion-reduce:animate-none" />Live</span>
+              <p className="font-[family-name:var(--font-display)] text-3xl font-bold">{onAir.title}</p>
+            </div>
+          ) : next ? (
+            <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4">
+              <div className="flex min-w-0 flex-col items-center gap-2 text-center"><Crest side={{ name: next.home, accent: next.homeAccent, logoKey: next.homeLogo }} size={56} /><span className="line-clamp-2 font-[family-name:var(--font-display)] text-xl font-bold leading-tight md:text-2xl">{next.home}</span></div>
+              <div className="flex flex-col items-center px-1 text-center leading-none">
+                <span className="font-[family-name:var(--font-display)] text-3xl font-bold tabular-nums md:text-5xl">{kickoff ? kickoff.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) : "vs"}</span>
+                <span className="mt-1.5 text-xs font-medium text-black/55">{kickoff ? untilText(kickoff, today) : "Date to be set"}</span>
+              </div>
+              <div className="flex min-w-0 flex-col items-center gap-2 text-center"><Crest side={{ name: next.away, accent: next.awayAccent, logoKey: next.awayLogo }} size={56} /><span className="line-clamp-2 font-[family-name:var(--font-display)] text-xl font-bold leading-tight md:text-2xl">{next.away}</span></div>
+            </div>
+          ) : nextLive ? (
+            <p className="mt-3 font-[family-name:var(--font-display)] text-3xl font-bold">{nextLive.title}<span className="ml-3 font-sans text-sm font-medium text-black/55">{untilText(new Date(nextLive.startsAt), today)}</span></p>
+          ) : (
+            <p className="mt-3 max-w-prose text-black/65">No fixture on the calendar. Enter a competition, or schedule a broadcast so fans know when to tune in.</p>
+          )}
+          {next && <p className="mt-4 text-sm text-black/55">{[kickoff?.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }), next.venue].filter(Boolean).join(", ") || "The organiser has not set a date or venue yet."}</p>}
         </div>
-        <div className="flex flex-wrap gap-3">
-        <Link href="/dashboard/site" className="mk-h bg-[#c9f53b] px-5 py-2.5 text-lg text-black hover:bg-black hover:text-white">Website, shop and tickets</Link>
-        <Link href={`/clubs/${club.slug}`} className="mk-h inline-flex items-center gap-2 border border-black/50 px-5 py-2.5 text-lg hover:border-black hover:text-black">
-          View my website <ExternalLink className="size-4" />
-        </Link>
+        <div className="flex flex-col justify-between gap-5 md:min-w-[15rem] md:border-l md:border-black/10 md:pl-6">
+          <div><p className="mb-2 text-sm font-medium text-black/60">Form</p><FormGuide form={form} size="lg" /></div>
+          <div className="flex flex-wrap gap-2">
+            {onAir ? <Link href={`/live/${onAir.id}`} className={btnLime}><Radio className="size-4" />Open the broadcast</Link>
+              : <Link href="/dashboard/site/live" className={btnLime}><Radio className="size-4" />{next ? "Stream this match" : "Schedule a broadcast"}</Link>}
+            {next ? <Link href={`/competitions/${next.edition}`} className={btnGhost}>Competition</Link> : <Link href="/events" className={btnGhost}>Find a competition</Link>}
+            <Link href="/dashboard/site/tickets" className={btnGhost}><Ticket className="size-4" />Sell tickets</Link>
+          </div>
         </div>
       </div>
-      <p className="mt-3 text-sm text-black/60">Your free website address: <b className="text-black">/clubs/{club.slug}</b> (becomes {club.slug}.{BRAND.domain} when the domain is connected)</p>
-
-      <div className="mt-10 grid gap-8 lg:grid-cols-2">
-        <section className="border border-black/10 bg-[#f4f5ef] p-6">
-          <h2 className="mk-h text-3xl">Website</h2>
-          <div className="mt-5"><ClubSettingsForm club={club} /></div>
-        </section>
-        <section className="border border-black/10 bg-[#f4f5ef] p-6">
-          <h2 className="mk-h text-3xl">Add a player</h2>
-          <div className="mt-5"><AddPlayerForm /></div>
-        </section>
-      </div>
-
-      {inbox.length > 0 && (
-        <section className="mt-8 border border-black/50 bg-black/5 p-6">
-          <h2 className="mk-h text-3xl">Offers and enquiries ({inbox.length})</h2>
-          <ul className="mt-3 divide-y divide-black/10">
-            {inbox.map((i) => (
-              <li key={i.id} className="py-4">
-                <div className="flex flex-wrap items-baseline gap-2"><b>{i.fromName}</b><span className="text-sm text-black/60">asked about {i.playerName}</span></div>
-                <p className="mt-2 whitespace-pre-line text-black/85">{i.message}</p>
-                <p className="mt-2 text-sm text-black/60">Reply to <a className="font-semibold text-black underline" href={`mailto:${i.fromEmail}`}>{i.fromEmail}</a> · <Link className="underline" href={`/clubs/${i.fromSlug}`}>View their club</Link></p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {awaiting.length > 0 && (
-        <section className="mt-8 border border-black/30 bg-[#c9f53b]/30 p-6">
-          <h2 className="mk-h text-3xl">Results waiting for your confirmation ({awaiting.length})</h2>
-          <ul className="mt-3 divide-y divide-black/10">
-            {awaiting.map((m) => (
-              <li key={m.id} className="flex flex-wrap items-center gap-3 py-3">
-                <span className="flex-1">{names.get(m.clubId)?.name} {m.goalsFor} - {m.goalsAgainst} {club.name}</span>
-                <Link href={`/matches/${m.id}`} className="mk-h border border-black/50 px-4 py-2 text-base hover:border-black hover:text-black">Review</Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section id="results" className="mt-8 border border-black/10 bg-[#f4f5ef] p-6">
-        <h2 className="mk-h text-3xl">Post a result</h2>
-        <p className="mt-1 text-sm text-black/60">Results with video evidence earn a verified badge and build player rankings.</p>
-        <div className="mt-5 max-w-2xl"><PostResultForm opponents={opponents} squad={squad.map((p) => ({ id: p.id, name: p.name, shirtNumber: p.shirtNumber }))} /></div>
-      </section>
-
-      <section className="mt-8 border border-black/10 bg-[#f4f5ef] p-6">
-        <h2 className="mk-h text-3xl">Results ({matches.length})</h2>
-        {matches.length === 0 ? <p className="mt-4 text-black/60">No results yet. Post your first match above.</p> : (
-          <ul className="mt-4 divide-y divide-black/10">
-            {matches.map((m) => {
-              const mine = m.clubId === club.id;
-              const opp = mine ? (m.opponentClubId ? names.get(m.opponentClubId)?.name : null) ?? m.opponentName : names.get(m.clubId)?.name;
-              const [a, b] = mine ? [m.goalsFor, m.goalsAgainst] : [m.goalsAgainst, m.goalsFor];
-              return (
-                <li key={m.id} className="flex flex-wrap items-center gap-4 py-3">
-                  <span className="mk-h w-20 text-3xl text-black">{a}-{b}</span>
-                  <div className="min-w-0 flex-1"><div className="font-bold">vs {opp}</div><div className="text-sm text-black/60">{m.playedOn} · {m.status === "confirmed" ? "Confirmed" : m.status === "disputed" ? "Disputed" : "Awaiting verification"}</div></div>
-                  <Link href={`/matches/${m.id}`} className="text-sm underline hover:text-black">Open</Link>
-                  {mine && m.status === "disputed" && <form action={resendDisputed.bind(null, m.id)}><button title="Use after you have agreed the score with the other club" className="text-sm text-black underline">Send back for confirmation</button></form>}
-                  {mine && <form action={deleteMatch.bind(null, m.id)}><button className="text-sm text-black/55 underline hover:text-red-600">Delete</button></form>}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      <section className="mt-8 border border-black/10 bg-[#f4f5ef] p-6">
-        <h2 className="mk-h text-3xl">Squad ({squad.length})</h2>
-        {squad.length === 0 ? (
-          <p className="mt-4 text-black/60">No players yet. Add your first player above.</p>
-        ) : (
-          <ul className="mt-4 divide-y divide-black/10">
-            {squad.map((p) => {
-              const age = ageOn(p.dateOfBirth);
-              const hidden = age < 18 && !p.guardianConsent;
-              return (
-                <li key={p.id} className="flex flex-wrap items-center gap-4 py-3">
-                  <PlayerPhotoButton playerId={p.id} current={p.photoKey} name={p.name} /><span className="mk-h w-10 text-3xl text-black">{p.shirtNumber ?? "-"}</span>
-                  <div className="min-w-0 flex-1">
-                    <div className="font-bold">{p.name}</div>
-                    <div className="text-sm text-black/60">{p.position} · Age {age}</div>
-                  </div>
-                  {hidden && <span className="flex items-center gap-1 bg-black/5 px-3 py-1 text-xs font-semibold text-red-600"><EyeOff className="size-3" />Hidden: guardian consent needed</span>}
-                  <form action={setPlayerTeam.bind(null, p.id, p.team === "first" ? "women" : p.team === "women" ? "academy" : "first")}><button title="Change team" className="mk-h border border-black/25 px-3 py-1 text-sm uppercase text-black/70 hover:border-black">{p.team === "first" ? "Men" : p.team === "women" ? "Women" : "Academy"}</button></form>
-                  <form action={toggleOpenToOffers.bind(null, p.id, !p.openToOffers)}><button className={p.openToOffers ? "mk-h bg-[#c9f53b] px-3 py-1 text-sm text-black" : "mk-h border border-black/40 px-3 py-1 text-sm text-black/70 hover:border-black hover:text-black"}>{p.openToOffers ? "Open to offers" : "List in market"}</button></form>
-                  <form action={removePlayer.bind(null, p.id)}><button className="text-sm text-black/55 underline hover:text-red-600">Remove</button></form>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-    </main>
+    </section>
   );
 }

@@ -1,4 +1,5 @@
-import { type AnyPgColumn, bigint, boolean, date, integer, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, check, date, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -9,6 +10,8 @@ export const users = pgTable("users", {
   notifyEmails: boolean("notify_emails").notNull().default(true),
   /** Secret in the one-click unsubscribe link of notification emails. */
   notifyToken: uuid("notify_token").notNull().defaultRandom(),
+  /** The name a fan shows in the Fan Lounge. Never the email. Chosen before their first message. */
+  displayName: text("display_name"),
 });
 
 /** Session id is the SHA-256 of the cookie token, so a leaked database cannot be used to sign in. */
@@ -65,6 +68,18 @@ export const players = pgTable("players", {
   /** Which side of the club: "first" | "women" | "academy". */
   team: text("team").notNull().default("first"),
   photoKey: text("photo_key"),
+  /** The player's own account once they claim the profile. Their channel, bio and follows hang off this. */
+  userId: uuid("user_id").unique().references((): AnyPgColumn => users.id, { onDelete: "set null" }),
+  bio: text("bio"),
+  /** One line under the name on the channel, e.g. "Left-footed winger. U20 national team." Set by the player. */
+  headline: text("headline"),
+  /** JSON object of the player's own social links: instagram, tiktok, x, youtube, facebook. */
+  social: text("social"),
+  /** A clip the player chose to show first on their channel. */
+  pinnedClipId: uuid("pinned_clip_id"),
+  /** SHA-256 of the one-time link a club sends so the player can claim this profile. */
+  claimTokenHash: text("claim_token_hash"),
+  claimExpiresAt: timestamp("claim_expires_at"),
   /** Hidden by a platform admin after a report. */
   hidden: boolean("hidden").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -183,6 +198,10 @@ export const matchPlayers = pgTable(
     playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
     goals: integer("goals").notNull().default(0),
     assists: integer("assists").notNull().default(0),
+    /** Minutes on the pitch, when the club recorded them. */
+    minutes: integer("minutes"),
+    /** Coach's match rating in tenths (10 = 1.0 ... 100 = 10.0), when the club recorded one. */
+    rating: integer("rating"),
   },
   (t) => [primaryKey({ columns: [t.matchId, t.playerId] })],
 );
@@ -216,6 +235,8 @@ export const products = pgTable("products", {
   imageKey: text("image_key"),
   /** Comma separated, for example "S,M,L,XL". Empty means one size. */
   sizes: text("sizes"),
+  /** A player's shirt or merchandise: shown on that player's channel. */
+  playerId: uuid("player_id").references(() => players.id, { onDelete: "set null" }),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
@@ -251,6 +272,9 @@ export const sponsors = pgTable("sponsors", {
   name: text("name").notNull(),
   url: text("url"),
   logoKey: text("logo_key"),
+  /** Set when the sponsor came from an accepted sponsorship offer; the logo then follows the deal. */
+  brandId: uuid("brand_id").references((): AnyPgColumn => brands.id, { onDelete: "set null" }),
+  offerId: uuid("offer_id").references((): AnyPgColumn => sponsorshipOffers.id, { onDelete: "set null" }).unique(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -270,6 +294,8 @@ export const orders = pgTable("orders", {
   currency: text("currency").notNull(),
   buyerName: text("buyer_name").notNull(),
   buyerEmail: text("buyer_email").notNull(),
+  /** The signed-in account that placed the order, so it shows in that fan's home. Null for guests. */
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
   buyerPhone: text("buyer_phone"),
   note: text("note"),
   status: text("status").notNull().default("requested"), // requested | paid | fulfilled | cancelled
@@ -290,6 +316,8 @@ export const liveMatches = pgTable("live_matches", {
   minute: text("minute"),
   youtubeUrl: text("youtube_url"),
   facebookUrl: text("facebook_url"),
+  /** The association fixture this live match covers, when the club picked one. */
+  fixtureId: uuid("fixture_id").references((): AnyPgColumn => fixtures.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -385,3 +413,1086 @@ export const tournamentMatches = pgTable("tournament_matches", {
   playOn: date("play_on"),
   done: boolean("done").notNull().default(false),
 });
+
+/* ------------------------------------------------------------------------------------------------
+ * Governance model: sports, associations, competitions, seasons, teams and registrations.
+ *
+ *   sport ─┐
+ *          ├─ organization (federation → association → region/league operator, any depth)
+ *          │     ├─ organization_members (user roles)
+ *          │     ├─ seasons ── competition_seasons (an edition of a competition in a season)
+ *          │     │                 ├─ competition_entries (teams taking part)
+ *          │     │                 └─ fixtures (optionally linked to a posted match)
+ *          │     ├─ competitions (the recurring league or cup)
+ *          │     └─ club_affiliations (club belongs to the organization for a season)
+ *          └─ teams (a club's side for one sport, gender and age group)
+ *   club_staff (user roles inside a club) · player_registrations (player registered for a club,
+ *   with an organization, for a season: the base the transfer workflow builds on)
+ *
+ * Statuses and roles are text checked by constraints; the allowed values and their transitions
+ * live in src/lib/governance.ts.
+ * ---------------------------------------------------------------------------------------------- */
+
+/** A sport and its rules profile: periods, positions, points and squad limits. See SportProfile. */
+export const sports = pgTable("sports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  /** SportProfile JSON. */
+  profile: jsonb("profile").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/** A governing body. parentId builds the hierarchy (federation → association → region). */
+export const organizations = pgTable("organizations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  parentId: uuid("parent_id").references((): AnyPgColumn => organizations.id, { onDelete: "restrict" }),
+  /** Null for a multi-sport body. */
+  sportId: uuid("sport_id").references(() => sports.id, { onDelete: "restrict" }),
+  kind: text("kind").notNull(), // federation | association | region | league_operator
+  name: text("name").notNull(),
+  shortName: text("short_name"),
+  slug: text("slug").notNull().unique(),
+  country: text("country"),
+  logoKey: text("logo_key"),
+  website: text("website"),
+  email: text("email"),
+  suspended: boolean("suspended").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("organizations_parent_idx").on(t.parentId),
+  check("organizations_kind_chk", sql`${t.kind} in ('federation','association','region','league_operator')`),
+  check("organizations_not_own_parent_chk", sql`${t.parentId} is null or ${t.parentId} <> ${t.id}`),
+]);
+
+export const organizationMembers = pgTable("organization_members", {
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  role: text("role").notNull(), // admin | secretary | registrar | competitions | referee_coordinator | match_official | viewer
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.organizationId, t.userId, t.role] }),
+  index("organization_members_user_idx").on(t.userId),
+  check("organization_members_role_chk", sql`${t.role} in ('admin','secretary','registrar','competitions','referee_coordinator','match_official','viewer')`),
+]);
+
+/** People who run a club besides the owner. The owner stays clubs.owner_id. */
+export const clubStaff = pgTable("club_staff", {
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  role: text("role").notNull(), // admin | secretary | coach | team_manager | media | finance
+  /** Coach or team manager of one team only; null means the whole club. */
+  teamId: uuid("team_id").references((): AnyPgColumn => teams.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("club_staff_unique_idx").on(t.clubId, t.userId, t.role, sql`coalesce(${t.teamId}, '00000000-0000-0000-0000-000000000000'::uuid)`),
+  index("club_staff_user_idx").on(t.userId),
+  check("club_staff_role_chk", sql`${t.role} in ('admin','secretary','coach','team_manager','media','finance')`),
+]);
+
+/** A club's side in one sport, gender and age group: "Lusaka FC Women U17". */
+export const teams = pgTable("teams", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  sportId: uuid("sport_id").notNull().references(() => sports.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  gender: text("gender").notNull(), // men | women | mixed
+  /** "open" or "U<n>" (under n on the season's age cutoff date), e.g. U13, U17, U20. */
+  ageGroup: text("age_group").notNull().default("open"),
+  archived: boolean("archived").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("teams_club_name_uq").on(t.clubId, t.name),
+  check("teams_gender_chk", sql`${t.gender} in ('men','women','mixed')`),
+  check("teams_age_group_chk", sql`${t.ageGroup} = 'open' or ${t.ageGroup} ~ '^U[0-9]{1,2}$'`),
+]);
+
+/** A season of an organization, e.g. "2026/27". */
+export const seasons = pgTable("seasons", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  startsOn: date("starts_on").notNull(),
+  endsOn: date("ends_on").notNull(),
+  /** Age groups are measured on this date (often 1 January of the starting year). */
+  ageCutoffOn: date("age_cutoff_on").notNull(),
+  status: text("status").notNull().default("planning"), // planning | registration | active | completed | archived
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("seasons_org_name_uq").on(t.organizationId, t.name),
+  check("seasons_dates_chk", sql`${t.endsOn} > ${t.startsOn}`),
+  check("seasons_status_chk", sql`${t.status} in ('planning','registration','active','completed','archived')`),
+]);
+
+/** A club's membership of an organization for a season. */
+export const clubAffiliations = pgTable("club_affiliations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  seasonId: uuid("season_id").notNull().references(() => seasons.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("pending"), // pending | approved | rejected | suspended
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at"),
+  note: text("note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("club_affiliations_uq").on(t.organizationId, t.clubId, t.seasonId),
+  index("club_affiliations_club_idx").on(t.clubId),
+  check("club_affiliations_status_chk", sql`${t.status} in ('pending','approved','rejected','suspended')`),
+]);
+
+/** A recurring league or cup run by an organization ("Super League", "Women's Cup"). */
+export const competitions = pgTable("competitions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  sportId: uuid("sport_id").notNull().references(() => sports.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  slug: text("slug").notNull(),
+  format: text("format").notNull(), // league | knockout | groups_knockout
+  gender: text("gender").notNull(), // men | women | mixed
+  ageGroup: text("age_group").notNull().default("open"),
+  /** 1 = top division. Null for cups. Used for promotion and relegation between competitions. */
+  tier: integer("tier"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("competitions_org_slug_uq").on(t.organizationId, t.slug),
+  check("competitions_format_chk", sql`${t.format} in ('league','knockout','groups_knockout')`),
+  check("competitions_gender_chk", sql`${t.gender} in ('men','women','mixed')`),
+  check("competitions_age_group_chk", sql`${t.ageGroup} = 'open' or ${t.ageGroup} ~ '^U[0-9]{1,2}$'`),
+]);
+
+/** One edition of a competition in a season, with its rules. */
+export const competitionSeasons = pgTable("competition_seasons", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  competitionId: uuid("competition_id").notNull().references(() => competitions.id, { onDelete: "cascade" }),
+  seasonId: uuid("season_id").notNull().references(() => seasons.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("draft"), // draft | registration | scheduled | in_progress | completed | cancelled
+  /** CompetitionRules JSON: points, tiebreakers, squad size, legs, promotion/relegation places. */
+  rules: jsonb("rules").notNull(),
+  registrationOpensAt: timestamp("registration_opens_at"),
+  registrationClosesAt: timestamp("registration_closes_at"),
+  maxTeams: integer("max_teams"),
+  entryFeeCents: integer("entry_fee_cents").notNull().default(0),
+  currency: text("currency").notNull().default("USD"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("competition_seasons_uq").on(t.competitionId, t.seasonId),
+  index("competition_seasons_season_idx").on(t.seasonId),
+  check("competition_seasons_status_chk", sql`${t.status} in ('draft','registration','scheduled','in_progress','completed','cancelled')`),
+]);
+
+export const competitionEntries = pgTable("competition_entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  competitionSeasonId: uuid("competition_season_id").notNull().references(() => competitionSeasons.id, { onDelete: "cascade" }),
+  teamId: uuid("team_id").notNull().references(() => teams.id, { onDelete: "restrict" }),
+  status: text("status").notNull().default("pending"), // pending | accepted | rejected | withdrawn
+  /** Group label in a groups_knockout format ("A", "B"). */
+  groupLabel: text("group_label"),
+  seed: integer("seed"),
+  /** Points deducted by the organization (sanctions). */
+  pointsDeducted: integer("points_deducted").notNull().default(0),
+  paid: boolean("paid").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("competition_entries_uq").on(t.competitionSeasonId, t.teamId),
+  check("competition_entries_status_chk", sql`${t.status} in ('pending','accepted','rejected','withdrawn')`),
+  check("competition_entries_deduction_chk", sql`${t.pointsDeducted} >= 0`),
+]);
+
+/** A scheduled game in a competition edition. Linked to a posted match (and its video) once played. */
+export const fixtures = pgTable("fixtures", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  competitionSeasonId: uuid("competition_season_id").notNull().references(() => competitionSeasons.id, { onDelete: "cascade" }),
+  round: integer("round").notNull(),
+  /** Position in the round. In a knockout, the winner of slot n plays in slot n/2 of the next round. */
+  slot: integer("slot").notNull().default(0),
+  /** "Matchday 3", "Quarter-final", "Group A". */
+  stage: text("stage"),
+  homeTeamId: uuid("home_team_id").references(() => teams.id, { onDelete: "restrict" }),
+  awayTeamId: uuid("away_team_id").references(() => teams.id, { onDelete: "restrict" }),
+  kickoffAt: timestamp("kickoff_at", { withTimezone: true }),
+  venue: text("venue"),
+  status: text("status").notNull().default("scheduled"), // scheduled | live | played | postponed | abandoned | cancelled | forfeit
+  homeScore: integer("home_score"),
+  awayScore: integer("away_score"),
+  /** Knockout draws: winner on penalties or by forfeit. */
+  winnerTeamId: uuid("winner_team_id").references(() => teams.id, { onDelete: "set null" }),
+  /** Set when the result is official. Only official results count in standings. */
+  confirmedAt: timestamp("confirmed_at"),
+  matchId: uuid("match_id").references(() => matches.id, { onDelete: "set null" }),
+  /** The match official appointed to run this game's live score and record its result. */
+  officialUserId: uuid("official_user_id").references(() => users.id, { onDelete: "set null" }),
+  /** Live clock shown to the public while status is "live", e.g. "34'" or "HT". */
+  minute: text("minute"),
+  kickedOffAt: timestamp("kicked_off_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("fixtures_official_idx").on(t.officialUserId),
+  index("fixtures_edition_round_idx").on(t.competitionSeasonId, t.round),
+  index("fixtures_home_idx").on(t.homeTeamId),
+  index("fixtures_away_idx").on(t.awayTeamId),
+  uniqueIndex("fixtures_match_uq").on(t.matchId).where(sql`${t.matchId} is not null`),
+  check("fixtures_status_chk", sql`${t.status} in ('scheduled','live','played','postponed','abandoned','cancelled','forfeit')`),
+  check("fixtures_distinct_teams_chk", sql`${t.homeTeamId} is null or ${t.awayTeamId} is null or ${t.homeTeamId} <> ${t.awayTeamId}`),
+  check("fixtures_scores_chk", sql`(${t.homeScore} is null) = (${t.awayScore} is null) and coalesce(${t.homeScore}, 0) >= 0 and coalesce(${t.awayScore}, 0) >= 0`),
+]);
+
+/** What happened in an officiated game, entered by its match official: the source of the live score and the scorers. */
+export const fixtureEvents = pgTable("fixture_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  fixtureId: uuid("fixture_id").notNull().references(() => fixtures.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // kickoff | goal | own_goal | yellow | red | half_time | second_half | full_time | note
+  side: text("side"), // home | away: the team the event counts for
+  playerId: uuid("player_id").references(() => players.id, { onDelete: "set null" }),
+  assistPlayerId: uuid("assist_player_id").references(() => players.id, { onDelete: "set null" }),
+  minute: text("minute"),
+  text: text("text"),
+  byUserId: uuid("by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("fixture_events_fixture_idx").on(t.fixtureId, t.createdAt),
+  check("fixture_events_kind_chk", sql`${t.kind} in ('kickoff','goal','own_goal','yellow','red','half_time','second_half','full_time','note')`),
+  check("fixture_events_side_chk", sql`${t.side} is null or ${t.side} in ('home','away')`),
+]);
+
+/**
+ * A player's registration with an organization for a season, for one team.
+ * At most one approved registration per player, organization and season: the transfer workflow ends one and approves another.
+ */
+export const playerRegistrations = pgTable("player_registrations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  teamId: uuid("team_id").notNull().references(() => teams.id, { onDelete: "restrict" }),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  seasonId: uuid("season_id").notNull().references(() => seasons.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("pending"), // pending | approved | rejected | ended
+  /** Federation/association registration number. */
+  registrationNumber: text("registration_number"),
+  approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+  approvedAt: timestamp("approved_at"),
+  endedAt: timestamp("ended_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("player_registrations_one_approved_idx").on(t.playerId, t.organizationId, t.seasonId).where(sql`${t.status} = 'approved'`),
+  index("player_registrations_team_idx").on(t.teamId, t.seasonId),
+  check("player_registrations_status_chk", sql`${t.status} in ('pending','approved','rejected','ended')`),
+]);
+
+/** An emailed invitation to join an organisation with a role. Only the SHA-256 of the token is stored. */
+export const organizationInvites = pgTable("organization_invites", {
+  id: text("id").primaryKey(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  role: text("role").notNull(),
+  invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+  expiresAt: timestamp("expires_at").notNull(),
+  acceptedAt: timestamp("accepted_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("organization_invites_org_idx").on(t.organizationId),
+  check("organization_invites_role_chk", sql`${t.role} in ('admin','secretary','registrar','competitions','referee_coordinator','match_official','viewer')`),
+]);
+
+/* ------------------------------------------------------------------------------------------------
+ * Short clips for the vertical feed. A clip is a stretch of an existing match video (no re-encode):
+ * the player loops start_sec..end_sec. It is public only while its video is public and every tagged
+ * player may be shown (see src/lib/feed.ts).
+ * ---------------------------------------------------------------------------------------------- */
+export const clips = pgTable("clips", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  videoId: uuid("video_id").notNull().references(() => matchVideos.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  startSec: integer("start_sec").notNull(),
+  endSec: integer("end_sec").notNull(),
+  caption: text("caption").notNull(),
+  hidden: boolean("hidden").notNull().default(false),
+  views: integer("views").notNull().default(0),
+  /** Plays watched to the end, and total watch time, for ranking. */
+  completions: integer("completions").notNull().default(0),
+  watchMs: bigint("watch_ms", { mode: "number" }).notNull().default(0),
+  likes: integer("likes").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("clips_created_idx").on(t.createdAt),
+  index("clips_club_idx").on(t.clubId),
+  check("clips_length_chk", sql`${t.endSec} - ${t.startSec} between 3 and 90 and ${t.startSec} >= 0`),
+]);
+
+export const clipPlayers = pgTable("clip_players", {
+  clipId: uuid("clip_id").notNull().references(() => clips.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.clipId, t.playerId] }), index("clip_players_player_idx").on(t.playerId)]);
+
+export const clipLikes = pgTable("clip_likes", {
+  clipId: uuid("clip_id").notNull().references(() => clips.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.clipId, t.userId] })]);
+
+export const playerFollows = pgTable("player_follows", {
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.playerId, t.userId] }), index("player_follows_user_idx").on(t.userId)]);
+
+/* ----------------------------------------------------------------------------- Football production (venue recording) */
+
+/** A ground where an organisation records matches. */
+export const venues = pgTable("venues", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  city: text("city"),
+  /** Organiser's confidence thresholds for AI suggestions at this venue, by kind (0-1). Sent to the box. */
+  detectorThresholds: jsonb("detector_thresholds").$type<Record<string, number>>(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("venues_org_idx").on(t.organizationId)]);
+
+/**
+ * A recording box at a venue. It signs API calls with a secret shown once; only its SHA-256 is kept.
+ * Revoked devices are refused.
+ */
+export const productionDevices = pgTable("production_devices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  venueId: uuid("venue_id").notNull().references(() => venues.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  secretHash: text("secret_hash").notNull().unique(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  /** Device clock minus server clock at the last heartbeat, in milliseconds. */
+  clockOffsetMs: integer("clock_offset_ms"),
+  agentVersion: text("agent_version"),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("production_devices_venue_idx").on(t.venueId)]);
+
+/**
+ * A camera at a venue. Its address and login stay on the venue box; the platform keeps only the stream name
+ * the box publishes it under (a MediaMTX path).
+ */
+export const cameras = pgTable("cameras", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  venueId: uuid("venue_id").notNull().references(() => venues.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  /** rtsp | srt | hdmi */
+  kind: text("kind").notNull(),
+  streamPath: text("stream_path").notNull(),
+  /** "Main stand, halfway line". */
+  position: text("position"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("cameras_venue_path_idx").on(t.venueId, t.streamPath),
+  check("cameras_kind_chk", sql`${t.kind} in ('rtsp','srt','hdmi')`),
+  check("cameras_path_chk", sql`${t.streamPath} ~ '^[a-z0-9][a-z0-9_-]{0,39}$'`),
+]);
+
+/** Latest health a venue box reported for a camera (one row per camera, overwritten by each heartbeat). */
+export const cameraHealth = pgTable("camera_health", {
+  cameraId: uuid("camera_id").primaryKey().references(() => cameras.id, { onDelete: "cascade" }),
+  deviceId: uuid("device_id").notNull().references(() => productionDevices.id, { onDelete: "cascade" }),
+  online: boolean("online").notNull(),
+  recording: boolean("recording").notNull().default(false),
+  fps: real("fps"),
+  bitrateKbps: integer("bitrate_kbps"),
+  width: integer("width"),
+  height: integer("height"),
+  /** Wall-clock time of the newest recorded segment on the box. */
+  lastSegmentAt: timestamp("last_segment_at", { withTimezone: true }),
+  /** Segments recorded but not yet uploaded (grows during an internet outage). */
+  pendingUploads: integer("pending_uploads").notNull().default(0),
+  freeDiskMb: integer("free_disk_mb"),
+  reportedAt: timestamp("reported_at", { withTimezone: true }).notNull(),
+});
+
+/**
+ * Recording a match at a venue. Tied to a governed fixture or to a club's match. The production engine
+ * never writes official scores: results stay with the fixture/match workflow.
+ */
+export const productionSessions = pgTable("production_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  venueId: uuid("venue_id").notNull().references(() => venues.id, { onDelete: "cascade" }),
+  fixtureId: uuid("fixture_id").references(() => fixtures.id, { onDelete: "set null" }),
+  matchId: uuid("match_id").references(() => matches.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  /** planned | recording | ended | cancelled */
+  status: text("status").notNull().default("planned"),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("production_sessions_venue_idx").on(t.venueId, t.startsAt),
+  uniqueIndex("production_sessions_one_live_idx").on(t.venueId).where(sql`${t.status} = 'recording'`),
+  check("production_sessions_status_chk", sql`${t.status} in ('planned','recording','ended','cancelled')`),
+]);
+
+/**
+ * A piece of recorded video (about 2 seconds) uploaded by a venue box. startedAt is the box's wall-clock time
+ * of the piece's first frame. Uploads are idempotent: the same camera and start time is stored once, so a box
+ * can safely retry after an outage.
+ */
+export const recordingSegments = pgTable("recording_segments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  sessionId: uuid("session_id").notNull().references(() => productionSessions.id, { onDelete: "cascade" }),
+  cameraId: uuid("camera_id").notNull().references(() => cameras.id, { onDelete: "cascade" }),
+  deviceId: uuid("device_id").references(() => productionDevices.id, { onDelete: "set null" }),
+  startedAt: timestamp("started_at", { withTimezone: true, precision: 3 }).notNull(),
+  durationMs: integer("duration_ms").notNull(),
+  storageKey: text("storage_key").notNull().unique(),
+  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+  sha256: text("sha256").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("recording_segments_cam_start_idx").on(t.sessionId, t.cameraId, t.startedAt),
+  check("recording_segments_duration_chk", sql`${t.durationMs} > 0 and ${t.durationMs} <= 60000`),
+]);
+
+/**
+ * A replay cut by a venue box around a moment an operator marked (one per camera). Made by people, not AI.
+ * The id is the box's bookmark id together with the camera, so re-sending or re-trimming replaces it.
+ */
+export const replays = pgTable("replays", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  bookmarkId: uuid("bookmark_id").notNull(),
+  sessionId: uuid("session_id").notNull().references(() => productionSessions.id, { onDelete: "cascade" }),
+  cameraId: uuid("camera_id").notNull().references(() => cameras.id, { onDelete: "cascade" }),
+  /** goal | chance | save | foul | card | corner | other */
+  kind: text("kind").notNull(),
+  note: text("note"),
+  /** The moment the operator marked (box clock). */
+  eventAt: timestamp("event_at", { withTimezone: true, precision: 3 }).notNull(),
+  /** First frame of the replay (box clock) and its length. */
+  startedAt: timestamp("started_at", { withTimezone: true, precision: 3 }).notNull(),
+  durationMs: integer("duration_ms").notNull(),
+  /** Some footage inside the window was missing (camera dropped). */
+  partial: boolean("partial").notNull().default(false),
+  storageKey: text("storage_key").notNull().unique(),
+  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+  sha256: text("sha256").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("replays_bookmark_camera_idx").on(t.bookmarkId, t.cameraId),
+  index("replays_session_idx").on(t.sessionId, t.eventAt),
+  check("replays_kind_chk", sql`${t.kind} in ('goal','chance','save','foul','card','corner','other')`),
+  check("replays_duration_chk", sql`${t.durationMs} > 0 and ${t.durationMs} <= 300000`),
+]);
+
+/**
+ * An event the venue box's detector suggested. Only a suggestion: a person accepts or rejects it (at the ground or
+ * here). Accepting marks the moment so the box cuts a replay. Nothing here touches scores or publishes anything.
+ */
+export const aiEvents = pgTable("ai_events", {
+  /** Chosen by the box, so re-sending is idempotent. */
+  id: uuid("id").primaryKey(),
+  sessionId: uuid("session_id").notNull().references(() => productionSessions.id, { onDelete: "cascade" }),
+  cameraId: uuid("camera_id").references(() => cameras.id, { onDelete: "set null" }),
+  /** dangerous_attack | shot | goal | save | near_miss | corner | foul */
+  kind: text("kind").notNull(),
+  confidence: real("confidence").notNull(),
+  eventAt: timestamp("event_at", { withTimezone: true, precision: 3 }).notNull(),
+  why: text("why").notNull(),
+  model: text("model").notNull(),
+  /** pending | accepted | rejected */
+  status: text("status").notNull().default("pending"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  /** venue | platform */
+  decidedVia: text("decided_via"),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  /** A decision made on the platform has been passed to the box (which then cuts the replay). */
+  sentToBox: boolean("sent_to_box").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("ai_events_session_idx").on(t.sessionId, t.eventAt),
+  check("ai_events_kind_chk", sql`${t.kind} in ('dangerous_attack','shot','goal','save','near_miss','corner','foul')`),
+  check("ai_events_status_chk", sql`${t.status} in ('pending','accepted','rejected')`),
+  check("ai_events_confidence_chk", sql`${t.confidence} >= 0 and ${t.confidence} <= 1`),
+]);
+
+/* ----------------------------------------------------------------------------- Brands (sponsor accounts) */
+
+/**
+ * A company that sponsors clubs and players. Not the same as `sponsors`, which are the logos a club shows on its site.
+ * Brands find clubs and adult players, shortlist them and send sponsorship offers; the club or player accepts or declines.
+ */
+export const brands = pgTable("brands", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  industry: text("industry").notNull(),
+  website: text("website"),
+  country: text("country"),
+  about: text("about"),
+  logoKey: text("logo_key"),
+  /** Contact email shown to clubs and players who receive an offer. */
+  contactEmail: text("contact_email").notNull(),
+  suspended: boolean("suspended").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const brandMembers = pgTable("brand_members", {
+  brandId: uuid("brand_id").notNull().references(() => brands.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  role: text("role").notNull(), // admin | manager
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.brandId, t.userId] }),
+  index("brand_members_user_idx").on(t.userId),
+  check("brand_members_role_chk", sql`${t.role} in ('admin','manager')`),
+]);
+
+/** A club or player a brand is keeping an eye on. Exactly one of clubId / playerId is set. */
+export const brandShortlist = pgTable("brand_shortlist", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  brandId: uuid("brand_id").notNull().references(() => brands.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").references(() => clubs.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").references(() => players.id, { onDelete: "cascade" }),
+  note: text("note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("brand_shortlist_unique_idx").on(t.brandId, sql`coalesce(${t.clubId}, ${t.playerId})`),
+  check("brand_shortlist_target_chk", sql`(${t.clubId} is null) <> (${t.playerId} is null)`),
+]);
+
+/**
+ * A sponsorship offer from a brand to a club or a player. Money is agreed here but paid outside the platform for now.
+ * Status: sent → accepted | declined | withdrawn; accepted → completed | cancelled.
+ */
+export const sponsorshipOffers = pgTable("sponsorship_offers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  brandId: uuid("brand_id").notNull().references(() => brands.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").references(() => clubs.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").references(() => players.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  /** What the brand wants: shirt_front | sleeve | training_kit | stadium_board | social_posts | video_ads | appearance | ambassador | other. */
+  placements: text("placements").array().notNull(),
+  brief: text("brief").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  currency: text("currency").notNull().default("USD"),
+  startsOn: date("starts_on").notNull(),
+  endsOn: date("ends_on").notNull(),
+  status: text("status").notNull().default("sent"),
+  sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("sponsorship_offers_brand_idx").on(t.brandId),
+  index("sponsorship_offers_club_idx").on(t.clubId),
+  index("sponsorship_offers_player_idx").on(t.playerId),
+  check("sponsorship_offers_target_chk", sql`(${t.clubId} is null) <> (${t.playerId} is null)`),
+  check("sponsorship_offers_status_chk", sql`${t.status} in ('sent','accepted','declined','withdrawn','completed','cancelled')`),
+  check("sponsorship_offers_amount_chk", sql`${t.amountCents} > 0`),
+  check("sponsorship_offers_dates_chk", sql`${t.endsOn} >= ${t.startsOn}`),
+]);
+
+/** Messages on an offer between the brand and the club or player. */
+export const offerMessages = pgTable("offer_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  offerId: uuid("offer_id").notNull().references(() => sponsorshipOffers.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  side: text("side").notNull(), // brand | recipient
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("offer_messages_offer_idx").on(t.offerId), check("offer_messages_side_chk", sql`${t.side} in ('brand','recipient')`)]);
+
+/* ============================================================================ Billing
+ * Plans, prices and entitlements are data, so prices change without a release. Money is always an integer
+ * in minor units (ngwee, cents) with an ISO currency code. Subscription status, payment status and
+ * entitlement are separate: access comes only from an active, paid-for period, never from the browser.
+ */
+
+/** A plan someone can be on. audience: who buys it. The free plan has no prices. */
+export const billingPlans = pgTable("billing_plans", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: text("code").notNull().unique(),
+  audience: text("audience").notNull(), // player | club | brand
+  name: text("name").notNull(),
+  description: text("description"),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [check("billing_plans_audience_chk", sql`${t.audience} in ('player','club','brand')`)]);
+
+/** Which features a plan unlocks. Feature codes are listed in src/lib/billing/features.ts. */
+export const billingPlanFeatures = pgTable("billing_plan_features", {
+  planId: uuid("plan_id").notNull().references(() => billingPlans.id, { onDelete: "cascade" }),
+  feature: text("feature").notNull(),
+}, (t) => [primaryKey({ columns: [t.planId, t.feature] })]);
+
+/** A price for a plan, per billing interval, currency and (optionally) country. country null is the default. */
+export const billingPrices = pgTable("billing_prices", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  planId: uuid("plan_id").notNull().references(() => billingPlans.id, { onDelete: "cascade" }),
+  interval: text("interval").notNull(), // month | quarter | year
+  currency: text("currency").notNull(),
+  country: text("country"),
+  amountMinor: integer("amount_minor").notNull(),
+  trialDays: integer("trial_days").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("billing_prices_interval_chk", sql`${t.interval} in ('month','quarter','year')`),
+  check("billing_prices_amount_chk", sql`${t.amountMinor} > 0`),
+  index("billing_prices_plan_idx").on(t.planId),
+]);
+
+/** Discount codes. Exactly one of percentOff or amountOffMinor. */
+export const billingVouchers = pgTable("billing_vouchers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: text("code").notNull().unique(),
+  percentOff: integer("percent_off"),
+  amountOffMinor: integer("amount_off_minor"),
+  currency: text("currency"),
+  planId: uuid("plan_id").references(() => billingPlans.id, { onDelete: "cascade" }),
+  maxUses: integer("max_uses"),
+  used: integer("used").notNull().default(0),
+  expiresAt: timestamp("expires_at"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [check("billing_vouchers_kind_chk", sql`(${t.percentOff} is null) <> (${t.amountOffMinor} is null)`)]);
+
+/**
+ * A subscription of a subject (a user's player channel, a club or a brand) to a plan.
+ * status: pending (waiting for first payment) | active | canceled (runs to period end) | expired | failed.
+ * Entitlement = status in (active, canceled) and now < currentPeriodEnd.
+ */
+export const billingSubscriptions = pgTable("billing_subscriptions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  subjectType: text("subject_type").notNull(), // user | club | brand
+  subjectId: uuid("subject_id").notNull(),
+  /** The account that pays and manages it. */
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  planId: uuid("plan_id").notNull().references(() => billingPlans.id, { onDelete: "restrict" }),
+  priceId: uuid("price_id").references(() => billingPrices.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("pending"),
+  currentPeriodStart: timestamp("current_period_start"),
+  currentPeriodEnd: timestamp("current_period_end"),
+  /** Granted by an administrator without payment. */
+  complimentary: boolean("complimentary").notNull().default(false),
+  canceledAt: timestamp("canceled_at"),
+  /** When the "your plan ends soon" reminder was sent for the current period. */
+  renewalRemindedAt: timestamp("renewal_reminded_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("billing_subs_status_chk", sql`${t.status} in ('pending','active','canceled','expired','failed')`),
+  check("billing_subs_subject_chk", sql`${t.subjectType} in ('user','club','brand')`),
+  index("billing_subs_subject_idx").on(t.subjectType, t.subjectId),
+  index("billing_subs_user_idx").on(t.userId),
+]);
+
+/**
+ * One attempt to pay. status: initiated | succeeded | failed | refunded | partially_refunded.
+ * (provider, providerRef) is unique so a repeated webhook cannot be applied twice.
+ */
+export const billingPayments = pgTable("billing_payments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  subscriptionId: uuid("subscription_id").references(() => billingSubscriptions.id, { onDelete: "set null" }),
+  priceId: uuid("price_id").references(() => billingPrices.id, { onDelete: "set null" }),
+  voucherId: uuid("voucher_id").references(() => billingVouchers.id, { onDelete: "set null" }),
+  description: text("description").notNull(),
+  provider: text("provider").notNull(),
+  providerRef: text("provider_ref"),
+  amountMinor: integer("amount_minor").notNull(),
+  discountMinor: integer("discount_minor").notNull().default(0),
+  currency: text("currency").notNull(),
+  status: text("status").notNull().default("initiated"),
+  failureReason: text("failure_reason"),
+  /** Sequential, human-readable receipt number, set when the payment succeeds. */
+  receiptNo: text("receipt_no").unique(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  confirmedAt: timestamp("confirmed_at"),
+}, (t) => [
+  check("billing_payments_status_chk", sql`${t.status} in ('initiated','succeeded','failed','refunded','partially_refunded')`),
+  check("billing_payments_amount_chk", sql`${t.amountMinor} >= 0 and ${t.discountMinor} >= 0`),
+  unique("billing_payments_provider_ref").on(t.provider, t.providerRef),
+  index("billing_payments_user_idx").on(t.userId),
+]);
+
+/** Double-entry ledger: every succeeded payment and refund writes balanced lines (sum per entry = 0). */
+export const billingLedger = pgTable("billing_ledger", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  entryId: uuid("entry_id").notNull(),
+  paymentId: uuid("payment_id").references(() => billingPayments.id, { onDelete: "restrict" }),
+  account: text("account").notNull(), // provider_clearing | revenue | refunds
+  amountMinor: integer("amount_minor").notNull(),
+  currency: text("currency").notNull(),
+  memo: text("memo"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("billing_ledger_entry_idx").on(t.entryId), index("billing_ledger_payment_idx").on(t.paymentId)]);
+
+export const billingRefunds = pgTable("billing_refunds", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  paymentId: uuid("payment_id").notNull().references(() => billingPayments.id, { onDelete: "restrict" }),
+  amountMinor: integer("amount_minor").notNull(),
+  reason: text("reason").notNull(),
+  /** requested (by the customer) | approved | rejected | completed */
+  status: text("status").notNull().default("requested"),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  decidedAt: timestamp("decided_at"),
+}, (t) => [check("billing_refunds_amount_chk", sql`${t.amountMinor} > 0`)]);
+
+/** Every webhook received, kept for reconciliation. (provider, eventId) unique makes processing idempotent. */
+export const billingWebhookEvents = pgTable("billing_webhook_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  provider: text("provider").notNull(),
+  eventId: text("event_id").notNull(),
+  payload: text("payload").notNull(),
+  result: text("result"),
+  receivedAt: timestamp("received_at").notNull().defaultNow(),
+}, (t) => [unique("billing_webhook_unique").on(t.provider, t.eventId)]);
+
+/** Administrative and financial actions, append-only. */
+export const auditLog = pgTable("audit_log", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+  action: text("action").notNull(),
+  target: text("target"),
+  data: text("data"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("audit_log_created_idx").on(t.createdAt)]);
+
+/**
+ * The built-in test payment provider's own records, standing in for a provider's servers. Used only when test
+ * mode is on; no money moves. Real providers keep this state on their side and are asked through their API.
+ */
+export const billingTestTransactions = pgTable("billing_test_transactions", {
+  ref: text("ref").primaryKey(),
+  paymentId: uuid("payment_id").notNull(),
+  status: text("status").notNull(), // pending | succeeded | failed | refunded
+  amountMinor: integer("amount_minor").notNull(),
+  refundedMinor: integer("refunded_minor").notNull().default(0),
+  currency: text("currency").notNull(),
+  method: text("method"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/* ----------------------------------------------------------------------------------- jersey designer */
+
+/** A club's jersey design. Colours are #rrggbb. The look is drawn from these fields by lib/kit/render.ts. */
+export const kitDesigns = pgTable("kit_designs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  pattern: text("pattern").notNull().default("plain"),
+  primary: text("primary_color").notNull(),
+  secondary: text("secondary_color").notNull(),
+  trim: text("trim_color").notNull(),
+  textColor: text("text_color").notNull(),
+  collar: text("collar").notNull().default("crew"),
+  sponsorText: text("sponsor_text"),
+  showCrest: boolean("show_crest").notNull().default(true),
+  /** "classic" designs are drawn from the fields above; "studio" designs are a free-form design sheet (Fabric.js JSON). */
+  engine: text("engine").notNull().default("classic"),
+  studio: jsonb("studio"),
+  garment: text("garment"),
+  previewKey: text("preview_key"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [index("kit_designs_club_idx").on(t.clubId)]);
+
+/** A print shop the platform works with. It reaches its orders through a private link (token), with no account. */
+export const kitPrinters = pgTable("kit_printers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  city: text("city"),
+  country: text("country").notNull().default("ZM"),
+  email: text("email"),
+  phone: text("phone"),
+  token: text("token").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/** A print order. The design is frozen into designSnapshot when the club sends it, so later edits do not change it. */
+export const kitOrders = pgTable("kit_orders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  designId: uuid("design_id").references(() => kitDesigns.id, { onDelete: "set null" }),
+  printerId: uuid("printer_id").notNull().references(() => kitPrinters.id, { onDelete: "restrict" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("draft"),
+  designSnapshot: jsonb("design_snapshot"),
+  neededBy: date("needed_by"),
+  note: text("note"),
+  quoteMinor: integer("quote_minor"),
+  currency: text("currency").notNull().default("ZMW"),
+  printerNote: text("printer_note"),
+  submittedAt: timestamp("submitted_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  check("kit_orders_status_chk", sql`${t.status} in ('draft','submitted','quoted','accepted','printing','ready','collected','cancelled','declined')`),
+  check("kit_orders_quote_chk", sql`${t.quoteMinor} is null or ${t.quoteMinor} > 0`),
+  index("kit_orders_club_idx").on(t.clubId), index("kit_orders_printer_idx").on(t.printerId),
+]);
+
+/** One shirt (or several identical ones) on an order. */
+export const kitOrderLines = pgTable("kit_order_lines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().references(() => kitOrders.id, { onDelete: "cascade" }),
+  name: text("name"),
+  number: integer("number"),
+  size: text("size").notNull(),
+  quantity: integer("quantity").notNull().default(1),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("kit_lines_qty_chk", sql`${t.quantity} between 1 and 500`),
+  check("kit_lines_number_chk", sql`${t.number} is null or ${t.number} between 0 and 99`),
+  index("kit_lines_order_idx").on(t.orderId),
+]);
+
+/** What happened to an order, and who did it (club or printer). */
+export const kitOrderEvents = pgTable("kit_order_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().references(() => kitOrders.id, { onDelete: "cascade" }),
+  status: text("status").notNull(),
+  by: text("by").notNull(), // club | printer
+  note: text("note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("kit_events_order_idx").on(t.orderId)]);
+
+/* ============================================================================ Agents, scouts, transfers, marketplace, growth
+ * Money is an integer in minor units with an ISO currency, and is never paid on the platform here: transfer fees and
+ * marketplace prices are agreed on the platform and settled between the parties. Minors: tests and coach reports are
+ * never public, and a transfer of a player under 18 cannot complete without recorded guardian consent.
+ */
+
+/** An agency of licensed player agents (intermediaries), a scouting outfit, or both. */
+export const agencies = pgTable("agencies", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  kind: text("kind").notNull(), // agent | scout | both
+  /** Intermediary / agent licence number and the body that issued it (FIFA, national association). */
+  licenceNumber: text("licence_number"),
+  licenceAuthority: text("licence_authority"),
+  /** Set by a platform admin after checking the licence. Only verified agencies can represent players. */
+  verifiedAt: timestamp("verified_at"),
+  country: text("country"),
+  about: text("about"),
+  contactEmail: text("contact_email").notNull(),
+  suspended: boolean("suspended").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [check("agencies_kind_chk", sql`${t.kind} in ('agent','scout','both')`)]);
+
+export const agencyMembers = pgTable("agency_members", {
+  agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  role: text("role").notNull(), // admin | member
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.agencyId, t.userId] }), index("agency_members_user_idx").on(t.userId), check("agency_members_role_chk", sql`${t.role} in ('admin','member')`)]);
+
+/**
+ * An agency representing a player. requested → active (the player agreed; for a minor the club also recorded a
+ * guardian's consent) | declined; active → ended. At most one active representation per player.
+ */
+export const representations = pgTable("representations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("requested"),
+  message: text("message"),
+  endsOn: date("ends_on"),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  playerConsentAt: timestamp("player_consent_at"),
+  guardianName: text("guardian_name"),
+  guardianConsentAt: timestamp("guardian_consent_at"),
+  guardianRecordedBy: uuid("guardian_recorded_by").references(() => users.id, { onDelete: "set null" }),
+  endedAt: timestamp("ended_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("representations_one_active_idx").on(t.playerId).where(sql`${t.status} = 'active'`),
+  index("representations_agency_idx").on(t.agencyId),
+  check("representations_status_chk", sql`${t.status} in ('requested','active','declined','ended')`),
+]);
+
+/** A scout's report on a player. Private to the agency unless shared with the player's club. */
+export const scoutReports = pgTable("scout_reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+  watchedOn: date("watched_on").notNull(),
+  context: text("context").notNull(), // e.g. "League match v Eagles FC (home)"
+  technical: integer("technical").notNull(),
+  tactical: integer("tactical").notNull(),
+  physical: integer("physical").notNull(),
+  mental: integer("mental").notNull(),
+  potential: text("potential").notNull(), // local | national | continental | international
+  recommendation: text("recommendation").notNull(), // pass | monitor | trial | sign
+  strengths: text("strengths").notNull(),
+  weaknesses: text("weaknesses").notNull(),
+  summary: text("summary").notNull(),
+  sharedWithClub: boolean("shared_with_club").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("scout_reports_player_idx").on(t.playerId),
+  index("scout_reports_agency_idx").on(t.agencyId),
+  check("scout_reports_scores_chk", sql`${t.technical} between 1 and 10 and ${t.tactical} between 1 and 10 and ${t.physical} between 1 and 10 and ${t.mental} between 1 and 10`),
+  check("scout_reports_potential_chk", sql`${t.potential} in ('local','national','continental','international')`),
+  check("scout_reports_rec_chk", sql`${t.recommendation} in ('pass','monitor','trial','sign')`),
+]);
+
+/** Players an agency is following, with a stage in its own pipeline. */
+export const agencyShortlist = pgTable("agency_shortlist", {
+  agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  stage: text("stage").notNull().default("watch"), // watch | scouted | contacted | trial
+  note: text("note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.agencyId, t.playerId] }), check("agency_shortlist_stage_chk", sql`${t.stage} in ('watch','scouted','contacted','trial')`)]);
+
+/**
+ * A transfer offer from a buying club to the player's club. The two clubs take turns (turn) to accept, counter or
+ * decline; once agreed the player consents (and, for a minor, the selling club records a guardian's consent), then
+ * the buying club completes it and the player moves. Fees are agreed here and paid between the clubs.
+ */
+export const transferOffers = pgTable("transfer_offers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  sellerClubId: uuid("seller_club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  buyerClubId: uuid("buyer_club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  /** The player's agency at the time, so it can follow the deal. */
+  agencyId: uuid("agency_id").references(() => agencies.id, { onDelete: "set null" }),
+  kind: text("kind").notNull(), // permanent | loan | free
+  feeMinor: bigint("fee_minor", { mode: "number" }).notNull().default(0),
+  currency: text("currency").notNull(),
+  loanEndsOn: date("loan_ends_on"),
+  sellOnPercent: integer("sell_on_percent").notNull().default(0),
+  terms: text("terms"),
+  status: text("status").notNull().default("negotiating"), // negotiating | agreed | completed | declined | withdrawn | player_declined
+  turn: text("turn").notNull().default("seller"), // seller | buyer: whose move it is while negotiating
+  playerConsentAt: timestamp("player_consent_at"),
+  playerConsentBy: uuid("player_consent_by").references(() => users.id, { onDelete: "set null" }),
+  guardianName: text("guardian_name"),
+  guardianConsentAt: timestamp("guardian_consent_at"),
+  guardianRecordedBy: uuid("guardian_recorded_by").references(() => users.id, { onDelete: "set null" }),
+  expiresAt: timestamp("expires_at").notNull(),
+  completedAt: timestamp("completed_at"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  index("transfer_offers_player_idx").on(t.playerId),
+  index("transfer_offers_seller_idx").on(t.sellerClubId),
+  index("transfer_offers_buyer_idx").on(t.buyerClubId),
+  /** One open offer per buying club and player. */
+  uniqueIndex("transfer_offers_one_open_idx").on(t.playerId, t.buyerClubId).where(sql`${t.status} in ('negotiating','agreed')`),
+  check("transfer_offers_kind_chk", sql`${t.kind} in ('permanent','loan','free')`),
+  check("transfer_offers_status_chk", sql`${t.status} in ('negotiating','agreed','completed','declined','withdrawn','player_declined')`),
+  check("transfer_offers_turn_chk", sql`${t.turn} in ('seller','buyer')`),
+  check("transfer_offers_fee_chk", sql`${t.feeMinor} >= 0 and (${t.kind} <> 'free' or ${t.feeMinor} = 0)`),
+  check("transfer_offers_sellon_chk", sql`${t.sellOnPercent} between 0 and 50`),
+  check("transfer_offers_clubs_chk", sql`${t.sellerClubId} <> ${t.buyerClubId}`),
+]);
+
+/** Every move on a transfer offer, with the terms at that moment: the negotiation history. */
+export const transferEvents = pgTable("transfer_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  offerId: uuid("offer_id").notNull().references(() => transferOffers.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  side: text("side").notNull(), // buyer | seller | player | agency
+  action: text("action").notNull(), // offer | counter | accept | decline | withdraw | consent | refuse | guardian | complete | note
+  feeMinor: bigint("fee_minor", { mode: "number" }),
+  note: text("note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("transfer_events_offer_idx").on(t.offerId)]);
+
+/** A marketplace listing: a service (coaching, physio, video, printing ...) or second-hand gear. */
+export const marketListings = pgTable("market_listings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull(), // service | gear
+  sellerId: uuid("seller_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  category: text("category").notNull(),
+  priceMinor: bigint("price_minor", { mode: "number" }),
+  currency: text("currency").notNull(),
+  priceUnit: text("price_unit").notNull(), // fixed | hour | session | day | month | ask
+  condition: text("condition"), // gear: new | like_new | good | fair
+  size: text("size"),
+  city: text("city"),
+  country: text("country"),
+  imageKey: text("image_key"),
+  contactEmail: text("contact_email").notNull(),
+  status: text("status").notNull().default("active"), // active | paused | sold
+  hidden: boolean("hidden").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("market_listings_kind_idx").on(t.kind, t.status),
+  check("market_listings_kind_chk", sql`${t.kind} in ('service','gear')`),
+  check("market_listings_unit_chk", sql`${t.priceUnit} in ('fixed','hour','session','day','month','ask')`),
+  check("market_listings_status_chk", sql`${t.status} in ('active','paused','sold')`),
+  check("market_listings_price_chk", sql`(${t.priceUnit} = 'ask' and ${t.priceMinor} is null) or (${t.priceUnit} <> 'ask' and ${t.priceMinor} > 0)`),
+  check("market_listings_condition_chk", sql`${t.condition} is null or ${t.condition} in ('new','like_new','good','fair')`),
+]);
+
+/** A buyer's message to a seller about a listing. The seller replies by email. */
+export const marketEnquiries = pgTable("market_enquiries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  listingId: uuid("listing_id").notNull().references(() => marketListings.id, { onDelete: "cascade" }),
+  fromUserId: uuid("from_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  message: text("message").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("market_enquiries_listing_idx").on(t.listingId)]);
+
+/** A dated physical test result, entered by the player's club. value is in the test's unit (see PHYSICAL_TESTS). */
+export const playerTests = pgTable("player_tests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  test: text("test").notNull(),
+  value: real("value").notNull(),
+  testedOn: date("tested_on").notNull(),
+  recordedBy: uuid("recorded_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("player_tests_player_idx").on(t.playerId, t.test, t.testedOn), check("player_tests_value_chk", sql`${t.value} > 0`)]);
+
+/** A coach's development report: four areas scored 1-10, with strengths and targets. Shared with the player. */
+export const playerAssessments = pgTable("player_assessments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  coachId: uuid("coach_id").references(() => users.id, { onDelete: "set null" }),
+  assessedOn: date("assessed_on").notNull(),
+  technical: integer("technical").notNull(),
+  tactical: integer("tactical").notNull(),
+  physical: integer("physical").notNull(),
+  mental: integer("mental").notNull(),
+  strengths: text("strengths").notNull(),
+  targets: text("targets").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("player_assessments_player_idx").on(t.playerId, t.assessedOn),
+  check("player_assessments_scores_chk", sql`${t.technical} between 1 and 10 and ${t.tactical} between 1 and 10 and ${t.physical} between 1 and 10 and ${t.mental} between 1 and 10`),
+]);
+
+/** Clip plays per day, so a player's audience growth can be charted (clips.views is the running total). */
+export const clipViewDays = pgTable("clip_view_days", {
+  clipId: uuid("clip_id").notNull().references(() => clips.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+  views: integer("views").notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.clipId, t.day] })]);
+
+/**
+ * Fan Lounge: short chat messages in a room. Rooms are "gsn" (everyone), "club:<clubId>" (a club's fans) and
+ * "live:<liveMatchId>" (during a broadcast). Moderated like comments: reports, auto-hide at three, admin review.
+ */
+export const loungeMessages = pgTable("lounge_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  room: text("room").notNull(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  hidden: boolean("hidden").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("lounge_messages_room_idx").on(t.room, t.createdAt),
+  check("lounge_messages_body_chk", sql`char_length(${t.body}) between 1 and 280`),
+  check("lounge_messages_room_chk", sql`${t.room} = 'gsn' or ${t.room} ~ '^(club|live):[0-9a-f-]{36}$'`),
+]);

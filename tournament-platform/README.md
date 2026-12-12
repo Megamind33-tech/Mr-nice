@@ -1,4 +1,4 @@
-# Rondo (working name)
+# GSN: Global Sports Network
 
 Free club websites, a video-backed player market and tournaments for any football club.
 Built with Next.js 16 (Cache Components), Tailwind, shadcn/ui, Drizzle ORM and Postgres.
@@ -14,7 +14,14 @@ Built with Next.js 16 (Cache Components), Tailwind, shadcn/ui, Drizzle ORM and P
 - Safeguarding rule enforced in code: players under 18 are hidden from every public page until a guardian has consented
 
 ## Not built yet
-The public player market and rankings, tournaments, uploads (club logo and photos), payments, custom domains, subdomain routing (`club.yourdomain.com`), email verification and password reset.
+Email verification at sign-up, a real payment provider (only the test provider exists; see `docs/payments.md`), push notifications, QR ticket check-in. The full status of every feature is in `../docs/evolution/FEATURE_PRESERVATION_MATRIX.md`.
+
+## Regression journeys
+`tests/e2e/journeys.mjs` drives a browser through the main journeys (clubs, transfers, growth, marketplace, organiser fixtures and results, live links, events, sponsorship). Run it against a started app on a throwaway database:
+```bash
+npm run build && npx next start -p 3311
+BASE_URL=http://localhost:3311 node tests/e2e/journeys.mjs
+```
 
 ## Run it
 ```bash
@@ -67,3 +74,35 @@ The brand name lives in `src/lib/brand.ts`.
 - Notifications: a bell in the header with an unread count and a `/notifications` page. Followers are notified when a club they follow publishes a news story or a new public match video (announced once, after processing; footage with under-18s without guardian consent is never announced). Comment activity notifies the video owner (new comments) and the author of the comment replied to (replies). Followers also get an email unless they turned it off (toggle on the notifications page, or the one-click link in each email). Emails are recorded and stay "queued" until `RESEND_API_KEY`, `EMAIL_FROM` and `APP_URL` are set. Up to 2000 followers per post are notified.
 - Threaded replies are one level deep: a reply to a reply attaches to the top-level comment. Comments can be liked, and sorted Newest or Top. Deleting a comment removes its replies and likes.
 - Not built: push or mobile notifications, a digest or frequency setting, per-club mute (unsubscribe from the channel instead), replies deeper than one level, @mentions, a queue for sending the emails (they are sent one by one after the request, so a very large follower list on a slow mail provider will take a while).
+
+## Governance model: sports, associations, leagues and seasons
+
+Data model only so far (migration `0009_governance_model`); no pages or actions use it yet. Existing clubs, players, matches and tournaments are unchanged.
+
+- **Sports** (`sports`): a rules profile per sport (periods, scoring, draws, knockout tiebreak, positions, squad size, default points). Seeded: football, futsal, netball, basketball, rugby union, volleyball. Profiles live in `src/lib/governance.ts` (`SPORT_PROFILES`).
+- **Organizations** (`organizations`): federations, associations, regions and league operators, nested to any depth with `parent_id`. People get roles with `organization_members` (admin, secretary, registrar, competitions, referee coordinator, viewer); a role in a parent reaches its children.
+- **Clubs and teams**: `club_staff` adds people to a club (admin, secretary, coach, team manager, media, finance), optionally for one team. `teams` are a club's sides per sport, gender and age group (`open` or `U13`, `U17`, ...).
+- **Seasons** (`seasons`) belong to an organization and carry the age cutoff date. `club_affiliations` records a club's membership of an organization per season (pending → approved).
+- **Competitions** (`competitions`) are the recurring league or cup (format, gender, age group, tier). `competition_seasons` is one edition in a season with its rules (points, tiebreakers, legs, squad size, promotion/relegation places), registration window and entry fee. `competition_entries` are the teams in it, with points deductions. `fixtures` are its games, linked to a posted match once played; only confirmed results count.
+- **Player registrations** (`player_registrations`): a player registered with an organization for a season and team. The database allows only one approved registration per player, organization and season, which the transfer workflow will build on.
+- Rules in code (`src/lib/governance.ts`): allowed status changes for every workflow, role permissions, cycle check for the hierarchy, age and team eligibility, league standings with tiebreakers (points, goal difference, goals for, head to head, wins), forfeits, deductions, promotion and relegation.
+- Tests: `npm test` runs the rules tests and applies every migration to an in-memory Postgres to check the constraints.
+
+### Organiser sign-up and Organiser HQ
+
+- `/organisers/register`: associations, federations and league or tournament organisers sign up (name, short name, country, sport; email and password when signed out, otherwise the signed-in account is used). The person who registers becomes the organisation's admin. Linked from the Competitions menu ("For associations").
+- `/org`: the organisations you belong to (goes straight to the only one).
+- `/org/[slug]`: Organiser HQ. Lists and adds seasons (dates, age cutoff) and moves them through planning → registration → in play → finished → archived. Lists and adds competitions (sport, format, who plays, age group, division).
+- `/org/[slug]/seasons/[id]`: adds competitions to the season (maximum teams, entry fee and currency; rules start from the sport's defaults) and moves each through draft → registration → fixtures out → in progress → finished, or cancelled.
+- Access follows organisation roles, including roles held in a parent organisation; anyone else gets a 404. `/dashboard` sends an organiser account without a club to `/org`.
+
+### Entries, registrations, fixtures, tables and members
+
+- **Club side** (`/dashboard/competitions`): add teams (sport, men/women/mixed, age group), enter any competition open for registration (only eligible teams are offered), withdraw, and register squad players for a season with an organisation. A player too old for the team's age group on the season's cutoff date is refused.
+- **Joining an organisation**: a club's first entry asks to join the organisation for that season. Organisers approve, reject or suspend clubs on the season page; an entry can be accepted only from an approved club and while places are left.
+- **Player registrations**: organisers (admin or registrar) approve or reject; approval gives a registration number such as `LPFA-3F9A1C`. One approved registration per player, organisation and season.
+- **Fixtures**: closing registration draws them from the accepted teams: a round robin repeated for the number of games against each team, or a seeded knockout bracket with byes. Groups then knockout is played as one league group for now. Reopening registration removes the fixtures while no result is recorded.
+- **Results and tables** (`/competitions/[id]`, public): organisers (admin or competitions role) record results; cup winners move to the next round (a level cup game needs who went through), and the first result starts the competition. The league table follows the edition's rules, deductions, and promotion and relegation places.
+- **Rules**: points for a win, draw and loss, games against each team (until fixtures are drawn), matchday squad size, promotion and relegation places, and the tiebreak order, per competition and season.
+- **Members** (`/org/[slug]/members`): admins invite by email with a role (admin, secretary, registrar, competitions, referee coordinator, viewer). The link works for 14 days, once, and only for the invited email address (`/invite/[token]`). The last admin cannot be removed.
+- Not built yet: officials and referee assignment, payment of entry fees online, groups stage with separate groups, notifications to clubs when they are approved.

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { SiteHeader } from "@/components/site-header";
+import { PageHead } from "@/components/workspace/ui";
 import { Avatar, VideoGrid } from "@/components/video-bits";
 import { getUser } from "@/lib/auth";
 import { listSubscribedVideos, listSubscriptions } from "@/lib/library";
@@ -12,18 +13,15 @@ export const metadata: Metadata = { title: `Subscriptions | ${BRAND.name}` };
 
 export default function Page() {
   return (
-    <div className="min-h-screen bg-white text-black">
-      <SiteHeader />
-      <main className="mx-auto max-w-[96rem] px-5 py-10">
-        <h1 className="mk-h text-5xl">Subscriptions</h1>
-        <p className="mt-2 text-black/60">The latest videos from the channels you follow.</p>
-        <Suspense fallback={<p className="mt-10 text-black/60">Loading...</p>}><Feed /></Suspense>
-      </main>
-    </div>
+    <>
+      <PageHead title="Videos from my clubs" sub="The latest videos from the clubs you follow." />
+      <Suspense fallback={<p className="text-sm text-black/60">Loading...</p>}><Feed /></Suspense>
+    </>
   );
 }
 
 async function Feed() {
+  await connection(); // per-request: uses the current time
   const user = await getUser();
   if (!user) redirect("/login");
   const [subs, videos] = await Promise.all([listSubscriptions(user.id), listSubscribedVideos(user.id)]);

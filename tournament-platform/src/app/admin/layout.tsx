@@ -1,0 +1,37 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { eq, isNull, sql } from "drizzle-orm";
+import { SiteHeader } from "@/components/site-header";
+import { ShellSkeleton } from "@/components/workspace/ui";
+import { WorkspaceShell } from "@/components/workspace/shell";
+import { requireAdmin } from "@/lib/admin";
+import { getDb, schema as S } from "@/db";
+
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  return <Suspense fallback={<ShellSkeleton />}><Gate>{children}</Gate></Suspense>;
+}
+
+async function Gate({ children }: { children: React.ReactNode }) {
+  await connection();
+  if (!(await requireAdmin())) return (
+    <div className="min-h-screen bg-white text-black"><SiteHeader />
+      <main className="mx-auto max-w-3xl px-5 py-16"><h1 className="mk-h text-4xl">Not available</h1><p className="mt-3 text-black/60">This page is for platform admins. Admins are set with the ADMIN_EMAILS setting.</p></main></div>
+  );
+  const db = await getDb();
+  const c = sql<number>`count(*)::int`;
+  const [[reports], [agencies]] = await Promise.all([
+    db.select({ n: c }).from(S.reports).where(eq(S.reports.status, "open")),
+    db.select({ n: c }).from(S.agencies).where(isNull(S.agencies.verifiedAt)),
+  ]);
+  return (
+    <WorkspaceShell current={{ kind: "admin", name: "GSN admin", href: "/admin", sub: "Platform" }} nav={[
+      { items: [{ href: "/admin", label: "Overview", icon: "dashboard", exact: true }] },
+      { label: "Safety", items: [{ href: "/admin/reports", label: "Reports", icon: "shield", badge: reports.n }] },
+      { label: "Partners", items: [
+        { href: "/admin/agencies", label: "Agencies", icon: "scout", badge: agencies.n },
+        { href: "/admin/printers", label: "Print shops", icon: "shirt" },
+      ] },
+      { label: "Money", items: [{ href: "/admin/billing", label: "Billing", icon: "wallet" }] },
+    ]}>{children}</WorkspaceShell>
+  );
+}

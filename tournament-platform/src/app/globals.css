@@ -171,3 +171,19 @@ html { scroll-behavior: smooth; }
 .mk-h { font-family: var(--font-inter), sans-serif; font-weight: 800; letter-spacing: -0.035em; line-height: 1.02; }
 .mk-mark { background: linear-gradient(transparent 58%, #c9f53b 58%); padding: 0 .08em; }
 .mk-lime { color: #c9f53b; }
+
+/* ---------------------------------------------------------------------------
+   Workspace (studio) skin for older form components reused inside the app frame.
+   Marketing pages keep their large inputs; inside .ws they become compact. */
+.ws :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]), select) {
+  height: 2.5rem; border-radius: .375rem; border-color: rgb(0 0 0 / .15); background-color: #fff; font-size: .875rem; padding-inline: .75rem;
+}
+.ws textarea { border-radius: .375rem; border-color: rgb(0 0 0 / .15); background-color: #fff; font-size: .875rem; }
+.ws label { font-size: .8125rem; }
+.ws button.mk-h, .ws a.mk-h {
+  font-family: var(--font-inter), sans-serif; font-weight: 600; letter-spacing: 0; line-height: 1.25rem;
+  font-size: .8125rem; border-radius: .375rem; padding: .375rem .75rem; height: auto; min-height: 2rem; text-transform: none;
+}
+.ws form button[type=submit].mk-h { background-color: #14160f; color: #fff; min-height: 2.25rem; padding-inline: 1rem; justify-self: start; width: auto; }
+.ws form button[type=submit].mk-h:hover { background-color: #000; }
+.ws [role=alert] { border-radius: .375rem; }
