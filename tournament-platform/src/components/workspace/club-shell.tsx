@@ -11,7 +11,7 @@ export function clubNav(club: Club, c: Awaited<ReturnType<typeof studioCounts>>)
     { label: "Team", items: [
       { href: `${d}/squad`, label: "Squad", icon: "users", badge: c.needConsent },
       { href: `${d}/development`, label: "Player development", icon: "growth" },
-      { href: `${d}/results`, label: "Results", icon: "trophy", badge: c.awaiting + c.disputed },
+      { href: `${d}/results`, label: "Results", icon: "trophy" },
       { href: `${d}/competitions`, label: "Leagues and cups", icon: "calendar" },
       { href: `${s}/live`, label: "Match day live", icon: "radio" },
     ] },
