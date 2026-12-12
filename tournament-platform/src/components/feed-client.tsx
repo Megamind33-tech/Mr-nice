@@ -170,7 +170,7 @@ function Slide({ clip, index, active, near, muted, signedIn, onVisible, onToggle
         <p className="mt-2 text-[15px] leading-snug">{clip.caption}</p>
         {clip.players.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{clip.players.map((p) => (
           <Link key={p.id} href={`/players/${p.id}`} className="rounded-full bg-white/15 px-3 py-1 text-sm backdrop-blur hover:bg-white/25">@{p.name}</Link>))}</div>}
-        <Link href={`/watch/${clip.videoId}?t=${clip.startSec}`} className="mt-3 inline-flex items-center gap-1.5 text-sm text-white/80 hover:text-white"><Tv className="size-4" />Full match from {formatTime(clip.startSec)}</Link>
+        <Link href={`/watch/${clip.videoId}?t=${clip.startSec}`} className="mt-2 inline-flex min-h-10 items-center gap-1.5 text-sm text-white/80 hover:text-white"><Tv className="size-4" />Full match from {formatTime(clip.startSec)}</Link>
       </div>
 
       <div className="absolute bottom-24 right-3 flex flex-col items-center gap-5">

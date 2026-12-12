@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { FixtureCard, Wrap } from "@/components/club-site/blocks";
 import { PageHero } from "@/components/club-site/shell";
@@ -5,6 +6,7 @@ import { getTicketEvents } from "@/lib/site-data";
 import { loadSiteClub } from "@/lib/site-club";
 
 export default async function Tickets({ params }: PageProps<"/clubs/[slug]/tickets">) {
+  await connection(); // per-request data
   const club = await loadSiteClub((await params).slug);
   if (!club) notFound();
   const events = await getTicketEvents(club.id);

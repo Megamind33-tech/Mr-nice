@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PlayerCard, Wrap, href } from "@/components/club-site/blocks";
@@ -7,6 +8,7 @@ import { getPublicSquad } from "@/lib/data";
 import { loadSiteClub } from "@/lib/site-club";
 
 export default async function TeamPage({ params, searchParams }: PageProps<"/clubs/[slug]/team">) {
+  await connection(); // per-request data
   const club = await loadSiteClub((await params).slug);
   if (!club) notFound();
   const team = ((await searchParams).team as string) || "first";

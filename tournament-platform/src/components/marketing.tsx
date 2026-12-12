@@ -98,8 +98,8 @@ export function MkHeader() {
           <Suspense fallback={<Guest />}><Auth /></Suspense>
         </div>
       </div>
-      <nav className="flex gap-5 overflow-x-auto border-t border-white/10 px-5 py-2 text-sm lg:hidden" aria-label="Mobile">
-        {[["Clips", "/feed"], ["Videos", "/videos"], ["Matches", "/matches"], ["Clubs", "/clubs"], ["Live", "/live"], ["Player market", "/players"], ["Tournaments", "/tournaments"], ["Sign in", "/login"]].map(([n, h]) => <Link key={n} href={h} className="whitespace-nowrap text-white/80">{n}</Link>)}
+      <nav className="flex gap-1 overflow-x-auto border-t border-white/10 px-3 text-sm lg:hidden" aria-label="Mobile">
+        {[["Clips", "/feed"], ["Videos", "/videos"], ["Matches", "/matches"], ["Clubs", "/clubs"], ["Live", "/live"], ["Player market", "/players"], ["Tournaments", "/tournaments"], ["Marketplace", "/market"]].map(([n, h]) => <Link key={n} href={h} className="flex min-h-11 items-center whitespace-nowrap px-2 text-white/80 hover:text-white">{n}</Link>)}
       </nav>
     </header>
   );
@@ -146,7 +146,7 @@ export function MkFooter() {
         <div><MkLogo /><p className="mt-4 max-w-xs text-sm text-white/55">Free websites, a video-backed player market, live streaming and tournaments for every football club.</p></div>
         {COLS.map(([h, items]) => (
           <div key={h}><h3 className="text-sm font-semibold text-[#c9f53b]">{h}</h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-white/70">{items.map(([n, l]) => <li key={n}><Link href={l} className="hover:text-white">{n}</Link></li>)}</ul></div>
+            <ul className="mt-3 text-sm text-white/70">{items.map(([n, l]) => <li key={n}><Link href={l} className="inline-flex min-h-9 items-center hover:text-white">{n}</Link></li>)}</ul></div>
         ))}
       </div>
       <div className="border-t border-white/10 py-5 text-center text-xs text-white/45">© 2027 {BRAND.name} (working name). Photography via Pexels. Preview cards on this page show layout only, not real data.</div>

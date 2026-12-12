@@ -104,9 +104,9 @@ export function Bars({ data, label, height = 120 }: { data: { label: string; val
     <div role="img" aria-label={`${label}: ${data.map((d) => `${d.title ?? d.label} ${d.value}`).join(", ")}`} className="flex items-end gap-1.5" style={{ height: height + 36 }}>
       {data.map((d, i) => (
         <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${d.title ?? d.label}: ${d.value}`}>
-          <span className="text-[10px] tabular-nums text-black/55">{d.value || ""}</span>
+          <span className="text-[11px] tabular-nums text-black/55">{d.value || ""}</span>
           <div className="w-full max-w-10 rounded-t bg-[#14160f]" style={{ height: Math.max(d.value ? 3 : 1, (d.value / top) * height), opacity: d.value ? 1 : 0.12 }} />
-          <span className="truncate text-[10px] text-black/50">{d.label}</span>
+          <span className="truncate text-[11px] text-black/50">{d.label}</span>
         </div>))}
     </div>
   );

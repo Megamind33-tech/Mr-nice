@@ -7,7 +7,7 @@ export function ReportButton({ type, id, className = "" }: { type: "club" | "pla
   const [state, action, pending] = useActionState(reportTarget.bind(null, type, id), undefined);
   return (
     <details className={`group text-sm ${className}`}>
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 underline-offset-2 hover:underline"><Flag className="size-3.5" /> {type === "comment" ? "Report" : type === "match" ? "Report this footage" : "Report"}</summary>
+      <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 underline-offset-2 hover:underline"><Flag className="size-3.5" /> {type === "comment" ? "Report" : type === "match" ? "Report this footage" : "Report"}</summary>
       <div className="mt-2 w-72 border border-black/15 bg-[#f4f5ef] p-4 text-black">
         {state?.values?.sent ? <p role="status">Thank you. Our team will review this report.</p> : (
           <form action={action} className="grid gap-3">

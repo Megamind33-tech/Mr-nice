@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,6 +8,7 @@ import { getPost } from "@/lib/site-data";
 import { loadSiteClub } from "@/lib/site-club";
 
 export default async function Story({ params }: PageProps<"/clubs/[slug]/news/[id]">) {
+  await connection(); // per-request data
   const { slug, id } = await params;
   const club = await loadSiteClub(slug);
   if (!club) notFound();

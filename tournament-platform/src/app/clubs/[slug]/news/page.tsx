@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { NewsCard, Wrap } from "@/components/club-site/blocks";
 import { PageHero } from "@/components/club-site/shell";
@@ -5,6 +6,7 @@ import { getPosts } from "@/lib/site-data";
 import { loadSiteClub } from "@/lib/site-club";
 
 export default async function News({ params }: PageProps<"/clubs/[slug]/news">) {
+  await connection(); // per-request data
   const club = await loadSiteClub((await params).slug);
   if (!club) notFound();
   const posts = await getPosts(club.id, 60);

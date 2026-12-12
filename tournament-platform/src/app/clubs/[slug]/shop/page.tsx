@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { ProductCard, Wrap } from "@/components/club-site/blocks";
 import { PageHero } from "@/components/club-site/shell";
@@ -5,6 +6,7 @@ import { getProducts } from "@/lib/site-data";
 import { loadSiteClub } from "@/lib/site-club";
 
 export default async function Shop({ params }: PageProps<"/clubs/[slug]/shop">) {
+  await connection(); // per-request data
   const club = await loadSiteClub((await params).slug);
   if (!club) notFound();
   const products = await getProducts(club.id);

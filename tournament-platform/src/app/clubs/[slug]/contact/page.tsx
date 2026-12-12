@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { D, Wrap } from "@/components/club-site/blocks";
 import { PageHero } from "@/components/club-site/shell";
@@ -6,6 +7,7 @@ import { ratingOf } from "@/lib/elo";
 import { loadSiteClub } from "@/lib/site-club";
 
 export default async function Contact({ params }: PageProps<"/clubs/[slug]/contact">) {
+  await connection(); // per-request data
   const club = await loadSiteClub((await params).slug);
   if (!club) notFound();
   const elo = await ratingOf(club.id);

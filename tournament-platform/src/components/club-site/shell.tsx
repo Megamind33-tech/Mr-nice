@@ -74,7 +74,7 @@ function Header({ club, skin }: { club: SiteClub; skin: SkinId }) {
 function Footer({ club, skin }: { club: SiteClub; skin: SkinId }) {
   const bg = skin === "broadcast" ? "color-mix(in srgb, var(--ground) 55%, #000)" : skin === "clean" || skin === "pitch" ? "#0b0b0f" : "#0a0a0a";
   const col = (title: string, items: [string, string][]) => (
-    <div><h3 style={D(skin)} className="mb-3 border-b-2 pb-2 text-xl" >{title}</h3><ul className="space-y-1.5 text-sm text-white/75">{items.map(([p, l]) => <li key={l}><Link href={href(club, p)} className="hover:text-white">{l}</Link></li>)}</ul></div>
+    <div><h3 style={D(skin)} className="mb-3 border-b-2 pb-2 text-xl" >{title}</h3><ul className="text-sm text-white/75">{items.map(([p, l]) => <li key={l}><Link href={href(club, p)} className="inline-flex min-h-9 items-center hover:text-white">{l}</Link></li>)}</ul></div>
   );
   return (
     <footer style={{ background: bg, color: "#fff" }}>

@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { CheckoutForm } from "@/components/club-site/checkout";
 import { D, Wrap } from "@/components/club-site/blocks";
@@ -7,6 +8,7 @@ import { getTicketEvent, money } from "@/lib/site-data";
 import { loadSiteClub } from "@/lib/site-club";
 
 export default async function Buy({ params }: PageProps<"/clubs/[slug]/tickets/[id]">) {
+  await connection(); // per-request data
   const { slug, id } = await params;
   const club = await loadSiteClub(slug);
   if (!club) notFound();

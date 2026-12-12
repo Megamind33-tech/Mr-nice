@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 /* eslint-disable @next/next/no-img-element */
 import { notFound } from "next/navigation";
 import { CheckoutForm } from "@/components/club-site/checkout";
@@ -8,6 +9,7 @@ import { getCampaigns, money } from "@/lib/site-data";
 import { loadSiteClub } from "@/lib/site-club";
 
 export default async function Support({ params }: PageProps<"/clubs/[slug]/support">) {
+  await connection(); // per-request data
   const club = await loadSiteClub((await params).slug);
   if (!club) notFound();
   const campaigns = await getCampaigns(club.id);

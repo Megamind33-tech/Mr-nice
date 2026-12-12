@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { ActiveSelection, Canvas, Circle, FabricImage, FabricObject, Gradient, Group, IText, Polygon, Rect, Shadow, Triangle } from "fabric";
 import { ArrowDown, ArrowUp, ChevronsDown, ChevronsUp, Copy, Eye, EyeOff, FlipHorizontal, Image as ImageIcon, Lock, Redo2, Trash2, Type, Undo2, Unlock } from "lucide-react";
@@ -19,6 +19,7 @@ export type StudioInit = { name: string; garment: string; neck: Neck; trim: stri
 
 const FONTS = Object.keys(KIT_FONTS);
 const NECK_LABEL: Record<Neck, string> = { crew: "Round neck", vneck: "V-neck", scoop: "Scoop neck" };
+const noop = () => () => {};
 const uid = () => (crypto.randomUUID?.() ?? String(Math.random())).slice(0, 8);
 const btn = "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-black/15 bg-white px-2.5 text-xs font-semibold text-black/80 hover:border-black/40 disabled:opacity-40";
 const icon = "inline-flex size-8 items-center justify-center rounded-md border border-black/15 bg-white text-black/75 hover:border-black/40 disabled:opacity-40";
@@ -38,6 +39,8 @@ const hexOf = (f: unknown) => (typeof f === "string" && /^#[0-9a-f]{6}$/i.test(f
 export function Studio({ id, init, crestKey }: { id: string | null; init: StudioInit; crestKey: string | null }) {
   const router = useRouter();
   const wrap = useRef<HTMLDivElement>(null), el = useRef<HTMLCanvasElement>(null), fc = useRef<Canvas | null>(null), preview = useRef<Preview3DHandle>(null);
+  // The 3D preview needs a canvas, which only exists in the browser: render it after hydration so the server's HTML matches.
+  const hydrated = useSyncExternalStore(noop, () => true, () => false);
   const [tex] = useState(() => { if (typeof document === "undefined") return null; const c = document.createElement("canvas"); c.width = c.height = 1024; return c; });
   const [name, setName] = useState(init.name);
   const [garmentId, setGarmentId] = useState(init.garment);
@@ -305,7 +308,7 @@ export function Studio({ id, init, crestKey }: { id: string | null; init: Studio
       {/* Right: 3D, selection, layers */}
       <aside className="order-3 grid content-start gap-4">
         <section className="overflow-hidden rounded-lg border border-black/10 bg-gradient-to-b from-white to-[#e7e9e2]">
-          {tex && <Preview3D ref={preview} garment={garment} neck={neck} trim={trim} texture={tex} className="aspect-square w-full" />}
+          {hydrated && tex && <Preview3D ref={preview} garment={garment} neck={neck} trim={trim} texture={tex} className="aspect-square w-full" />}
         </section>
         <section className="rounded-lg border border-black/10 bg-white p-3">
           <span className={label}>{sel ? (isBase ? "Base colour" : sel instanceof ActiveSelection ? `${sel.getObjects().length} selected` : (sel as Obj).name ?? "Selected") : "Selection"}</span>

@@ -35,8 +35,8 @@ async function Body({ searchParams }: { searchParams: PageProps<"/market">["sear
   const tabs: [string, string][] = [["merch", "Merch"], ["services", "Services"], ["gear", "Second-hand gear"]];
   return (
     <>
-      <nav aria-label="Marketplace sections" className="mt-8 flex gap-2 border-b border-black/10">{tabs.map(([k, l]) => (
-        <Link key={k} href={`/market?tab=${k}`} aria-current={tab === k ? "page" : undefined} className={`-mb-px border-b-2 px-3 py-2 font-semibold ${tab === k ? "border-black" : "border-transparent text-black/55 hover:text-black"}`}>{l}</Link>))}</nav>
+      <nav aria-label="Marketplace sections" className="mt-8 flex gap-2 overflow-x-auto border-b border-black/10">{tabs.map(([k, l]) => (
+        <Link key={k} href={`/market?tab=${k}`} aria-current={tab === k ? "page" : undefined} className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 font-semibold ${tab === k ? "border-black" : "border-transparent text-black/55 hover:text-black"}`}>{l}</Link>))}</nav>
       <form className="mt-4 flex flex-wrap gap-2" role="search"><input type="hidden" name="tab" value={tab} />
         <label className="sr-only" htmlFor="mq">Search</label><input id="mq" name="q" defaultValue={q} placeholder="Search" className="rounded-md border border-black/15 bg-white px-3 py-2 text-sm" />
         {tab !== "merch" && <><label className="sr-only" htmlFor="mc">Category</label><select id="mc" name="category" defaultValue={category} className="rounded-md border border-black/15 bg-white px-3 py-2 text-sm"><option value="">All categories</option>{Object.entries(cats).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>

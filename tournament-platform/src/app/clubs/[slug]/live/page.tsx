@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { LiveCard } from "@/components/live-card";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -7,6 +8,7 @@ import { getLiveFeed } from "@/lib/site-data";
 import { loadSiteClub } from "@/lib/site-club";
 
 export default async function ClubLive({ params }: PageProps<"/clubs/[slug]/live">) {
+  await connection(); // per-request data
   const club = await loadSiteClub((await params).slug);
   if (!club) notFound();
   const [live, soon, done] = await Promise.all([getLiveFeed("live", 6, club.id), getLiveFeed("scheduled", 6, club.id), getLiveFeed("ended", 9, club.id)]);

@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 /* eslint-disable @next/next/no-img-element */
 import { Shirt } from "lucide-react";
 import { notFound } from "next/navigation";
@@ -7,6 +8,7 @@ import { getProduct, money } from "@/lib/site-data";
 import { loadSiteClub } from "@/lib/site-club";
 
 export default async function Product({ params }: PageProps<"/clubs/[slug]/shop/[id]">) {
+  await connection(); // per-request data
   const { slug, id } = await params;
   const club = await loadSiteClub(slug);
   if (!club) notFound();

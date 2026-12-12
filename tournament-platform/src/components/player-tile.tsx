@@ -32,5 +32,5 @@ export function PlayerTile({ p, rank }: { p: RankedPlayer; rank?: number }) {
 }
 
 function Stat({ v, l, hot }: { v: number | string; l: string; hot?: boolean }) {
-  return <div><div className={`display text-2xl ${hot ? "text-[#00ff85]" : ""}`}>{v}</div><div className="text-[10px] font-bold uppercase tracking-widest text-white/45">{l}</div></div>;
+  return <div><div className={`display text-2xl ${hot ? "text-[#00ff85]" : ""}`}>{v}</div><div className="text-[11px] font-bold uppercase tracking-widest text-white/45">{l}</div></div>;
 }

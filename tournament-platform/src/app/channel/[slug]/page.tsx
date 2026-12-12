@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 /* eslint-disable @next/next/no-img-element */
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -27,6 +28,7 @@ export default function Channel(props: Props) {
 }
 
 async function Body({ params, searchParams }: Props) {
+  await connection(); // per-request data
   const { slug } = await params; const sp = await searchParams;
   const club = await clubBySlug(slug);
   if (!club) notFound();
@@ -57,6 +59,7 @@ async function Body({ params, searchParams }: Props) {
 }
 
 async function Videos({ clubId, slug, sort }: { clubId: string; slug: string; sort: "new" | "top" }) {
+  await connection(); // per-request data
   const videos = await listVideos({ clubId, sort, limit: 48 });
   const chip = (on: boolean) => cn("rounded-lg px-4 py-1.5 text-sm font-semibold", on ? "bg-black text-white" : "bg-[#f4f5ef] hover:bg-black/10");
   return (
@@ -68,6 +71,7 @@ async function Videos({ clubId, slug, sort }: { clubId: string; slug: string; so
 }
 
 async function Matches({ clubId }: { clubId: string }) {
+  await connection(); // per-request data
   const ms = await listMatches({ clubId, limit: 50 });
   return <div className="py-8">{ms.length ? <ul className="divide-y divide-black/10 rounded-2xl border border-black/10">{ms.map((m) => <MatchRow key={m.id} m={m} />)}</ul> : <p className="rounded-2xl border border-dashed border-black/25 p-12 text-center text-black/60">No matches posted yet.</p>}</div>;
 }

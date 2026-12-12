@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -24,6 +25,7 @@ import { CLIP_MAX_SEC, CLIP_MIN_SEC, formatTime } from "@/lib/clip-rules";
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; c?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  await connection(); // per-request data
   const v = await getVideo((await params).id);
   return { title: v ? `${videoTitle(v)} | ${BRAND.name}` : `Video | ${BRAND.name}` };
 }
@@ -38,6 +40,7 @@ export default function WatchPage({ params, searchParams }: Props) {
 }
 
 async function Watch({ params, searchParams }: Props) {
+  await connection(); // per-request data
   const { id } = await params;
   const sp = await searchParams;
   const startAt = Math.max(0, Math.min(Number(sp.t) || 0, 6 * 3600));
@@ -94,7 +97,7 @@ async function Watch({ params, searchParams }: Props) {
 
         <section className="mt-8" aria-label="Comments">
           <div className="mb-4 flex items-center gap-5"><h2 className="mk-h text-xl">{commentCount} comment{commentCount === 1 ? "" : "s"}</h2>
-            <nav className="flex gap-3 text-sm" aria-label="Sort comments"><Link href={`/watch/${v.id}`} className={csort === "new" ? "font-semibold underline" : "text-black/55 hover:text-black"}>Newest</Link><Link href={`/watch/${v.id}?c=top`} className={csort === "top" ? "font-semibold underline" : "text-black/55 hover:text-black"}>Top</Link></nav></div>
+            <nav className="flex gap-1 text-sm" aria-label="Sort comments"><Link href={`/watch/${v.id}`} className={`inline-flex min-h-9 items-center px-2 ${csort === "new" ? "font-semibold underline" : "text-black/55 hover:text-black"}`}>Newest</Link><Link href={`/watch/${v.id}?c=top`} className={`inline-flex min-h-9 items-center px-2 ${csort === "top" ? "font-semibold underline" : "text-black/55 hover:text-black"}`}>Top</Link></nav></div>
           {user ? <CommentForm videoId={v.id} /> : <p className="mb-6 rounded-xl bg-[#f4f5ef] px-4 py-3 text-sm"><Link href="/login" className="font-semibold underline">Sign in</Link> or <Link href="/register" className="font-semibold underline">register your club free</Link> to comment.</p>}
           <Comments comments={comments} videoId={v.id} viewerId={user?.id} videoOwnerId={myClub?.id === v.clubId ? user?.id : undefined} />
         </section>
@@ -111,6 +114,7 @@ async function Watch({ params, searchParams }: Props) {
 
 /** For the club that posted the video: cut a 5 to 60 second clip for the feed and tag players. */
 async function ClipMaker({ videoId, clubId, startAt }: { videoId: string; clubId: string; startAt: number }) {
+  await connection(); // per-request data
   const squad = await getSquad(clubId);
   return (
     <details className="mt-6 rounded-2xl border border-black/10 p-5">
@@ -133,6 +137,7 @@ async function ClipMaker({ videoId, clubId, startAt }: { videoId: string; clubId
 }
 
 async function ClipStrip({ videoId, own }: { videoId: string; own: boolean }) {
+  await connection(); // per-request data
   const clips = await getVideoClips(videoId, own);
   if (!clips.length) return null;
   return (
