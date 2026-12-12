@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
@@ -49,7 +50,7 @@ export default async function Squad({ searchParams }: PageProps<"/dashboard/squa
                   return (
                     <tr key={p.id} className="align-middle hover:bg-black/[0.015]">
                       <td className="px-4 py-2"><div className="flex items-center gap-3"><PlayerPhotoButton playerId={p.id} current={p.photoKey} name={p.name} />
-                        <div className="min-w-0"><p className="truncate font-semibold">{p.name}</p><p className="text-xs text-black/55">{POS[p.position] ?? p.position}</p>
+                        <div className="min-w-0"><Link href={`/players/${p.id}`} target="_blank" className="block truncate font-semibold hover:underline">{p.name}</Link><p className="text-xs text-black/55">{POS[p.position] ?? p.position}</p>
                           {hidden && <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-amber-800"><EyeOff className="size-3" />Hidden until a guardian consents</p>}</div></div></td>
                       <td className="px-3 py-2 font-semibold tabular-nums">{p.shirtNumber ?? "-"}</td>
                       <td className="px-3 py-2 tabular-nums">{age}</td>

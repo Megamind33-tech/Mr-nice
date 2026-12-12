@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
 import { Bell, Clapperboard, MessageCircle, Newspaper } from "lucide-react";
-import { SiteHeader } from "@/components/site-header";
+import { PageHead } from "@/components/workspace/ui";
 import { getDb, schema } from "@/db";
 import { getUser } from "@/lib/auth";
 import { markAllRead, openNotification, setEmailNotifications } from "@/app/actions/notifications";
@@ -15,13 +15,10 @@ export const metadata: Metadata = { title: `Notifications | ${BRAND.name}` };
 
 export default function Page() {
   return (
-    <div className="min-h-screen bg-white text-black">
-      <SiteHeader />
-      <main className="mx-auto max-w-3xl px-5 py-10">
-        <h1 className="mk-h text-5xl">Notifications</h1>
-        <Suspense fallback={<p className="mt-8 text-black/60">Loading...</p>}><List /></Suspense>
-      </main>
-    </div>
+    <>
+      <PageHead title="Notifications" />
+      <Suspense fallback={<p className="text-sm text-black/60">Loading...</p>}><List /></Suspense>
+    </>
   );
 }
 

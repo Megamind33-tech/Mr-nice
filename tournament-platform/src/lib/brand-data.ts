@@ -34,7 +34,7 @@ export async function myWorkspaces(userId: string): Promise<Workspace[]> {
     ...orgs.map((o) => ({ kind: "org" as const, name: o.name, href: `/org/${o.slug}`, sub: "Association" })),
     ...clubs.map((c) => ({ kind: "club" as const, name: c.name, href: "/dashboard", sub: "Club" })),
     ...player.map((p) => ({ kind: "player" as const, name: p.name, href: "/player", sub: "Player" })),
-    { kind: "fan", name: "My home", href: "/feed", sub: "Fan" },
+    { kind: "fan", name: "My home", href: "/me", sub: "Fan" },
   ];
 }
 

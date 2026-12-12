@@ -285,6 +285,8 @@ export const orders = pgTable("orders", {
   currency: text("currency").notNull(),
   buyerName: text("buyer_name").notNull(),
   buyerEmail: text("buyer_email").notNull(),
+  /** The signed-in account that placed the order, so it shows in that fan's home. Null for guests. */
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
   buyerPhone: text("buyer_phone"),
   note: text("note"),
   status: text("status").notNull().default("requested"), // requested | paid | fulfilled | cancelled

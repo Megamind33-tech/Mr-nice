@@ -7,6 +7,7 @@ import { notifyFollowers } from "@/lib/notify";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { requireClub } from "@/lib/guard";
+import { getUser } from "@/lib/auth";
 import { rawValues } from "@/lib/form";
 import { toCents } from "@/lib/site-data";
 import { sendEmail } from "@/lib/email";
@@ -135,8 +136,9 @@ export async function placeOrder(clubId: string, kind: "product" | "ticket" | "d
     if (!/^\d+(\.\d{1,2})?$/.test(raw) || Number(raw) < 1 || Number(raw) > 100000) return fail("Enter a donation amount, for example 10.");
     name = c ? `Donation: ${c.title}` : "Donation to the club"; amount = toCents(raw); refId = c?.id ?? null;
   }
+  const user = await getUser();
   const [row] = await db.insert(S.orders).values({
-    clubId, kind, itemId: refId, itemName: name, size, quantity: kind === "donation" ? 1 : qty, amountCents: amount, currency: club.currency,
+    userId: user?.id ?? null, clubId, kind, itemId: refId, itemName: name, size, quantity: kind === "donation" ? 1 : qty, amountCents: amount, currency: club.currency,
     buyerName: b.data.name, buyerEmail: b.data.email, buyerPhone: b.data.phone || null, note: b.data.note || null,
   }).returning({ id: S.orders.id });
   const ref = row.id.slice(0, 8).toUpperCase();

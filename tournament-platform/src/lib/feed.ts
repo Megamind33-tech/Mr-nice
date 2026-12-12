@@ -73,3 +73,17 @@ export async function getPlayerFeedClips(playerId: string, userId: string | null
 export async function getVideoClips(videoId: string, own = false) {
   return hydrate(await query([eq(S.clips.videoId, videoId)], [desc(S.clips.createdAt)], 50, own), null);
 }
+
+/** Newest public clips from clubs the viewer follows or showing players they follow. */
+export async function getFollowingClips(userId: string, limit = 12) {
+  const rows = await query([sql`(exists (select 1 from ${S.clubSubscriptions} s where s.club_id = ${S.clips.clubId} and s.user_id = ${userId}::uuid)
+    or exists (select 1 from ${S.clipPlayers} cp join ${S.playerFollows} f on f.player_id = cp.player_id where cp.clip_id = ${S.clips.id} and f.user_id = ${userId}::uuid))`], [desc(S.clips.createdAt)], limit);
+  return hydrate(rows, userId);
+}
+
+/** Public clips the viewer liked, newest like first. */
+export async function getLikedClips(userId: string, limit = 60) {
+  const rows = await query([sql`exists (select 1 from ${S.clipLikes} l where l.clip_id = ${S.clips.id} and l.user_id = ${userId}::uuid)`],
+    [sql`(select l.created_at from ${S.clipLikes} l where l.clip_id = ${S.clips.id} and l.user_id = ${userId}::uuid) desc`], limit);
+  return hydrate(rows, userId);
+}
