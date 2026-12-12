@@ -5,7 +5,8 @@ import { eq } from "drizzle-orm";
 import { ArrowLeft, Radio } from "lucide-react";
 import { getDb, schema as S } from "@/db";
 import { getUser } from "@/lib/auth";
-import { roomInfo, roomMessages } from "@/lib/lounge-data";
+import { canEnter, roomInfo, roomMessages } from "@/lib/lounge-data";
+import { TIER_ROOMS } from "@/lib/lounge-rules";
 import { fanTiers } from "@/lib/billing/server";
 import { parseRoom, slugToKey } from "@/lib/lounge-rules";
 import { deleteLounge } from "@/app/actions/lounge";
@@ -23,6 +24,16 @@ export default async function Room({ params }: PageProps<"/lounge/[room]">) {
   const info = await roomInfo(key);
   if (!info) return <div className="mx-auto max-w-3xl px-4 py-16"><h1 className="text-2xl font-bold">This lounge is closed</h1><p className="mt-2 text-white/60">It may have been removed. <Link href="/lounge" className="underline">See all lounges</Link></p></div>;
   const user = await getUser();
+  if (info.tier && !(await canEnter(key, user?.id ?? null))) {
+    const t = TIER_ROOMS[info.tier];
+    return <div className="mx-auto max-w-3xl px-4 py-16 md:px-6"><Link href="/lounge" className="text-sm text-white/60 underline">All lounges</Link>
+      <h1 className="mt-4 font-[family-name:var(--font-display)] text-4xl font-bold">{t.title}</h1>
+      <p className="mt-3 max-w-md text-white/70">A members-only room for fans on {t.planName}{info.tier === "vip" ? "" : " or a higher plan"}. Members back the game and get a supporter badge next to their name.</p>
+      <div className="mt-6 flex flex-wrap gap-3">{user ? <Link href={`/billing/checkout?plan=${t.plan}&country=ZM`} className="inline-flex h-11 items-center rounded-full bg-[#c9f53b] px-5 font-semibold text-black">Join with {t.planName}</Link>
+        : <Link href={`/login?next=/lounge/tier-${info.tier}`} className="inline-flex h-11 items-center rounded-full bg-[#c9f53b] px-5 font-semibold text-black">Sign in</Link>}
+        <Link href="/pricing#fans" className="inline-flex h-11 items-center rounded-full bg-white/10 px-5 font-semibold">Compare fan plans</Link></div>
+      <p className="mt-6 text-xs text-white/45">Fan plans are for people aged 18 and over. The free lounges stay free.</p></div>;
+  }
   const [messages, me] = await Promise.all([
     roomMessages(key),
     user ? (await getDb()).select({ name: S.users.displayName }).from(S.users).where(eq(S.users.id, user.id)).then((r) => r[0]) : null,

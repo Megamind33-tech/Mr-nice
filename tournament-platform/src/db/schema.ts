@@ -1726,5 +1726,5 @@ export const loungeMessages = pgTable("lounge_messages", {
 }, (t) => [
   index("lounge_messages_room_idx").on(t.room, t.createdAt),
   check("lounge_messages_body_chk", sql`char_length(${t.body}) between 1 and 280`),
-  check("lounge_messages_room_chk", sql`${t.room} = 'gsn' or ${t.room} ~ '^(club|live):[0-9a-f-]{36}$'`),
+  check("lounge_messages_room_chk", sql`${t.room} = 'gsn' or ${t.room} ~ '^(club|live):[0-9a-f-]{36}$' or ${t.room} in ('tier:plus','tier:premium','tier:vip')`),
 ]);

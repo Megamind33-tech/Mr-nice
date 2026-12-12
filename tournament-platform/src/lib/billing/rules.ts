@@ -8,6 +8,9 @@ export const FEATURES = {
   "fan.badge_plus": { audience: "fan", name: "Plus supporter badge", body: "Shown next to your name in the Fan Lounge." },
   "fan.badge_premium": { audience: "fan", name: "Premium supporter badge", body: "Shown next to your name in the Fan Lounge." },
   "fan.badge_vip": { audience: "fan", name: "VIP supporter badge", body: "Shown next to your name in the Fan Lounge." },
+  "fan.lounge_plus": { audience: "fan", name: "Supporters Lounge", body: "A members-only room in the Fan Lounge." },
+  "fan.lounge_premium": { audience: "fan", name: "Premium Lounge", body: "A smaller members-only room for Premium and VIP fans." },
+  "fan.lounge_vip": { audience: "fan", name: "VIP Lounge", body: "The VIP-only room." },
   "club.featured": { audience: "club", name: "Featured for sponsors", body: "A Featured badge, and your club is listed first when brands search for clubs." },
 } as const;
 export type Feature = keyof typeof FEATURES;

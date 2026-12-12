@@ -20,3 +20,14 @@ test("display names and messages are checked", () => {
   assert.ok(cleanMessage("x".repeat(281)).error);
   assert.equal(cleanMessage(" goal! ").body, "goal!");
 });
+import { mayEnter, parseRoom as parseRoom2, roomSlug as roomSlug2, slugToKey as slugToKey2 } from "../src/lib/lounge-rules.ts";
+
+test("paid rooms: tier keys parse, round-trip through URLs, and need the plan feature", () => {
+  assert.deepEqual(parseRoom2("tier:vip"), { kind: "tier", id: "vip" });
+  assert.equal(parseRoom2("tier:gold"), null);
+  assert.equal(slugToKey2(roomSlug2("tier:premium")), "tier:premium");
+  const vip = parseRoom2("tier:vip")!, plus = parseRoom2("tier:plus")!;
+  assert.equal(mayEnter(vip, new Set(["fan.lounge_plus", "fan.lounge_premium"])), false);
+  assert.equal(mayEnter(plus, new Set(["fan.lounge_plus"])), true);
+  assert.equal(mayEnter(parseRoom2("gsn")!, new Set()), true, "free rooms stay free");
+});

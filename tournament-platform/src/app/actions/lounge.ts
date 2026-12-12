@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getDb, schema as S } from "@/db";
 import { getUser } from "@/lib/auth";
 import { tooMany } from "@/lib/rate";
-import { roomInfo } from "@/lib/lounge-data";
+import { canEnter, roomInfo } from "@/lib/lounge-data";
 import { cleanDisplayName, cleanMessage, roomSlug } from "@/lib/lounge-rules";
 import type { FormState } from "./auth";
 
@@ -26,6 +26,7 @@ export async function postLounge(room: string, _p: FormState, fd: FormData): Pro
   if (!me?.name) return { error: "Choose your lounge name first." };
   const info = await roomInfo(room);
   if (!info) return { error: "This lounge is closed." };
+  if (!(await canEnter(room, user.id))) return { error: "This lounge is for members of a fan plan. See Plans to join." };
   const { body, error } = cleanMessage(String(fd.get("body") ?? ""));
   if (error) return { error };
   if (await tooMany(`lounge:${user.id}`, 20, 6e5)) return { error: "You are posting very quickly. Wait a few minutes.", values: { body: body! } };

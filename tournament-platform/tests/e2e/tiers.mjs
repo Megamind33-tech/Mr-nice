@@ -54,6 +54,26 @@ await step("buy Fan Plus and get the badge", async () => {
   check("a paid Fan Plus shows a Plus supporter badge in the Fan Lounge", badge > 0 && (await row.count()) > 0);
 });
 
+await step("paid lounges follow the plan", async () => {
+  at = "member"; await fan.goto(`${B}/lounge/tier-plus`); await settle(fan);
+  const inPlus = await fan.locator("[name=body]").count();
+  await fan.locator("[name=body]").fill(`Members only ${tag}`); await fan.getByRole("button", { name: "Send" }).click();
+  await fan.getByText(`Members only ${tag}`).waitFor({ timeout: 10000 });
+  await fan.goto(`${B}/lounge/tier-premium`); await settle(fan);
+  const premiumLocked = (await fan.getByText("Join with Fan Premium").count()) > 0 && !(await fan.locator("[name=body]").count());
+  at = "index"; await fan.goto(`${B}/lounge`); await settle(fan);
+  const idx = await fan.locator("main, body").first().innerText();
+  at = "outsider";
+  const other = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await other.goto(`${B}/signup?next=/lounge/tier-plus`);
+  { const f = formWith(other, "[name=password]"); await f.locator("[name=email]").fill(`free-${tag}@example.test`); await f.locator("[name=password]").fill("password123"); await f.locator("button[type=submit]").click(); await other.waitForURL((u) => new URL(u).pathname === "/lounge/tier-plus", { timeout: 40000 }); }
+  await settle(other);
+  const t = await other.locator("body").innerText();
+  const outsiderLocked = t.includes("Join with Fan Plus") && !t.includes(`Members only ${tag}`) && !(await other.locator("[name=body]").count());
+  check("Fan Plus opens the Supporters Lounge; Premium stays locked; a free fan sees no members' messages",
+    inPlus === 1 && premiumLocked && idx.includes("Supporters Lounge") && idx.includes("VIP Lounge") && outsiderLocked, `plus ${inPlus}, premium locked ${premiumLocked}, outsider locked ${outsiderLocked}`);
+});
+
 await step("one fan plan at a time", async () => {
   await buy("fan_vip", true); await fan.waitForTimeout(1500);
   check("a second fan plan waits until the first ends", /You already have Fan Plus until/.test(await fan.locator("main").innerText()));
