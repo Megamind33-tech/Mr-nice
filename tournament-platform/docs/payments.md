@@ -52,3 +52,25 @@ Money is always stored as integers in minor units (ngwee, cents).
 - Players under 18 (by their date of birth) cannot pay. A parent or guardian arranges it with the club.
 - Safety, reporting and account security are never paid features. A plan never promises selection, a contract or a sponsorship.
 - Prices are never edited in place. A new price replaces the old one, and past payments keep theirs.
+
+# Jersey printing
+
+Clubs design jerseys at `/dashboard/kit` and send print orders to a local print shop. Printing is paid **directly to the printer**, outside the platform.
+
+- **Print shops** are added by an admin at `/admin/printers`. Each shop gets a private link (`/printer/<token>`) with no account. The link shows only that shop's orders, and only once they have been sent. An admin can turn a shop off or issue a new link.
+- **Order flow:**
+  1. The club builds a draft, adding names, numbers and sizes by hand or from its first-team squad.
+  2. The club presses **Send to printer**, which freezes a copy of the design.
+  3. The printer sends a price, or declines the order.
+  4. The club accepts the price.
+  5. The printer marks the order printing, then ready.
+  6. The club marks it collected.
+
+  Each side can make only its own moves (`lib/kit/rules.ts`). Every change is recorded in the order's history, and the club is notified of each printer update.
+- **Print files** (`/api/kit/<order>/…`):
+  - `front.svg` and one back per shirt in `backs.zip`, drawn at 60 × 66 cm;
+  - `sheet.csv` with the shirt list.
+
+  They open for the club's owner or admins, or for the order's printer with its token.
+- **Printer emails:** the printer is emailed when an order is sent, accepted or cancelled, if `RESEND_API_KEY` and `EMAIL_FROM` are set.
+- **Fonts:** text in the files uses Arial Black. Printers usually set names and numbers in their own team font.

@@ -5,10 +5,10 @@ import { useEffect, useState } from "react";
 import {
   Bell, Briefcase, Building2, CalendarDays, ChevronsUpDown, Clapperboard, Compass, ExternalLink, FileSignature, Globe, HandCoins, Handshake, Heart, Home, Inbox, LayoutDashboard,
   LogOut, Mail, Menu, MessageSquare, Newspaper, Radio, Receipt, Settings, Shield, ShoppingBag, Star, Ticket, Trophy, User, Users, Wallet, X,
-  ClipboardCheck, ListChecks, IdCard, Layers,
+  ClipboardCheck, ListChecks, IdCard, Layers, Shirt,
 } from "lucide-react";
 
-const ICONS = { trophy: Trophy, calendar: CalendarDays, video: Clapperboard, news: Newspaper, shop: ShoppingBag, ticket: Ticket, heart: Heart, receipt: Receipt, wallet: Wallet, handshake: Handshake, coins: HandCoins, mail: Mail, globe: Globe, radio: Radio, message: MessageSquare, external: ExternalLink, home: Home, dashboard: LayoutDashboard, compass: Compass, star: Star, offers: FileSignature, inbox: Inbox, settings: Settings, users: Users, building: Building2, briefcase: Briefcase, shield: Shield, user: User, approvals: ClipboardCheck, results: ListChecks, idcard: IdCard, layers: Layers };
+const ICONS = { trophy: Trophy, calendar: CalendarDays, video: Clapperboard, news: Newspaper, shop: ShoppingBag, ticket: Ticket, heart: Heart, receipt: Receipt, wallet: Wallet, handshake: Handshake, coins: HandCoins, mail: Mail, globe: Globe, radio: Radio, message: MessageSquare, external: ExternalLink, home: Home, dashboard: LayoutDashboard, compass: Compass, star: Star, offers: FileSignature, inbox: Inbox, settings: Settings, users: Users, building: Building2, briefcase: Briefcase, shield: Shield, user: User, approvals: ClipboardCheck, results: ListChecks, idcard: IdCard, layers: Layers, shirt: Shirt };
 export type IconName = keyof typeof ICONS;
 export type NavItem = { href: string; label: string; icon: IconName; badge?: number; exact?: boolean; newTab?: boolean };
 export type NavGroup = { label?: string; items: NavItem[] };

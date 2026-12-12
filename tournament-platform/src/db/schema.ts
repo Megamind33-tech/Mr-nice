@@ -1135,3 +1135,83 @@ export const billingTestTransactions = pgTable("billing_test_transactions", {
   method: text("method"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+/* ----------------------------------------------------------------------------------- jersey designer */
+
+/** A club's jersey design. Colours are #rrggbb. The look is drawn from these fields by lib/kit/render.ts. */
+export const kitDesigns = pgTable("kit_designs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  pattern: text("pattern").notNull().default("plain"),
+  primary: text("primary_color").notNull(),
+  secondary: text("secondary_color").notNull(),
+  trim: text("trim_color").notNull(),
+  textColor: text("text_color").notNull(),
+  collar: text("collar").notNull().default("crew"),
+  sponsorText: text("sponsor_text"),
+  showCrest: boolean("show_crest").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [index("kit_designs_club_idx").on(t.clubId)]);
+
+/** A print shop the platform works with. It reaches its orders through a private link (token), with no account. */
+export const kitPrinters = pgTable("kit_printers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  city: text("city"),
+  country: text("country").notNull().default("ZM"),
+  email: text("email"),
+  phone: text("phone"),
+  token: text("token").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/** A print order. The design is frozen into designSnapshot when the club sends it, so later edits do not change it. */
+export const kitOrders = pgTable("kit_orders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  designId: uuid("design_id").references(() => kitDesigns.id, { onDelete: "set null" }),
+  printerId: uuid("printer_id").notNull().references(() => kitPrinters.id, { onDelete: "restrict" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("draft"),
+  designSnapshot: jsonb("design_snapshot"),
+  neededBy: date("needed_by"),
+  note: text("note"),
+  quoteMinor: integer("quote_minor"),
+  currency: text("currency").notNull().default("ZMW"),
+  printerNote: text("printer_note"),
+  submittedAt: timestamp("submitted_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  check("kit_orders_status_chk", sql`${t.status} in ('draft','submitted','quoted','accepted','printing','ready','collected','cancelled','declined')`),
+  check("kit_orders_quote_chk", sql`${t.quoteMinor} is null or ${t.quoteMinor} > 0`),
+  index("kit_orders_club_idx").on(t.clubId), index("kit_orders_printer_idx").on(t.printerId),
+]);
+
+/** One shirt (or several identical ones) on an order. */
+export const kitOrderLines = pgTable("kit_order_lines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().references(() => kitOrders.id, { onDelete: "cascade" }),
+  name: text("name"),
+  number: integer("number"),
+  size: text("size").notNull(),
+  quantity: integer("quantity").notNull().default(1),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("kit_lines_qty_chk", sql`${t.quantity} between 1 and 500`),
+  check("kit_lines_number_chk", sql`${t.number} is null or ${t.number} between 0 and 99`),
+  index("kit_lines_order_idx").on(t.orderId),
+]);
+
+/** What happened to an order, and who did it (club or printer). */
+export const kitOrderEvents = pgTable("kit_order_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  orderId: uuid("order_id").notNull().references(() => kitOrders.id, { onDelete: "cascade" }),
+  status: text("status").notNull(),
+  by: text("by").notNull(), // club | printer
+  note: text("note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("kit_events_order_idx").on(t.orderId)]);

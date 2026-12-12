@@ -7,7 +7,7 @@ import { videoIsPublic } from "@/lib/data";
 const { notifications, clubSubscriptions, users, clubs, matchVideos, matches } = schema;
 const MAX_FOLLOWERS = 2000;
 
-export async function notifyUser(userId: string, n: { kind: "comment" | "reply" | "video" | "post" | "offer" | "billing"; title: string; body?: string; href: string }) {
+export async function notifyUser(userId: string, n: { kind: "comment" | "reply" | "video" | "post" | "offer" | "billing" | "kit"; title: string; body?: string; href: string }) {
   const db = await getDb();
   await db.insert(notifications).values({ userId, kind: n.kind, title: n.title, body: n.body?.slice(0, 200) ?? null, href: n.href });
 }

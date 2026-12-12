@@ -38,6 +38,7 @@ export async function studioCounts(clubId: string) {
     squad: sql<number>`(select count(*)::int from players p where p.club_id = ${clubId})`,
     needConsent: sql<number>`(select count(*)::int from players p where p.club_id = ${clubId} and not p.guardian_consent and p.date_of_birth > current_date - interval '18 years')`,
     upcomingTickets: sql<number>`(select count(*)::int from ticket_events t where t.club_id = ${clubId} and t.starts_at > now())`,
+    kitReady: sql<number>`(select count(*)::int from kit_orders k where k.club_id = ${clubId} and k.status in ('quoted','ready','declined'))`,
   }).from(sql`(select 1) as one`);
   return r;
 }
