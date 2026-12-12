@@ -23,7 +23,7 @@ export default async function ApplyToBrand({ params, searchParams }: PageProps<"
   if (!brand || !brand.openToApplications) return (<><PageHead title="Not taking applications" crumbs={crumbs} /><Empty title="This brand is not taking applications right now" body="Look at the other brands, or wait for an offer." action={<Link href="/offers/brands" className="underline">Back to sponsors</Link>} /></>);
   const list = await sponsorableFor(user.id);
   const me = pickOwner(list, q.as);
-  if (!me) return (<><PageHead title={`Apply to ${brand.name}`} crumbs={crumbs} /><Empty title="Nothing to sponsor yet" body="Clubs and adult players can apply to brands." /></>);
+  if (!me) return (<><PageHead title={`Apply to ${brand.name}`} crumbs={crumbs} /><Empty title="Nothing to sponsor yet" body="Clubs, adult players, tournaments and association competitions can apply to brands." /></>);
   const [pkgs, fit] = await Promise.all([packagesOf(me, true), fitProfile(me)]);
   const pkg = pkgs.find((p) => p.id === q.package);
   const reasons = brandFit(brand, fit);

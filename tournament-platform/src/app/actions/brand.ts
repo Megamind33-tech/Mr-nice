@@ -6,14 +6,14 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb, schema as S } from "@/db";
 import { createSession, getUser, hashPassword } from "@/lib/auth";
-import { brandFor, offerFor, offerTarget } from "@/lib/brand-data";
+import { brandFor, offerFor, offerTarget, targetValues } from "@/lib/brand-data";
 import { recipientsOf } from "@/lib/sponsorship-data";
 import { rawValues } from "@/lib/form";
 import { notifyUser } from "@/lib/notify";
 import { clientIp, tooMany } from "@/lib/rate";
 import { money, toCents } from "@/lib/site-data";
 import { isReserved, slugify } from "@/lib/slug";
-import { brandSchema, canMoveOffer, offerSchema, placementsFit, PLACEMENTS, type OfferOrigin, type OfferStatus } from "@/lib/sponsor";
+import { brandSchema, canMoveOffer, offerSchema, placementsFit, placementsProblem, PLACEMENTS, type OfferOrigin, type OfferStatus, type TargetKind } from "@/lib/sponsor";
 import type { FormState } from "./auth";
 
 const account = z.object({
@@ -100,24 +100,24 @@ export async function toggleShortlist(slug: string, kind: "club" | "player", id:
   revalidatePath(`/brand/${slug}`, "layout");
 }
 
-export async function sendOffer(slug: string, kind: "club" | "player", targetId: string, _p: FormState, fd: FormData): Promise<FormState> {
+export async function sendOffer(slug: string, kind: TargetKind, targetId: string, _p: FormState, fd: FormData): Promise<FormState> {
   const ctx = await brandFor(slug);
   if (!ctx) return { error: "Sign in to your brand first." };
   const values = rawValues(fd);
   const parsed = offerSchema.safeParse({ ...Object.fromEntries(fd), placements: fd.getAll("placements") });
   if (!parsed.success) return { error: parsed.error.issues[0].message, values };
   const d = parsed.data;
-  if (!placementsFit(d.placements, kind)) return { error: "A player cannot carry shirt, sleeve, training kit or ground board placements. Choose what a person can do.", values };
+  if (!placementsFit(d.placements, kind)) return { error: placementsProblem(kind), values };
   const target = await offerTarget(kind, targetId);
   if (!target) return { error: "This profile is not available for sponsorship.", values };
   if (await tooMany(`offer:${ctx.brand.id}`, 40, 864e5)) return { error: "You have sent a lot of offers today. Please try again tomorrow.", values };
   const db = await getDb();
   const [o] = await db.insert(S.sponsorshipOffers).values({
-    brandId: ctx.brand.id, ...(kind === "club" ? { clubId: targetId } : { playerId: targetId }),
+    brandId: ctx.brand.id, ...targetValues(kind, targetId),
     title: d.title, placements: d.placements, brief: d.brief, amountCents: toCents(d.amount), currency: d.currency, startsOn: d.startsOn, endsOn: d.endsOn, sentBy: ctx.user.id,
   }).returning({ id: S.sponsorshipOffers.id });
   const what = d.placements.map((p) => PLACEMENTS[p]).join(", ");
-  for (const uid of await recipientsOf({ clubId: kind === "club" ? targetId : null, playerId: kind === "player" ? targetId : null }))
+  for (const uid of await recipientsOf({ clubId: null, playerId: null, ...targetValues(kind, targetId) }))
     await notifyUser(uid, { kind: "offer", title: `${ctx.brand.name} sent ${target.name} a sponsorship offer`, body: `${money(toCents(d.amount), d.currency)} · ${what}`, href: `/offers/${o.id}` });
   revalidatePath(`/brand/${slug}`, "layout");
   redirect(`/brand/${slug}/offers/${o.id}`);
@@ -133,7 +133,7 @@ export async function moveOffer(offerId: string, to: OfferStatus): Promise<FormS
     .where(and(eq(S.sponsorshipOffers.id, offerId), eq(S.sponsorshipOffers.status, offer.o.status))).returning({ id: S.sponsorshipOffers.id });
   if (!done.length) return { error: "Someone else changed this offer just now. Refresh to see its latest state." };
   await syncClubSponsor(offer.o, to);
-  const target = offer.clubName ?? offer.playerName ?? "the recipient";
+  const target = offer.clubName ?? offer.playerName ?? offer.eventName ?? "the recipient";
   const verb: Record<string, string> = { accepted: "accepted", declined: "declined", withdrawn: "withdrew", completed: "marked as completed", cancelled: "cancelled" };
   const notify = side === "recipient"
     ? (await db.select({ id: S.brandMembers.userId }).from(S.brandMembers).where(eq(S.brandMembers.brandId, offer.o.brandId))).map((m) => m.id)
@@ -158,7 +158,7 @@ export async function postOfferMessage(offerId: string, _p: FormState, fd: FormD
   const notify = side === "recipient"
     ? (await db.select({ id: S.brandMembers.userId }).from(S.brandMembers).where(eq(S.brandMembers.brandId, offer.o.brandId))).map((m) => m.id)
     : await recipientsOf(offer.o);
-  const who = side === "recipient" ? (offer.clubName ?? offer.playerName ?? "The recipient") : offer.brandName;
+  const who = side === "recipient" ? (offer.clubName ?? offer.playerName ?? offer.eventName ?? "The recipient") : offer.brandName;
   for (const uid of notify) if (uid !== ctx.userId)
     await notifyUser(uid, { kind: "offer", title: `${who} replied about "${offer.o.title}"`, body, href: side === "recipient" ? `/brand/${offer.brandSlug}/offers/${offerId}` : `/offers/${offerId}` });
   revalidatePath(`/brand/${offer.brandSlug}/offers/${offerId}`);
@@ -171,6 +171,9 @@ export async function postOfferMessage(offerId: string, _p: FormState, fd: FormD
  * cancelled after acceptance takes it off again. Sponsors the club added by hand are never touched.
  */
 async function syncClubSponsor(o: typeof S.sponsorshipOffers.$inferSelect, to: OfferStatus) {
+  // Tournament and competition sponsors are read from their accepted offers, so the public page only needs a refresh.
+  if (o.tournamentId) revalidatePath(`/tournaments/${o.tournamentId}`);
+  if (o.competitionSeasonId) revalidatePath(`/competitions/${o.competitionSeasonId}`);
   if (!o.clubId) return;
   const db = await getDb();
   if (to === "accepted") {

@@ -13,5 +13,5 @@ export default async function BrandOffer({ params }: PageProps<"/brand/[slug]/of
   const { slug, id } = await params;
   const ctx = await offerFor(id);
   if (!ctx || ctx.side !== "brand" || ctx.offer.brandSlug !== slug) notFound();
-  return (<><PageHead title={ctx.offer.o.title} crumbs={[["Offers", `/brand/${slug}/offers`], [ctx.offer.clubName ?? ctx.offer.playerName ?? "Offer"]]} /><OfferView ctx={ctx} /></>);
+  return (<><PageHead title={ctx.offer.o.title} crumbs={[["Offers", `/brand/${slug}/offers`], [ctx.offer.clubName ?? ctx.offer.eventName ?? ctx.offer.playerName ?? "Offer"]]} /><OfferView ctx={ctx} /></>);
 }

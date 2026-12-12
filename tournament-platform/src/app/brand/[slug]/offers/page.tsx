@@ -32,12 +32,12 @@ export default async function Offers({ params, searchParams }: PageProps<"/brand
             <thead className="border-b border-black/10 bg-[#fafbf7] text-left text-xs text-black/55"><tr>
               <th className="px-4 py-2.5 font-medium">Offer</th><th className="hidden px-4 py-2.5 font-medium md:table-cell">With</th>
               <th className="hidden px-4 py-2.5 font-medium lg:table-cell">Dates</th><th className="px-4 py-2.5 text-right font-medium">Amount</th><th className="px-4 py-2.5 font-medium">Status</th></tr></thead>
-            <tbody className="divide-y divide-black/5">{rows.map(({ o, clubName, playerName, playerClub, messages }) => (
+            <tbody className="divide-y divide-black/5">{rows.map(({ o, clubName, playerName, playerClub, eventName, messages }) => (
               <tr key={o.id} className="hover:bg-black/[0.015]">
                 <td className="px-4 py-3"><Link href={`${b}/offers/${o.id}`} className="font-semibold hover:underline">{o.title}</Link>{o.origin === "recipient" && <span className="ml-2 rounded-full bg-[#eef0e7] px-2 py-0.5 text-[11px] font-medium">Application</span>}
                   <p className="text-xs text-black/55">{(o.placements as Placement[]).map((p) => PLACEMENTS[p]).join(", ")}{messages ? ` · ${messages} message${messages > 1 ? "s" : ""}` : ""}</p>
-                  <p className="text-xs text-black/55 md:hidden">{clubName ?? playerName}</p></td>
-                <td className="hidden px-4 py-3 md:table-cell">{clubName ?? <>{playerName}<span className="block text-xs text-black/50">{playerClub}</span></>}</td>
+                  <p className="text-xs text-black/55 md:hidden">{clubName ?? eventName ?? playerName}</p></td>
+                <td className="hidden px-4 py-3 md:table-cell">{clubName ?? eventName ?? <>{playerName}<span className="block text-xs text-black/50">{playerClub}</span></>}</td>
                 <td className="hidden px-4 py-3 text-black/65 lg:table-cell">{o.startsOn} to {o.endsOn}</td>
                 <td className="px-4 py-3 text-right font-semibold tabular-nums">{money(o.amountCents, o.currency)}</td>
                 <td className="px-4 py-3"><OfferPill status={o.status} /></td>

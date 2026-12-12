@@ -25,11 +25,12 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const player = await myPlayer(user.id);
   if (player) return <PlayerShell player={{ id: player.p.id, name: player.p.name }}>{children}</PlayerShell>;
   const [spaces, offers] = await Promise.all([myWorkspaces(user.id), receivedOffers(user.id)]);
-  const current = spaces.find((s) => s.kind === "club") ?? spaces.find((s) => s.kind === "player") ?? spaces[spaces.length - 1];
+  const current = spaces.find((s) => s.kind === "club") ?? spaces.find((s) => s.kind === "player") ?? spaces.find((s) => s.kind === "org") ?? spaces[spaces.length - 1];
   const waiting = offers.filter((o) => o.o.status === "sent" && o.o.origin === "brand").length;
   const home: NavItem[] = [
     ...(spaces.some((s) => s.kind === "club") ? [{ href: "/dashboard", label: "Club dashboard", icon: "building" as const }] : []),
     ...(spaces.some((s) => s.kind === "player") ? [{ href: "/me", label: "My player profile", icon: "user" as const }] : []),
+    ...spaces.filter((s) => s.kind === "org").map((s) => ({ href: s.href, label: s.name, icon: "trophy" as const })),
     { href: "/feed", label: "Feed", icon: "home" },
   ];
   return (

@@ -18,7 +18,7 @@ export default async function FindSponsors({ searchParams }: PageProps<"/offers/
   const q = await searchParams;
   const list = await sponsorableFor(user.id);
   const me = pickOwner(list, q.as);
-  if (!me) return (<><PageHead title="Find sponsors" /><Empty title="Nothing to sponsor yet" body="Clubs and adult players can apply to brands. Run a club or claim your player profile first." /></>);
+  if (!me) return (<><PageHead title="Find sponsors" /><Empty title="Nothing to sponsor yet" body="Clubs, adult players, tournaments and association competitions can apply to brands." /></>);
   const fit = await fitProfile(me);
   const brands = await brandDirectory(fit);
   const as = `as=${me.kind}-${me.id}`;

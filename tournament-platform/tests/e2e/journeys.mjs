@@ -273,6 +273,22 @@ if (process.env.E2E_ADMIN_EMAIL) await step("a platform admin gets the admin ove
   for (const u of ["/admin/agencies", "/admin/printers", "/admin/billing"]) { const r = await admin.goto(B + u); await settle(admin); check(`admin GET ${u}`, !!r && r.status() < 400 && !(await text(admin)).includes("Not available")); }
   await seller.goto(`${B}/admin`); await settle(seller); check("non-admins see Not available", (await seller.locator("body").innerText()).includes("Not available"));
 });
+await step("a brand sponsors a competition edition; the association accepts; the competition page shows the sponsor", async () => {
+  if (!brandPage || !edition) throw new Error("needs the brand and the edition from earlier steps");
+  const brand = brandPage;
+  at = "brand finds the competition"; await brand.goto(`${B}${brandHome}/events?q=${encodeURIComponent(`League ${tag}`)}`); await settle(brand);
+  await brand.locator(`a[href*="/offers/new?competition=${edition}"]`).first().click(); await brand.waitForURL(/offers\/new\?competition=/); await settle(brand);
+  const shirt = await brand.locator('[name=placements][value="shirt_front"]').count();
+  const o = formWith(brand, "[name=brief]"); await o.locator("[name=title]").fill(`League title deal ${tag}`);
+  await o.locator("label").filter({ has: brand.locator('[name=placements][value="naming_rights"]') }).click();
+  await o.locator("[name=brief]").fill("Naming rights for the league this season."); await o.locator("[name=amount]").fill("8000");
+  const d = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10); await o.locator("[name=startsOn]").fill(d(0)); await o.locator("[name=endsOn]").fill(d(120));
+  await press(brand, o, "Send offer"); await brand.waitForURL(/offers\/[0-9a-f-]{36}/, { timeout: 15000 });
+  at = "association accepts"; await org.goto(`${B}/offers`); await settle(org); await org.getByText(`League title deal ${tag}`).first().click(); await org.waitForURL(/\/offers\/[0-9a-f-]{36}/);
+  org.once("dialog", (dl) => dl.accept()); await org.getByRole("button", { name: "Accept offer" }).click(); await settle(org); await org.waitForTimeout(800);
+  at = "competition page"; await seller.goto(`${B}/competitions/${edition}`); await settle(seller);
+  check("a brand sponsors a competition edition; the association accepts; the competition page shows the sponsor", shirt === 0 && (await text(seller)).includes(`Brand ${tag}`), `shirt option ${shirt}`);
+});
 if (SHOTS) {
   // Design review shots at 2x, desktop and phone, reusing the signed-in sessions.
   for (const [who, url, n] of [[org, `/competitions/${edition}`, "competition"], [buyer, "/dashboard", "club-desk"], [buyer, "/offers/brands", "find-sponsors"], [buyer, "/offers/packages", "packages"], [org, orgHome, "org-desk"], [seller, "/me", "fan-desk"], [buyer, "/lounge/gsn", "lounge-room"], [org, "/player", "player-desk"], ...(admin ? [[admin, "/admin", "admin-desk"]] : []), ...(brandPage ? [[brandPage, brandHome, "brand-desk"]] : [])]) {

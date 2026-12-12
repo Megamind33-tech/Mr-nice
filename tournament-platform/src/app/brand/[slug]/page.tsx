@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { BadgeCheck, Building2, CircleDollarSign, FileSignature, Handshake, Hourglass, LineChart, User } from "lucide-react";
+import { BadgeCheck, Building2, CircleDollarSign, FileSignature, Handshake, Hourglass, LineChart, Trophy, User } from "lucide-react";
 import { brandFor, brandOffers, brandStats, discoverClubs, discoverPlayers } from "@/lib/brand-data";
 import { compact } from "@/lib/sponsor";
 import { money } from "@/lib/site-data";
@@ -79,14 +79,14 @@ export default async function BrandOverview({ params }: PageProps<"/brand/[slug]
         ) : <p className="rounded-lg border border-black/10 bg-white p-6 text-center text-sm text-black/55">No clubs on GSN yet.</p>}
       </section>
 
-      <div className="mt-8 grid items-start gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="mt-8 grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Panel title="Recent offers" pad={false} action={<Link href={`${b}/offers`} className="text-sm text-black/60 hover:text-black hover:underline">All offers</Link>}>
           {offers.length ? (
             <div className="overflow-x-auto"><table className="w-full text-sm">
               <thead><tr className="text-left text-xs text-black/50"><th className="px-4 py-2 font-medium">To</th><th className="px-2 py-2 font-medium">Offer</th><th className="hidden px-2 py-2 text-right font-medium sm:table-cell">Value</th><th className="px-4 py-2 font-medium">Status</th></tr></thead>
-              <tbody className="divide-y divide-black/5">{offers.slice(0, 6).map(({ o, clubName, playerName, playerClub }) => (
+              <tbody className="divide-y divide-black/5">{offers.slice(0, 6).map(({ o, clubName, playerName, playerClub, eventName }) => (
                 <tr key={o.id} className="hover:bg-black/[0.02]">
-                  <td className="px-4 py-3"><span className="flex items-center gap-2">{o.clubId ? <Building2 className="size-4 shrink-0 text-black/40" /> : <User className="size-4 shrink-0 text-black/40" />}<span className="truncate">{clubName ?? `${playerName}, ${playerClub}`}</span></span></td>
+                  <td className="px-4 py-3"><span className="flex items-center gap-2">{o.clubId ? <Building2 className="size-4 shrink-0 text-black/40" /> : o.playerId ? <User className="size-4 shrink-0 text-black/40" /> : <Trophy className="size-4 shrink-0 text-black/40" />}<span className="block max-w-40 truncate">{clubName ?? eventName ?? `${playerName}, ${playerClub}`}</span></span></td>
                   <td className="px-2 py-3"><Link href={`${b}/offers/${o.id}`} className="font-semibold hover:underline">{o.title}</Link></td>
                   <td className="hidden px-2 py-3 text-right tabular-nums sm:table-cell">{money(o.amountCents, o.currency)}</td>
                   <td className="px-4 py-3"><OfferPill status={o.status} /></td>

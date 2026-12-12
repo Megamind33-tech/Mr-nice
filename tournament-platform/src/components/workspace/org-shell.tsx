@@ -17,6 +17,11 @@ export function orgNav(org: Org, c: Awaited<ReturnType<typeof consoleCounts>>, c
       { href: `${o}/officials`, label: "Match officials", icon: "whistle" },
       ...(can.officiate ? [{ href: "/officiate", label: "My games to officiate", icon: "radio" as const }] : []),
     ] },
+    { label: "Sponsorship", items: [
+      { href: "/offers", label: "Sponsorship offers", icon: "handshake", exact: true },
+      { href: "/offers/packages", label: "Sponsorship packages", icon: "layers" },
+      { href: "/offers/brands", label: "Find sponsors", icon: "compass" },
+    ] },
     { label: "Register", items: [
       { href: `${o}/clubs`, label: "Clubs", icon: "building", badge: c.clubs },
       { href: `${o}/players`, label: "Players", icon: "idcard", badge: c.players },

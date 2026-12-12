@@ -12,11 +12,20 @@ export const PLACEMENTS = {
   video_ads: "In-video ads",
   appearance: "Appearances",
   ambassador: "Brand ambassador",
+  naming_rights: "Naming rights",
   other: "Other",
 } as const;
 export type Placement = keyof typeof PLACEMENTS;
 /** Placements a player (not a club) can offer. */
 export const PLAYER_PLACEMENTS: Placement[] = ["social_posts", "video_ads", "appearance", "ambassador", "other"];
+/** Placements a tournament or competition can offer: what the organiser controls, not the teams' shirts. */
+export const EVENT_PLACEMENTS: Placement[] = ["naming_rights", "stadium_board", "social_posts", "video_ads", "other"];
+
+/** Who an offer or package is for. A competition target is one edition (season) of the competition. */
+export type TargetKind = "club" | "player" | "tournament" | "competition";
+export const TARGET_KINDS: TargetKind[] = ["club", "player", "tournament", "competition"];
+export const isEvent = (k: TargetKind) => k === "tournament" || k === "competition";
+export const placementsFor = (k: TargetKind): Placement[] => k === "player" ? PLAYER_PLACEMENTS : isEvent(k) ? EVENT_PLACEMENTS : (Object.keys(PLACEMENTS) as Placement[]).filter((p) => p !== "naming_rights");
 
 export const OFFER_STATUSES = ["sent", "accepted", "declined", "withdrawn", "completed", "cancelled"] as const;
 export type OfferStatus = (typeof OFFER_STATUSES)[number];
@@ -153,8 +162,15 @@ export function sponsorCanSeePlayer(p: { dateOfBirth: string; hidden: boolean; c
 }
 
 /** A player offer may only ask for placements a person can give (no shirt fronts or ground boards). */
-export function placementsFit(placements: Placement[], target: "club" | "player") {
-  return target === "club" || placements.every((p) => PLAYER_PLACEMENTS.includes(p));
+export function placementsFit(placements: Placement[], target: TargetKind) {
+  const ok = placementsFor(target);
+  return placements.every((p) => ok.includes(p));
 }
+
+/** Why a set of placements does not fit a target, in the words the form shows. */
+export const placementsProblem = (target: TargetKind) => target === "player"
+  ? "A player cannot carry shirt, sleeve, training kit, ground board or naming placements. Choose what a person can do."
+  : isEvent(target) ? "A tournament or competition sells naming rights, ground boards, social posts and in-video ads. Shirts and sleeves belong to the teams."
+  : "Naming rights are sold by tournaments and competitions, not clubs.";
 
 export const compact = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}K` : String(n);

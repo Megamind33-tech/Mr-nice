@@ -23,8 +23,8 @@ export async function OfferView({ ctx }: { ctx: Ctx }) {
   const moves = nextOfferMoves(o.status as OfferStatus, side, origin);
   const answering = o.status === "sent" && side !== origin;
   const [items, bp] = await Promise.all([deliverablesOf(o.id), feeRate("sponsorship")]);
-  const fromName = origin === "brand" ? offer.brandName : (offer.clubName ?? offer.playerName ?? "");
-  const to = offer.clubName ?? `${offer.playerName} (${offer.playerClub})`;
+  const fromName = origin === "brand" ? offer.brandName : (offer.clubName ?? offer.playerName ?? offer.eventName ?? "");
+  const to = offer.clubName ?? offer.eventName ?? `${offer.playerName} (${offer.playerClub})`;
   const days = Math.round((Date.parse(o.endsOn) - Date.parse(o.startsOn)) / 864e5) + 1;
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -58,7 +58,7 @@ export async function OfferView({ ctx }: { ctx: Ctx }) {
           <p className="font-semibold">{offer.brandName}</p><p className="text-sm text-black/55">{offer.brandIndustry}</p>
           <a href={`mailto:${offer.brandEmail}`} className="mt-2 block truncate text-sm underline">{offer.brandEmail}</a>
         </Panel>
-        <Panel title={offer.clubName ? "Club" : "Player"}><p className="font-semibold">{offer.clubName ?? offer.playerName}</p><p className="text-sm text-black/55">{offer.clubName ? "Club" : `Player · ${offer.playerClub}`}</p></Panel>
+        <Panel title={offer.clubName ? "Club" : offer.eventName ? (offer.o.tournamentId ? "Tournament" : "Competition") : "Player"}><p className="font-semibold">{offer.clubName ?? offer.eventName ?? offer.playerName}</p><p className="text-sm text-black/55">{offer.clubName ? "Club" : offer.eventName ? `Organised by ${offer.eventOrganiser}` : `Player · ${offer.playerClub}`}</p></Panel>
         {bp != null && <Panel title="GSN fee">
           <p className="text-sm text-black/70">{percentLabel(bp)} of a sponsorship paid through GSN, which would be {money(feeMinor(o.amountCents, bp), o.currency)} on this deal.</p>
           <p className="mt-2 text-sm text-black/70">Sponsorship payments do not go through GSN yet, so <b className="text-black">no fee is charged</b> on this deal. The fee applies only to a payment GSN has taken and the provider has confirmed. GSN does not hold money for either side.</p>

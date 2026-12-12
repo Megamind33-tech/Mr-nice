@@ -21,7 +21,7 @@ export default async function Packages({ searchParams }: PageProps<"/offers/pack
   const q = await searchParams;
   const list = await sponsorableFor(user.id);
   const me = pickOwner(list, q.as);
-  if (!me) return (<><PageHead title="Sponsorship packages" /><Empty title="Nothing to sponsor yet" body="Packages are for clubs and adult players. Run a club or claim your player profile first." /></>);
+  if (!me) return (<><PageHead title="Sponsorship packages" /><Empty title="Nothing to sponsor yet" body="Packages are for clubs, adult players, tournaments and association competitions. Run one of them, or claim your player profile, first." /></>);
   const owner = { kind: me.kind, id: me.id };
   const pkgs = await packagesOf(owner);
   const editing = pkgs.find((p) => p.id === q.edit);
@@ -33,7 +33,7 @@ export default async function Packages({ searchParams }: PageProps<"/offers/pack
       <OwnerSwitch list={list} current={me} base="/offers/packages" />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
         <div className="grid min-w-0 content-start gap-3">
-          {!pkgs.length ? <Empty title="No packages yet" body="Start with the one thing a sponsor would most want from you, such as the shirt front or a run of social posts." /> :
+          {!pkgs.length ? <Empty title="No packages yet" body={me.kind === "tournament" || me.kind === "competition" ? "Start with what a sponsor would most want, such as naming rights or ground boards at every match." : "Start with the one thing a sponsor would most want from you, such as the shirt front or a run of social posts."} /> :
             pkgs.map((p) => (
               <Panel key={p.id} className={p.active ? "" : "opacity-70"}>
                 <div className="flex flex-wrap items-start justify-between gap-3">

@@ -2,7 +2,7 @@ import "server-only";
 import { and, desc, eq, ilike, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 import { getUser } from "@/lib/auth";
-import { sponsorCanSeePlayer, type OfferSide } from "@/lib/sponsor";
+import { sponsorCanSeePlayer, type OfferSide, type TargetKind } from "@/lib/sponsor";
 
 /** The signed-in user's brand by slug, or null if they are not a member. */
 export async function brandFor(slug: string) {
@@ -98,16 +98,61 @@ export async function getShortlist(brandId: string) {
     .where(eq(S.brandShortlist.brandId, brandId)).orderBy(desc(S.brandShortlist.createdAt));
 }
 
-/** A club or adult player a brand may send an offer to, with display details. */
-export async function offerTarget(kind: "club" | "player", id: string) {
+/** The column of an offer or package that holds each kind of target. */
+export const TARGET_COL = { club: "clubId", player: "playerId", tournament: "tournamentId", competition: "competitionSeasonId" } as const;
+export const targetValues = (kind: TargetKind, id: string) => ({ [TARGET_COL[kind]]: id }) as { clubId?: string; playerId?: string; tournamentId?: string; competitionSeasonId?: string };
+export function targetOf(o: { clubId: string | null; playerId: string | null; tournamentId: string | null; competitionSeasonId: string | null }): { kind: TargetKind; id: string } | null {
+  return o.clubId ? { kind: "club", id: o.clubId } : o.playerId ? { kind: "player", id: o.playerId } : o.tournamentId ? { kind: "tournament", id: o.tournamentId }
+    : o.competitionSeasonId ? { kind: "competition", id: o.competitionSeasonId } : null;
+}
+
+/** Tournaments and competition editions a brand can still sponsor: not finished or cancelled, organiser not suspended. */
+const LIVE_TOURNAMENT = ["open", "running"];
+const LIVE_EDITION = ["draft", "registration", "scheduled", "in_progress"];
+
+/** A club, adult player, tournament or competition edition a brand may send an offer to, with display details. */
+export async function offerTarget(kind: TargetKind, id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const db = await getDb();
   if (kind === "club") {
     const [c] = await db.select({ id: S.clubs.id, name: S.clubs.name, sub: S.clubs.city, currency: S.clubs.currency, suspended: S.clubs.suspended }).from(S.clubs).where(eq(S.clubs.id, id));
     return c && !c.suspended ? { kind, ...c } : null;
   }
+  if (kind === "tournament") {
+    const [t] = await db.select({ id: S.tournaments.id, name: S.tournaments.name, sub: S.clubs.name, currency: S.tournaments.currency, status: S.tournaments.status, suspended: S.clubs.suspended })
+      .from(S.tournaments).innerJoin(S.clubs, eq(S.clubs.id, S.tournaments.organiserId)).where(eq(S.tournaments.id, id));
+    return t && !t.suspended && LIVE_TOURNAMENT.includes(t.status) ? { kind, id: t.id, name: t.name, sub: `Tournament by ${t.sub}`, currency: t.currency } : null;
+  }
+  if (kind === "competition") {
+    const [e] = await db.select({ id: S.competitionSeasons.id, comp: S.competitions.name, season: S.seasons.name, org: S.organizations.name, currency: S.competitionSeasons.currency, status: S.competitionSeasons.status, suspended: S.organizations.suspended })
+      .from(S.competitionSeasons).innerJoin(S.competitions, eq(S.competitions.id, S.competitionSeasons.competitionId)).innerJoin(S.seasons, eq(S.seasons.id, S.competitionSeasons.seasonId))
+      .innerJoin(S.organizations, eq(S.organizations.id, S.competitions.organizationId)).where(eq(S.competitionSeasons.id, id));
+    return e && !e.suspended && LIVE_EDITION.includes(e.status) ? { kind, id: e.id, name: `${e.comp} ${e.season}`, sub: e.org, currency: e.currency } : null;
+  }
   const [p] = await db.select({ id: S.players.id, name: S.players.name, sub: S.clubs.name, currency: S.clubs.currency, dateOfBirth: S.players.dateOfBirth, hidden: S.players.hidden, clubSuspended: S.clubs.suspended })
     .from(S.players).innerJoin(S.clubs, eq(S.clubs.id, S.players.clubId)).where(eq(S.players.id, id));
   return p && sponsorCanSeePlayer(p) ? { kind, ...p } : null;
+}
+
+/** Tournaments and competition editions brands can find, newest first, with how many active packages each sells. */
+export async function sponsorableEvents(q?: string) {
+  const db = await getDb();
+  const like = q ? `%${q}%` : null;
+  const tournaments = await db.select({ id: S.tournaments.id, name: S.tournaments.name, sub: S.clubs.name, location: S.tournaments.location, startsOn: S.tournaments.startsOn,
+    packages: sql<number>`(select count(*)::int from sponsorship_packages p where p.tournament_id = ${S.tournaments.id} and p.active)` })
+    .from(S.tournaments).innerJoin(S.clubs, eq(S.clubs.id, S.tournaments.organiserId))
+    .where(and(inArray(S.tournaments.status, LIVE_TOURNAMENT), eq(S.clubs.suspended, false), ...(like ? [or(ilike(S.tournaments.name, like), ilike(S.clubs.name, like))!] : [])))
+    .orderBy(desc(S.tournaments.createdAt)).limit(40);
+  const editions = await db.select({ id: S.competitionSeasons.id, comp: S.competitions.name, season: S.seasons.name, sub: S.organizations.name, country: S.organizations.country,
+    packages: sql<number>`(select count(*)::int from sponsorship_packages p where p.competition_season_id = ${S.competitionSeasons.id} and p.active)` })
+    .from(S.competitionSeasons).innerJoin(S.competitions, eq(S.competitions.id, S.competitionSeasons.competitionId)).innerJoin(S.seasons, eq(S.seasons.id, S.competitionSeasons.seasonId))
+    .innerJoin(S.organizations, eq(S.organizations.id, S.competitions.organizationId))
+    .where(and(inArray(S.competitionSeasons.status, LIVE_EDITION), eq(S.organizations.suspended, false), ...(like ? [or(ilike(S.competitions.name, like), ilike(S.organizations.name, like))!] : [])))
+    .orderBy(desc(S.competitionSeasons.createdAt)).limit(40);
+  return [
+    ...tournaments.map((t) => ({ kind: "tournament" as const, id: t.id, name: t.name, sub: `Tournament by ${t.sub}`, where: [t.location, t.startsOn].filter(Boolean).join(" · "), packages: t.packages })),
+    ...editions.map((e) => ({ kind: "competition" as const, id: e.id, name: `${e.comp} ${e.season}`, sub: e.sub, where: e.country ?? "", packages: e.packages })),
+  ];
 }
 
 /* ------------------------------------------------------------------ offers */
@@ -117,6 +162,8 @@ const offerCols = {
   clubName: sql<string | null>`(select name from clubs where id = ${S.sponsorshipOffers.clubId})`,
   playerName: sql<string | null>`(select name from players where id = ${S.sponsorshipOffers.playerId})`,
   playerClub: sql<string | null>`(select c.name from players p join clubs c on c.id = p.club_id where p.id = ${S.sponsorshipOffers.playerId})`,
+  eventName: sql<string | null>`coalesce((select name from tournaments where id = ${S.sponsorshipOffers.tournamentId}), (select c.name || ' ' || s.name from competition_seasons cs join competitions c on c.id = cs.competition_id join seasons s on s.id = cs.season_id where cs.id = ${S.sponsorshipOffers.competitionSeasonId}))`,
+  eventOrganiser: sql<string | null>`coalesce((select c.name from tournaments t join clubs c on c.id = t.organiser_id where t.id = ${S.sponsorshipOffers.tournamentId}), (select o.name from competition_seasons cs join competitions c on c.id = cs.competition_id join organizations o on o.id = c.organization_id where cs.id = ${S.sponsorshipOffers.competitionSeasonId}))`,
   messages: sql<number>`(select count(*)::int from offer_messages m where m.offer_id = ${S.sponsorshipOffers.id})`,
 };
 
@@ -138,14 +185,31 @@ export async function recipientScope(userId: string) {
   const clubIds = [...new Set([...owned, ...staffed].map((c) => c.id))];
   // A player who has not claimed their profile is represented by their club.
   const unclaimed = clubIds.length ? await db.select({ id: S.players.id }).from(S.players).where(and(inArray(S.players.clubId, clubIds), sql`${S.players.userId} is null`)) : [];
-  return { clubIds, playerIds: [...players, ...unclaimed].map((p) => p.id) };
+  // Events: tournaments the user's clubs organise, and editions of competitions run by an association where the user
+  // is an admin, secretary or competitions officer.
+  const tournaments = clubIds.length ? await db.select({ id: S.tournaments.id }).from(S.tournaments).where(inArray(S.tournaments.organiserId, clubIds)) : [];
+  const editions = await db.selectDistinct({ id: S.competitionSeasons.id }).from(S.competitionSeasons)
+    .innerJoin(S.competitions, eq(S.competitions.id, S.competitionSeasons.competitionId))
+    .innerJoin(S.organizationMembers, eq(S.organizationMembers.organizationId, S.competitions.organizationId))
+    .where(and(eq(S.organizationMembers.userId, userId), inArray(S.organizationMembers.role, ["admin", "secretary", "competitions"])));
+  return { clubIds, playerIds: [...players, ...unclaimed].map((p) => p.id), tournamentIds: tournaments.map((t) => t.id), competitionSeasonIds: editions.map((e) => e.id) };
+}
+
+/** True when the scope covers an offer's or package's target. */
+export function inScope(scope: Awaited<ReturnType<typeof recipientScope>>, o: { clubId: string | null; playerId: string | null; tournamentId: string | null; competitionSeasonId: string | null }) {
+  return Boolean((o.clubId && scope.clubIds.includes(o.clubId)) || (o.playerId && scope.playerIds.includes(o.playerId))
+    || (o.tournamentId && scope.tournamentIds.includes(o.tournamentId)) || (o.competitionSeasonId && scope.competitionSeasonIds.includes(o.competitionSeasonId)));
 }
 
 export async function receivedOffers(userId: string) {
-  const { clubIds, playerIds } = await recipientScope(userId);
-  if (!clubIds.length && !playerIds.length) return [];
+  const { clubIds, playerIds, tournamentIds, competitionSeasonIds } = await recipientScope(userId);
+  const parts = [
+    ...(clubIds.length ? [inArray(S.sponsorshipOffers.clubId, clubIds)] : []), ...(playerIds.length ? [inArray(S.sponsorshipOffers.playerId, playerIds)] : []),
+    ...(tournamentIds.length ? [inArray(S.sponsorshipOffers.tournamentId, tournamentIds)] : []), ...(competitionSeasonIds.length ? [inArray(S.sponsorshipOffers.competitionSeasonId, competitionSeasonIds)] : []),
+  ];
+  if (!parts.length) return [];
   const db = await getDb();
-  const to = or(...(clubIds.length ? [inArray(S.sponsorshipOffers.clubId, clubIds)] : []), ...(playerIds.length ? [inArray(S.sponsorshipOffers.playerId, playerIds)] : []));
+  const to = or(...parts);
   return db.select(offerCols).from(S.sponsorshipOffers).innerJoin(S.brands, eq(S.brands.id, S.sponsorshipOffers.brandId))
     .where(to).orderBy(desc(S.sponsorshipOffers.createdAt));
 }
@@ -159,8 +223,7 @@ export async function offerFor(id: string): Promise<{ offer: Awaited<ReturnType<
   if (!offer) return null;
   const [member] = await db.select({ r: S.brandMembers.role }).from(S.brandMembers).where(and(eq(S.brandMembers.brandId, offer.o.brandId), eq(S.brandMembers.userId, user.id)));
   if (member) return { offer, side: "brand", userId: user.id };
-  const { clubIds, playerIds } = await recipientScope(user.id);
-  if ((offer.o.clubId && clubIds.includes(offer.o.clubId)) || (offer.o.playerId && playerIds.includes(offer.o.playerId))) return { offer, side: "recipient", userId: user.id };
+  if (inScope(await recipientScope(user.id), offer.o)) return { offer, side: "recipient", userId: user.id };
   return null;
 }
 

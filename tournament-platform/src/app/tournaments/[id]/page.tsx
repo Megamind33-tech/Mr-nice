@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,6 +9,7 @@ import { getClubByOwner } from "@/lib/data";
 import { getRatings } from "@/lib/elo";
 import { getTournament, money } from "@/lib/site-data";
 import { leagueTable, roundName, type Fx } from "@/lib/tournament";
+import { EventSponsors } from "@/components/gsn/event-sponsors";
 import { deleteTournament, markPaid, startTournament, withdrawEntry } from "@/app/actions/tournament";
 
 export default function Page({ params }: PageProps<"/tournaments/[id]">) {
@@ -15,6 +17,7 @@ export default function Page({ params }: PageProps<"/tournaments/[id]">) {
 }
 
 async function Detail({ params }: { params: Promise<{ id: string }> }) {
+  await connection(); // per-request: entries, results and current sponsors
   const data = await getTournament((await params).id);
   if (!data) notFound();
   const { t, entries, matches, org } = data;
@@ -84,6 +87,8 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                 <form action={deleteTournament.bind(null, t.id)}><button className="text-sm text-black/60 underline hover:text-black">Delete tournament</button></form></div>
                 : <p className="mt-3 text-sm text-black/75">{t.status === "running" ? "Record results using the forms on each match." : "This tournament is finished."}</p>}
             </div>)}
+          <EventSponsors kind="tournament" id={t.id} name={t.name} />
+          {isOrg && <p className="text-sm"><Link href={`/offers/packages?as=tournament-${t.id}`} className="underline">Sell sponsorship for this tournament</Link></p>}
         </aside>
       </div>
     </main>

@@ -5,16 +5,16 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb, schema as S } from "@/db";
 import { getUser } from "@/lib/auth";
-import { brandFor, offerFor } from "@/lib/brand-data";
+import { brandFor, offerFor, TARGET_COL, targetValues } from "@/lib/brand-data";
 import { rawValues } from "@/lib/form";
 import { notifyUser } from "@/lib/notify";
 import { tooMany } from "@/lib/rate";
 import { money, toCents } from "@/lib/site-data";
-import { deliverableSchema, interestsSchema, offerSchema, packageSchema, parseCountries, placementsFit, PLACEMENTS, proofSchema } from "@/lib/sponsor";
+import { deliverableSchema, interestsSchema, offerSchema, packageSchema, parseCountries, placementsFit, placementsProblem, PLACEMENTS, proofSchema, type TargetKind } from "@/lib/sponsor";
 import { brandMemberIds, brandProfile, recipientsOf, sponsorableFor } from "@/lib/sponsorship-data";
 import type { FormState } from "./auth";
 
-type Owner = { kind: "club" | "player"; id: string };
+type Owner = { kind: TargetKind; id: string };
 const UUID = /^[0-9a-f-]{36}$/i;
 
 /** The club or player the signed-in user may act for, or null. */
@@ -35,16 +35,16 @@ export async function savePackage(owner: Owner, packageId: string | null, _p: Fo
   const parsed = packageSchema.safeParse({ ...Object.fromEntries(fd), placements: fd.getAll("placements") });
   if (!parsed.success) return { error: parsed.error.issues[0].message, values };
   const d = parsed.data;
-  if (!placementsFit(d.placements, owner.kind)) return { error: "A player cannot sell shirt, sleeve, training kit or ground board placements; those belong to the club.", values };
+  if (!placementsFit(d.placements, owner.kind)) return { error: placementsProblem(owner.kind), values };
   const row = { title: d.title, placements: d.placements, description: d.description, priceMinor: d.price ? toCents(d.price) : null, currency: d.currency, period: d.period, slots: d.slots };
   const db = await getDb();
   if (packageId) {
     if (!UUID.test(packageId)) return { error: "This package no longer exists." };
-    const col = owner.kind === "club" ? S.sponsorshipPackages.clubId : S.sponsorshipPackages.playerId;
+    const col = S.sponsorshipPackages[TARGET_COL[owner.kind]];
     const done = await db.update(S.sponsorshipPackages).set(row).where(and(eq(S.sponsorshipPackages.id, packageId), eq(col, owner.id))).returning({ id: S.sponsorshipPackages.id });
     if (!done.length) return { error: "This package no longer exists." };
   } else {
-    await db.insert(S.sponsorshipPackages).values({ ...row, ...(owner.kind === "club" ? { clubId: owner.id } : { playerId: owner.id }) });
+    await db.insert(S.sponsorshipPackages).values({ ...row, ...targetValues(owner.kind, owner.id) });
   }
   revalidatePath("/offers", "layout");
   redirect(`/offers/packages?as=${owner.kind}-${owner.id}`);
@@ -53,7 +53,7 @@ export async function savePackage(owner: Owner, packageId: string | null, _p: Fo
 export async function setPackageActive(owner: Owner, packageId: string, active: boolean): Promise<FormState> {
   const ctx = await actingFor(owner);
   if (!ctx || !UUID.test(packageId)) return { error: "You cannot change this package." };
-  const col = owner.kind === "club" ? S.sponsorshipPackages.clubId : S.sponsorshipPackages.playerId;
+  const col = S.sponsorshipPackages[TARGET_COL[owner.kind]];
   await (await getDb()).update(S.sponsorshipPackages).set({ active }).where(and(eq(S.sponsorshipPackages.id, packageId), eq(col, owner.id)));
   revalidatePath("/offers", "layout");
 }
@@ -92,20 +92,20 @@ export async function applyToBrand(brandId: string, owner: Owner, packageId: str
   const parsed = offerSchema.safeParse({ ...Object.fromEntries(fd), placements: fd.getAll("placements") });
   if (!parsed.success) return { error: parsed.error.issues[0].message, values };
   const d = parsed.data;
-  if (!placementsFit(d.placements, owner.kind)) return { error: "A player cannot offer shirt, sleeve, training kit or ground board placements. Choose what a person can do.", values };
+  if (!placementsFit(d.placements, owner.kind)) return { error: placementsProblem(owner.kind), values };
   const db = await getDb();
-  const col = owner.kind === "club" ? S.sponsorshipOffers.clubId : S.sponsorshipOffers.playerId;
+  const col = S.sponsorshipOffers[TARGET_COL[owner.kind]];
   const [open] = await db.select({ id: S.sponsorshipOffers.id }).from(S.sponsorshipOffers)
     .where(and(eq(S.sponsorshipOffers.brandId, brandId), eq(col, owner.id), eq(S.sponsorshipOffers.origin, "recipient"), eq(S.sponsorshipOffers.status, "sent")));
   if (open) return { error: `${ctx.target.name} already has an application waiting with ${brand.name}. Follow it up in its messages.`, values };
   if (await tooMany(`apply:${ctx.user.id}`, 20, 864e5)) return { error: "You have sent a lot of applications today. Please try again tomorrow.", values };
   let pkg: string | null = null;
   if (packageId && UUID.test(packageId)) {
-    const [p] = await db.select({ id: S.sponsorshipPackages.id, clubId: S.sponsorshipPackages.clubId, playerId: S.sponsorshipPackages.playerId }).from(S.sponsorshipPackages).where(eq(S.sponsorshipPackages.id, packageId));
-    if (p && (owner.kind === "club" ? p.clubId : p.playerId) === owner.id) pkg = p.id;
+    const [p] = await db.select().from(S.sponsorshipPackages).where(eq(S.sponsorshipPackages.id, packageId));
+    if (p && p[TARGET_COL[owner.kind]] === owner.id) pkg = p.id;
   }
   const [o] = await db.insert(S.sponsorshipOffers).values({
-    brandId, ...(owner.kind === "club" ? { clubId: owner.id } : { playerId: owner.id }), origin: "recipient", packageId: pkg,
+    brandId, ...targetValues(owner.kind, owner.id), origin: "recipient", packageId: pkg,
     title: d.title, placements: d.placements, brief: d.brief, amountCents: toCents(d.amount), currency: d.currency, startsOn: d.startsOn, endsOn: d.endsOn, sentBy: ctx.user.id,
   }).returning({ id: S.sponsorshipOffers.id });
   const what = d.placements.map((p) => PLACEMENTS[p]).join(", ");

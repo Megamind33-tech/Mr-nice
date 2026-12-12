@@ -1,5 +1,5 @@
 "use client";
-import { PLACEMENTS, PLAYER_PLACEMENTS, type Placement } from "@/lib/sponsor";
+import { PLACEMENTS, placementsFor, type Placement, type TargetKind } from "@/lib/sponsor";
 import type { FormState } from "@/app/actions/auth";
 import { WsArea, WsField, WsForm, WsSelect } from "./forms";
 
@@ -8,14 +8,14 @@ const CURRENCIES = ["USD", "EUR", "GBP", "ZMW", "ZAR", "KES", "NGN", "GHS", "UGX
 type Defaults = { title?: string; placements?: string[]; brief?: string; amount?: string };
 
 export function OfferForm({ action, kind, currency, submit = "Send offer", asker = "brand", defaults = {} }: {
-  action: (p: FormState, fd: FormData) => Promise<FormState>; kind: "club" | "player"; currency: string; submit?: string; asker?: "brand" | "recipient"; defaults?: Defaults;
+  action: (p: FormState, fd: FormData) => Promise<FormState>; kind: TargetKind; currency: string; submit?: string; asker?: "brand" | "recipient"; defaults?: Defaults;
 }) {
-  const allowed = (Object.keys(PLACEMENTS) as Placement[]).filter((p) => kind === "club" || PLAYER_PLACEMENTS.includes(p));
+  const allowed: Placement[] = placementsFor(kind);
   const today = new Date().toISOString().slice(0, 10);
   const currencies = CURRENCIES.includes(currency) ? CURRENCIES : [currency, ...CURRENCIES];
   return (
     <WsForm action={action} submit={submit} pendingText="Sending...">
-      <WsField label="Title" name="title" required maxLength={100} defaultValue={defaults.title} placeholder={kind === "club" ? "e.g. 2027 season shirt partner" : "e.g. Brand ambassador, first half of 2027"} />
+      <WsField label="Title" name="title" required maxLength={100} defaultValue={defaults.title} placeholder={kind === "club" ? "e.g. 2027 season shirt partner" : kind === "player" ? "e.g. Brand ambassador, first half of 2027" : "e.g. Title sponsor of the cup"} />
       <fieldset className="grid gap-2">
         <legend className="mb-1.5 text-[13px] font-medium text-black/75">{asker === "brand" ? "What you are asking for" : "What you offer the brand"} <span className="text-red-600">*</span></legend>
         <div className="flex flex-wrap gap-2">{allowed.map((p) => (

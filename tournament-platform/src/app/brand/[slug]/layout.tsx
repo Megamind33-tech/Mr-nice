@@ -23,6 +23,7 @@ async function Shell({ params, children }: { params: Promise<{ slug: string }>; 
       { label: "Find talent", items: [
         { href: `${b}/clubs`, label: "Clubs", icon: "building" },
         { href: `${b}/players`, label: "Players", icon: "user" },
+        { href: `${b}/events`, label: "Tournaments and competitions", icon: "trophy" },
         { href: `${b}/shortlist`, label: "Shortlist", icon: "star", badge: stats.shortlist },
       ] },
       { label: "Deals", items: [{ href: `${b}/offers`, label: "Offers", icon: "offers", badge: stats.sent }, { href: `${b}/offers?status=applications`, label: "Applications", icon: "inbox", badge: applications }] },

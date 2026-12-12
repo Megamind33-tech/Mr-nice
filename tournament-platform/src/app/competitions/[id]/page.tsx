@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { EventSponsors } from "@/components/gsn/event-sponsors";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -167,6 +168,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
               </ul>)}
           </section>)}
       </div>
+      <div className="mx-auto max-w-6xl px-5 pb-12"><EventSponsors kind="competition" id={d.e.id} name={`${d.c.name} ${d.s.name}`} /></div>
     </main>
   );
 }

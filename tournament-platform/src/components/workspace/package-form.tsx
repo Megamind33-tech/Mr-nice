@@ -1,18 +1,18 @@
 "use client";
 import type { FormState } from "@/app/actions/auth";
-import { PERIODS, PLACEMENTS, PLAYER_PLACEMENTS, type Placement } from "@/lib/sponsor";
+import { PERIODS, PLACEMENTS, placementsFor, type Placement, type TargetKind } from "@/lib/sponsor";
 import { WsArea, WsField, WsForm, WsSelect } from "./forms";
 
 const CURRENCIES = ["USD", "EUR", "GBP", "ZMW", "ZAR", "KES", "NGN", "GHS", "UGX", "TZS", "MWK", "BWP"];
 type Pkg = { title: string; placements: string[]; description: string; priceMinor: number | null; currency: string; period: string; slots: number };
 
-export function PackageForm({ action, kind, currency, pkg }: { action: (p: FormState, fd: FormData) => Promise<FormState>; kind: "club" | "player"; currency: string; pkg?: Pkg }) {
-  const allowed = (Object.keys(PLACEMENTS) as Placement[]).filter((p) => kind === "club" || PLAYER_PLACEMENTS.includes(p));
+export function PackageForm({ action, kind, currency, pkg }: { action: (p: FormState, fd: FormData) => Promise<FormState>; kind: TargetKind; currency: string; pkg?: Pkg }) {
+  const allowed: Placement[] = placementsFor(kind);
   const cur = pkg?.currency ?? currency;
   const currencies = CURRENCIES.includes(cur) ? CURRENCIES : [cur, ...CURRENCIES];
   return (
     <WsForm action={action} submit={pkg ? "Save package" : "Publish package"}>
-      <WsField label="Package name" name="title" required maxLength={80} defaultValue={pkg?.title} placeholder={kind === "club" ? "e.g. Shirt front partner, 2027 season" : "e.g. Social partner, three posts a month"} />
+      <WsField label="Package name" name="title" required maxLength={80} defaultValue={pkg?.title} placeholder={kind === "club" ? "e.g. Shirt front partner, 2027 season" : kind === "player" ? "e.g. Social partner, three posts a month" : "e.g. Title sponsor (naming rights)"} />
       <fieldset className="grid gap-2">
         <legend className="mb-1.5 text-[13px] font-medium text-black/75">What the sponsor gets <span className="text-red-600">*</span></legend>
         <div className="flex flex-wrap gap-2">{allowed.map((p) => (

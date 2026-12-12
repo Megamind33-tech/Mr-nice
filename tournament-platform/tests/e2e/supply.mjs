@@ -37,8 +37,9 @@ await step("a supplier lists team transport with a club discount", async () => {
   await f.locator("[name=country]").fill("Zambia"); await f.locator("[name=clubDiscount]").fill("10"); await f.locator("[name=adult]").check();
   await f.locator("button[type=submit]").click(); await sup.waitForURL(/\/market\/[0-9a-f-]{36}$/, { timeout: 15000 }); await settle(sup);
   listingUrl = sup.url();
+  await sup.getByText("off for clubs on GSN").waitFor({ timeout: 10000 }).catch(() => {});
   const t = await text(sup);
-  check("a supplier lists team transport with a club discount", t.includes("10% off for clubs on GSN") && t.includes("1,800"), t.match(/.*off for clubs.*/)?.[0]);
+  check("a supplier lists team transport with a club discount", t.includes("10% off for clubs on GSN") && t.includes("1,800"), t.match(/.*off for clubs.*/)?.[0] ?? t.slice(0, 300).replace(/\n/g, " | "));
 });
 
 await step("the club posts a need and sees the matching supplier, discount first", async () => {

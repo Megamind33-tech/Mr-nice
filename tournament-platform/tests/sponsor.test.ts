@@ -107,3 +107,16 @@ test("brand fit gives checkable reasons only", () => {
   assert.equal(r.length, 3);
   assert.deepEqual(brandFit(brand, { country: "Kenya", placements: ["appearance"], prices: [{ minor: 300000, currency: "USD" }] }), []);
 });
+
+test("tournament and competition placements: what an organiser controls, never the teams' shirts", async () => {
+  const { placementsFit, placementsFor, isEvent, EVENT_PLACEMENTS } = await import("../src/lib/sponsor.ts");
+  assert.ok(placementsFit(["naming_rights", "stadium_board"], "tournament"));
+  assert.ok(placementsFit(["social_posts", "video_ads"], "competition"));
+  assert.ok(!placementsFit(["shirt_front"], "tournament"));
+  assert.ok(!placementsFit(["ambassador"], "competition"));
+  assert.ok(!placementsFit(["naming_rights"], "club"));
+  assert.ok(!placementsFit(["naming_rights"], "player"));
+  assert.ok(placementsFit(["shirt_front", "stadium_board"], "club"));
+  assert.deepEqual(placementsFor("tournament"), EVENT_PLACEMENTS);
+  assert.ok(isEvent("competition") && !isEvent("club"));
+});
