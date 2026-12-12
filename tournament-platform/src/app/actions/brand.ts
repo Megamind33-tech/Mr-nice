@@ -7,12 +7,13 @@ import { z } from "zod";
 import { getDb, schema as S } from "@/db";
 import { createSession, getUser, hashPassword } from "@/lib/auth";
 import { brandFor, offerFor, offerTarget } from "@/lib/brand-data";
+import { recipientsOf } from "@/lib/sponsorship-data";
 import { rawValues } from "@/lib/form";
 import { notifyUser } from "@/lib/notify";
 import { clientIp, tooMany } from "@/lib/rate";
 import { money, toCents } from "@/lib/site-data";
 import { isReserved, slugify } from "@/lib/slug";
-import { brandSchema, canMoveOffer, offerSchema, placementsFit, PLACEMENTS, type OfferStatus } from "@/lib/sponsor";
+import { brandSchema, canMoveOffer, offerSchema, placementsFit, PLACEMENTS, type OfferOrigin, type OfferStatus } from "@/lib/sponsor";
 import type { FormState } from "./auth";
 
 const account = z.object({
@@ -99,21 +100,6 @@ export async function toggleShortlist(slug: string, kind: "club" | "player", id:
   revalidatePath(`/brand/${slug}`, "layout");
 }
 
-/** People who answer for a club (owner, admin and finance staff) or a player (the player, or their club if unclaimed). */
-async function recipientsOf(target: { clubId: string | null; playerId: string | null }) {
-  const db = await getDb();
-  let clubId = target.clubId;
-  if (target.playerId) {
-    const [p] = await db.select({ userId: S.players.userId, clubId: S.players.clubId }).from(S.players).where(eq(S.players.id, target.playerId));
-    if (p?.userId) return [p.userId];
-    clubId = p?.clubId ?? null;
-  }
-  if (!clubId) return [];
-  const [owner] = await db.select({ id: S.clubs.ownerId }).from(S.clubs).where(eq(S.clubs.id, clubId));
-  const staff = await db.select({ id: S.clubStaff.userId }).from(S.clubStaff).where(and(eq(S.clubStaff.clubId, clubId), inArray(S.clubStaff.role, ["admin", "finance"]), isNull(S.clubStaff.teamId)));
-  return [...new Set([owner?.id, ...staff.map((s) => s.id)].filter(Boolean) as string[])];
-}
-
 export async function sendOffer(slug: string, kind: "club" | "player", targetId: string, _p: FormState, fd: FormData): Promise<FormState> {
   const ctx = await brandFor(slug);
   if (!ctx) return { error: "Sign in to your brand first." };
@@ -141,7 +127,7 @@ export async function moveOffer(offerId: string, to: OfferStatus): Promise<FormS
   const ctx = await offerFor(offerId);
   if (!ctx) return { error: "You cannot change this offer." };
   const { offer, side } = ctx;
-  if (!canMoveOffer(offer.o.status as OfferStatus, to, side)) return { error: "This offer can no longer be changed that way. Refresh to see its latest state." };
+  if (!canMoveOffer(offer.o.status as OfferStatus, to, side, offer.o.origin as OfferOrigin)) return { error: "This offer can no longer be changed that way. Refresh to see its latest state." };
   const db = await getDb();
   const done = await db.update(S.sponsorshipOffers).set({ status: to, decidedBy: ctx.userId, decidedAt: new Date() })
     .where(and(eq(S.sponsorshipOffers.id, offerId), eq(S.sponsorshipOffers.status, offer.o.status))).returning({ id: S.sponsorshipOffers.id });

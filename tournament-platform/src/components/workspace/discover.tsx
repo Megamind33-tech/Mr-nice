@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Star } from "lucide-react";
 import { toggleShortlist } from "@/app/actions/brand";
 import { discoverClubs, discoverPlayers, type DiscoverQuery } from "@/lib/brand-data";
+import { packagesForClubs } from "@/lib/sponsorship-data";
 import { compact } from "@/lib/sponsor";
 import { ActButton, INPUT } from "./forms";
 import { Avatar, btnGhost, btnPrimary, Empty, PageHead } from "./ui";
@@ -14,6 +15,7 @@ export async function Discover({ slug, brandId, type, search }: { slug: string; 
   const f: DiscoverQuery = { type, q: one(search.q), country: one(search.country), position: one(search.position), team: one(search.team), sort: sort === "views" || sort === "newest" ? sort : "followers" };
   const b = `/brand/${slug}`;
   const rows = type === "clubs" ? await discoverClubs(brandId, f) : await discoverPlayers(brandId, f);
+  const packs = type === "clubs" ? await packagesForClubs(rows.map((r) => r.id)) : new Map();
   const filtered = Boolean(f.q || f.country || f.position || f.team);
   return (
     <>
@@ -44,7 +46,8 @@ export async function Discover({ slug, brandId, type, search }: { slug: string; 
             <tbody className="divide-y divide-black/5">
               {type === "clubs" ? (rows as Awaited<ReturnType<typeof discoverClubs>>).map((c) => (
                 <Row key={c.id} slug={slug} kind="club" id={c.id} name={c.name} img={c.logoKey} sub={[c.city, c.country].filter(Boolean).join(", ") || "-"} href={`/clubs/${c.slug}`}
-                  followers={c.followers} views={c.views} extra={c.players} shortlisted={c.shortlisted} />
+                  followers={c.followers} views={c.views} extra={c.players} shortlisted={c.shortlisted}
+                  note={packs.get(c.id)?.length ? `${packs.get(c.id)!.length} sponsorship package${packs.get(c.id)!.length > 1 ? "s" : ""}` : undefined} />
               )) : (rows as Awaited<ReturnType<typeof discoverPlayers>>).map((p) => (
                 <Row key={p.id} slug={slug} kind="player" id={p.id} name={p.name} img={p.photoKey} round sub={`${p.club}${p.country ? `, ${p.country}` : ""}`} tag={p.position} href={`/players/${p.id}`}
                   followers={p.followers} views={p.views} extra={p.clips} shortlisted={p.shortlisted} note={p.claimed ? undefined : "Offers go to the club"} />

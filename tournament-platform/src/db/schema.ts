@@ -929,6 +929,14 @@ export const brands = pgTable("brands", {
   /** Contact email shown to clubs and players who receive an offer. */
   contactEmail: text("contact_email").notNull(),
   suspended: boolean("suspended").notNull().default(false),
+  /** What the brand looks for, so clubs and players can find a fit. Budget is per deal, in minor units. */
+  budgetMinMinor: bigint("budget_min_minor", { mode: "number" }),
+  budgetMaxMinor: bigint("budget_max_minor", { mode: "number" }),
+  budgetCurrency: text("budget_currency"),
+  targetCountries: text("target_countries").array().notNull().default(sql`'{}'::text[]`),
+  wantedPlacements: text("wanted_placements").array().notNull().default(sql`'{}'::text[]`),
+  objectives: text("objectives").array().notNull().default(sql`'{}'::text[]`),
+  openToApplications: boolean("open_to_applications").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -974,6 +982,9 @@ export const sponsorshipOffers = pgTable("sponsorship_offers", {
   startsOn: date("starts_on").notNull(),
   endsOn: date("ends_on").notNull(),
   status: text("status").notNull().default("sent"),
+  /** brand: the brand made the offer. recipient: the club or player applied to the brand. */
+  origin: text("origin").notNull().default("brand"),
+  packageId: uuid("package_id").references((): AnyPgColumn => sponsorshipPackages.id, { onDelete: "set null" }),
   sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
   decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
   decidedAt: timestamp("decided_at"),
@@ -986,6 +997,64 @@ export const sponsorshipOffers = pgTable("sponsorship_offers", {
   check("sponsorship_offers_status_chk", sql`${t.status} in ('sent','accepted','declined','withdrawn','completed','cancelled')`),
   check("sponsorship_offers_amount_chk", sql`${t.amountCents} > 0`),
   check("sponsorship_offers_dates_chk", sql`${t.endsOn} >= ${t.startsOn}`),
+  check("sponsorship_offers_origin_chk", sql`${t.origin} in ('brand','recipient')`),
+]);
+
+/** What a club or player sells to sponsors: placements, a price (or price on request) and how many slots. */
+export const sponsorshipPackages = pgTable("sponsorship_packages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").references(() => clubs.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").references(() => players.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  placements: text("placements").array().notNull(),
+  description: text("description").notNull(),
+  priceMinor: bigint("price_minor", { mode: "number" }),
+  currency: text("currency").notNull(),
+  period: text("period").notNull(), // season | year | month | match | one_off
+  slots: integer("slots").notNull().default(1),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("sponsorship_packages_club_idx").on(t.clubId), index("sponsorship_packages_player_idx").on(t.playerId),
+  check("sponsorship_packages_owner_chk", sql`(${t.clubId} is null) <> (${t.playerId} is null)`),
+  check("sponsorship_packages_price_chk", sql`${t.priceMinor} is null or ${t.priceMinor} > 0`),
+  check("sponsorship_packages_period_chk", sql`${t.period} in ('season','year','month','match','one_off')`),
+  check("sponsorship_packages_slots_chk", sql`${t.slots} between 1 and 50`),
+]);
+
+/** What an accepted deal must deliver, and the proof. The recipient marks it delivered; the brand confirms. */
+export const offerDeliverables = pgTable("offer_deliverables", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  offerId: uuid("offer_id").notNull().references(() => sponsorshipOffers.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  dueOn: date("due_on"),
+  status: text("status").notNull().default("due"), // due | delivered | confirmed
+  proofUrl: text("proof_url"),
+  proofNote: text("proof_note"),
+  deliveredAt: timestamp("delivered_at"),
+  confirmedAt: timestamp("confirmed_at"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("offer_deliverables_offer_idx").on(t.offerId),
+  check("offer_deliverables_status_chk", sql`${t.status} in ('due','delivered','confirmed')`),
+]);
+
+/**
+ * GSN's commission per kind of transaction, in basis points (1000 = 10%). Shown to both sides before they agree.
+ * Charged only on a payment the provider has confirmed; never on deals paid outside GSN. The newest row in force wins.
+ */
+export const feeRules = pgTable("fee_rules", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull(), // sponsorship | equipment | services | tickets | advertising
+  basisPoints: integer("basis_points").notNull(),
+  activeFrom: timestamp("active_from").notNull().defaultNow(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("fee_rules_kind_idx").on(t.kind, t.activeFrom),
+  check("fee_rules_kind_chk", sql`${t.kind} in ('sponsorship','equipment','services','tickets','advertising')`),
+  check("fee_rules_bp_chk", sql`${t.basisPoints} between 0 and 3000`),
 ]);
 
 /** Messages on an offer between the brand and the club or player. */

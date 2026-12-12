@@ -166,6 +166,39 @@ await step("accepted sponsorship puts the brand on the club site", async () => {
   check("accepted sponsorship puts the brand on the club site", (await seller.getByText(`Brand ${tag}`).count()) > 0);
 });
 
+await step("club publishes a package, applies to a brand; brand accepts; deliverable proved and confirmed", async () => {
+  if (!brandPage) throw new Error("no brand from the previous step");
+  const brand = brandPage;
+  at = "brand interests"; await brand.goto(`${B}${brandHome}/settings`);
+  const i = formWith(brand, "[name=budgetMin]"); await i.locator("[name=budgetMin]").fill("1000"); await i.locator("[name=budgetMax]").fill("9000");
+  await i.locator("[name=budgetCurrency]").selectOption("USD"); await i.locator("label").filter({ has: brand.locator('[name=wantedPlacements][value="sleeve"]') }).click();
+  await press(brand, i, "Save what you look for"); await brand.getByText("Saved.").first().waitFor({ timeout: 10000 });
+  at = "package"; await buyer.goto(`${B}/offers/packages`); const f = formWith(buyer, "[name=slots]");
+  await f.locator("[name=title]").fill(`Sleeve partner ${tag}`); await f.locator("label").filter({ has: buyer.locator('[name=placements][value="sleeve"]') }).click();
+  await f.locator("[name=description]").fill("Your logo on the left sleeve of every first-team shirt, home and away."); await f.locator("[name=price]").fill("4000");
+  await f.locator("[name=currency]").selectOption("USD"); await press(buyer, f, "Publish package"); await buyer.getByText(`Sleeve partner ${tag}`).first().waitFor({ timeout: 10000 });
+  at = "find sponsors"; await buyer.goto(`${B}/offers/brands`); await settle(buyer);
+  const card = buyer.locator("li").filter({ hasText: `Brand ${tag}` }).first();
+  const fits = (await card.innerText()).includes("inside their budget");
+  await card.getByRole("link", { name: /^Apply to/ }).click(); await buyer.waitForURL(/offers\/brands\/[0-9a-f-]{36}/);
+  at = "apply"; await buyer.getByRole("link", { name: new RegExp(`Sleeve partner ${tag}`) }).click(); await buyer.waitForURL(/package=/); await settle(buyer);
+  const a = formWith(buyer, "[name=brief]"); const prefilled = (await a.locator("[name=amount]").inputValue()) === "4000";
+  const d = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10); await a.locator("[name=startsOn]").fill(d(2)); await a.locator("[name=endsOn]").fill(d(120));
+  await press(buyer, a, "Send application"); await buyer.waitForURL(/\/offers\/[0-9a-f-]{36}$/, { timeout: 15000 }); const app = buyer.url();
+  const noFee = (await text(buyer)).includes("no fee is charged");
+  at = "brand accepts"; await brand.goto(`${B}${brandHome}/offers?status=applications`); await brand.getByText(`Sleeve partner ${tag}`).first().click(); await brand.waitForURL(/offers\/[0-9a-f-]{36}/);
+  brand.once("dialog", (dl) => dl.accept()); await brand.getByRole("button", { name: "Accept application" }).click(); await settle(brand);
+  at = "deliverable"; await brand.locator("#deliverables [name=title]").waitFor({ timeout: 10000 }); const dv = formWith(brand, "#deliverables [name=title]");
+  await brand.locator("#deliverables [name=title]").fill(`Sleeve logo at opener ${tag}`); await press(brand, brand.locator("#deliverables form").last(), "Add deliverable");
+  await brand.getByText(`Sleeve logo at opener ${tag}`).first().waitFor({ timeout: 10000 }); void dv;
+  at = "proof"; await buyer.goto(app); await buyer.getByText("Mark as delivered", { exact: true }).first().click();
+  const pf = formWith(buyer, "[name=proofUrl]"); await pf.locator("[name=proofUrl]").fill("https://example.test/opener-photo"); await press(buyer, pf, "Mark as delivered");
+  await buyer.getByText("Waiting for the brand").first().waitFor({ timeout: 10000 });
+  at = "confirm"; await brand.reload(); await brand.getByRole("button", { name: "Confirm received" }).click(); await settle(brand);
+  await brand.getByText("1 of 1 confirmed").first().waitFor({ timeout: 10000 });
+  check("club publishes a package, applies to a brand; brand accepts; deliverable proved and confirmed", fits && prefilled && noFee, `fit shown ${fits}, prefilled ${prefilled}, fee disclosed ${noFee}`);
+});
+
 await step("match official runs the live score; full time makes it official", async () => {
   at = "appoint"; await org.goto(`${B}${orgHome}/officials`);
   const row = org.locator("li").filter({ hasText: `Buyer ${tag}` }).filter({ has: org.locator("[name=officialUserId]") }).first();
@@ -242,7 +275,7 @@ if (process.env.E2E_ADMIN_EMAIL) await step("a platform admin gets the admin ove
 });
 if (SHOTS) {
   // Design review shots at 2x, desktop and phone, reusing the signed-in sessions.
-  for (const [who, url, n] of [[org, `/competitions/${edition}`, "competition"], [buyer, "/dashboard", "club-desk"], [org, orgHome, "org-desk"], [seller, "/me", "fan-desk"], [buyer, "/lounge/gsn", "lounge-room"], [org, "/player", "player-desk"], ...(admin ? [[admin, "/admin", "admin-desk"]] : []), ...(brandPage ? [[brandPage, brandHome, "brand-desk"]] : [])]) {
+  for (const [who, url, n] of [[org, `/competitions/${edition}`, "competition"], [buyer, "/dashboard", "club-desk"], [buyer, "/offers/brands", "find-sponsors"], [buyer, "/offers/packages", "packages"], [org, orgHome, "org-desk"], [seller, "/me", "fan-desk"], [buyer, "/lounge/gsn", "lounge-room"], [org, "/player", "player-desk"], ...(admin ? [[admin, "/admin", "admin-desk"]] : []), ...(brandPage ? [[brandPage, brandHome, "brand-desk"]] : [])]) {
     for (const [w, h, suffix] of [[1280, 900, ""], [375, 812, "-375"]]) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, storageState: await who.context().storageState() });
       const p = await ctx.newPage(); await p.goto(B + url); await settle(p); await p.waitForTimeout(500); await p.screenshot({ path: `${SHOTS}/${n}${suffix}.png`, fullPage: true });

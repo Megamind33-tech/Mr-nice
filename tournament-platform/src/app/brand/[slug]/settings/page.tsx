@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { addBrandMember, removeBrandMember, updateBrand } from "@/app/actions/brand";
+import { InterestsForm } from "@/components/workspace/interests-form";
 import { ActButton, WsArea, WsField, WsForm, WsSelect } from "@/components/workspace/forms";
 import { PageHead, Panel } from "@/components/workspace/ui";
 import { brandFor, brandMembers } from "@/lib/brand-data";
@@ -19,7 +20,7 @@ export default async function BrandSettings({ params }: PageProps<"/brand/[slug]
   return (
     <>
       <PageHead title="Profile and team" sub="Clubs and players see this profile when they receive your offer." />
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,42rem)_1fr]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,42rem)_minmax(0,1fr)]">
         <Panel title="Brand profile">
           {admin ? (
             <WsForm action={updateBrand.bind(null, slug)} submit="Save profile">
@@ -34,7 +35,11 @@ export default async function BrandSettings({ params }: PageProps<"/brand/[slug]
             </WsForm>
           ) : <p className="text-sm text-black/60">Only a brand admin can change the profile.</p>}
         </Panel>
-        <Panel title="Team" pad={false}>
+        <Panel title="What you look for" className="xl:col-start-1">
+          {admin ? <InterestsForm slug={slug} brand={{ budgetMinMinor: b.budgetMinMinor, budgetMaxMinor: b.budgetMaxMinor, budgetCurrency: b.budgetCurrency, targetCountries: b.targetCountries, wantedPlacements: b.wantedPlacements, objectives: b.objectives, openToApplications: b.openToApplications }} />
+            : <p className="text-sm text-black/60">Only a brand admin can change this.</p>}
+        </Panel>
+        <Panel title="Team" pad={false} className="xl:col-start-2 xl:row-start-1">
           <ul className="divide-y divide-black/5">{members.map((m) => (
             <li key={m.userId} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
               <span className="min-w-0"><span className="block truncate font-medium">{m.email}</span><span className="text-xs capitalize text-black/55">{m.role}</span></span>

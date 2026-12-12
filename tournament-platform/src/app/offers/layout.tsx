@@ -26,7 +26,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   if (player) return <PlayerShell player={{ id: player.p.id, name: player.p.name }}>{children}</PlayerShell>;
   const [spaces, offers] = await Promise.all([myWorkspaces(user.id), receivedOffers(user.id)]);
   const current = spaces.find((s) => s.kind === "club") ?? spaces.find((s) => s.kind === "player") ?? spaces[spaces.length - 1];
-  const waiting = offers.filter((o) => o.o.status === "sent").length;
+  const waiting = offers.filter((o) => o.o.status === "sent" && o.o.origin === "brand").length;
   const home: NavItem[] = [
     ...(spaces.some((s) => s.kind === "club") ? [{ href: "/dashboard", label: "Club dashboard", icon: "building" as const }] : []),
     ...(spaces.some((s) => s.kind === "player") ? [{ href: "/me", label: "My player profile", icon: "user" as const }] : []),
@@ -35,7 +35,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   return (
     <WorkspaceShell current={current} nav={[
       { items: home },
-      { label: "Sponsorship", items: [{ href: "/offers", label: "Offers received", icon: "inbox", badge: waiting }] },
+      { label: "Sponsorship", items: [{ href: "/offers", label: "Offers and applications", icon: "inbox", badge: waiting, exact: true }, { href: "/offers/brands", label: "Find sponsors", icon: "compass" }, { href: "/offers/packages", label: "Packages", icon: "layers" }] },
     ]}>{children}</WorkspaceShell>
   );
 }

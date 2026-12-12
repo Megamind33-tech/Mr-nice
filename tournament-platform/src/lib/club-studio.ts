@@ -30,7 +30,7 @@ export async function studioCounts(clubId: string) {
     awaiting: sql<number>`(select count(*)::int from matches m where m.opponent_club_id = ${clubId} and m.status = 'unverified')`,
     disputed: sql<number>`(select count(*)::int from matches m where m.club_id = ${clubId} and m.status = 'disputed')`,
     orders: sql<number>`(select count(*)::int from orders o where o.club_id = ${clubId} and o.status = 'requested')`,
-    offers: sql<number>`(select count(*)::int from sponsorship_offers s where (s.club_id = ${clubId} or s.player_id in (select id from players where club_id = ${clubId} and user_id is null)) and s.status = 'sent')`,
+    offers: sql<number>`(select count(*)::int from sponsorship_offers s where (s.club_id = ${clubId} or s.player_id in (select id from players where club_id = ${clubId} and user_id is null)) and s.status = 'sent' and s.origin = 'brand')`,
     enquiries: sql<number>`(select count(*)::int from inquiries i where i.to_club_id = ${clubId} and i.created_at > now() - interval '30 days')`,
     followers: sql<number>`(select count(*)::int from club_subscriptions s where s.club_id = ${clubId})`,
     videoViews: sql<number>`(select coalesce(sum(v.views),0)::int from match_videos v join matches m on m.id = v.match_id where m.club_id = ${clubId} and not v.hidden)`,

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { Empty, OfferPill, PageHead, Tabs } from "@/components/workspace/ui";
+import { btnGhost, Empty, OfferPill, PageHead, Tabs } from "@/components/workspace/ui";
 import { getUser } from "@/lib/auth";
 import { receivedOffers, recipientScope } from "@/lib/brand-data";
 import { money } from "@/lib/site-data";
@@ -20,14 +20,15 @@ export default async function ReceivedOffers({ searchParams }: PageProps<"/offer
   const none = !scope.clubIds.length && !scope.playerIds.length;
   return (
     <>
-      <PageHead title="Sponsorship offers" sub="Offers from brands to your club or to you as a player. Read the brief, ask questions, then accept or decline." />
+      <PageHead title="Sponsorship offers" sub="Offers brands sent you, and applications you sent to brands. Ask questions in the messages before anyone decides."
+        actions={<Link href="/offers/brands" className={btnGhost}>Find sponsors</Link>} />
       {none ? <Empty title="Nothing to sponsor yet" body="Offers arrive here once you run a club or have claimed your player profile." /> : <>
         <Tabs items={[{ href: "/offers", label: "Needs attention", on: tab === "open", count: all.filter((r) => r.o.status === "sent" || r.o.status === "accepted").length }, { href: "/offers?show=all", label: "All", on: tab === "all", count: all.length }]} />
-        {!rows.length ? <Empty title="No offers here" body="When a brand sends an offer you get a notification and it appears here." /> : (
+        {!rows.length ? <Empty title="No offers here" body="When a brand sends an offer you get a notification and it appears here. You can also apply to brands yourself." action={<Link href="/offers/brands" className={btnGhost}>Find sponsors</Link>} /> : (
           <ul className="grid gap-3">{rows.map(({ o, brandName, brandIndustry, clubName, playerName, messages }) => (
             <li key={o.id}><Link href={`/offers/${o.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-black/10 bg-white p-4 hover:border-black/30">
-              <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{o.title}</span><OfferPill status={o.status} /></div>
-                <p className="mt-0.5 text-sm text-black/60">{brandName} · {brandIndustry} → {clubName ?? playerName}</p>
+              <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{o.title}</span><OfferPill status={o.status} />{o.origin === "recipient" && <span className="rounded-full bg-[#eef0e7] px-2 py-0.5 text-xs font-medium">{o.status === "sent" ? "Your application · waiting for the brand" : "Your application"}</span>}</div>
+                <p className="mt-0.5 text-sm text-black/60">{o.origin === "recipient" ? `${clubName ?? playerName} → ${brandName} · ${brandIndustry}` : `${brandName} · ${brandIndustry} → ${clubName ?? playerName}`}</p>
                 <p className="mt-1 text-xs text-black/50">{(o.placements as Placement[]).map((p) => PLACEMENTS[p]).join(", ")} · {o.startsOn} to {o.endsOn}{messages ? ` · ${messages} message${messages > 1 ? "s" : ""}` : ""}</p></div>
               <p className="text-lg font-bold tabular-nums">{money(o.amountCents, o.currency)}</p>
             </Link></li>))}</ul>

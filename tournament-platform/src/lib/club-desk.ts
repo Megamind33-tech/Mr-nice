@@ -37,7 +37,7 @@ export async function officialRecord(clubId: string) {
  */
 export async function opportunityCounts(clubId: string) {
   const res = await (await getDb()).execute(sql`select
-      (select count(*)::int from sponsorship_offers s where (s.club_id = ${clubId} or s.player_id in (select id from players where club_id = ${clubId})) and s.status = 'sent') as offers,
+      (select count(*)::int from sponsorship_offers s where (s.club_id = ${clubId} or s.player_id in (select id from players where club_id = ${clubId})) and s.status = 'sent' and s.origin = 'brand') as offers,
       (select count(*)::int from brands b where not b.suspended) as brands,
       (select count(*)::int from market_listings l where l.status = 'active' and not l.hidden and (l.kind = 'gear' or l.category = 'printing')) as kit,
       (select count(*)::int from kit_printers p where p.active) as printers,

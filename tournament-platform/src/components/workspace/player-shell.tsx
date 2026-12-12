@@ -6,7 +6,7 @@ import { WorkspaceShell } from "./shell";
 export async function playerNav(playerId: string): Promise<NavGroup[]> {
   const db = await getDb();
   const [{ offers }] = await db.select({ offers: sql<number>`count(*)::int` }).from(S.sponsorshipOffers)
-    .where(and(eq(S.sponsorshipOffers.playerId, playerId), eq(S.sponsorshipOffers.status, "sent")));
+    .where(and(eq(S.sponsorshipOffers.playerId, playerId), eq(S.sponsorshipOffers.status, "sent"), eq(S.sponsorshipOffers.origin, "brand")));
   return [
     { items: [{ href: "/player", label: "Overview", icon: "dashboard", exact: true }] },
     { label: "My channel", items: [
@@ -18,7 +18,9 @@ export async function playerNav(playerId: string): Promise<NavGroup[]> {
       { href: "/player/transfers", label: "Transfers", icon: "transfer" },
     ] },
     { label: "Money", items: [
-      { href: "/offers", label: "Sponsorship offers", icon: "handshake", badge: offers },
+      { href: "/offers", label: "Sponsorship offers", icon: "handshake", badge: offers, exact: true },
+      { href: "/offers/brands", label: "Find sponsors", icon: "compass" },
+      { href: "/offers/packages", label: "Sponsorship packages", icon: "layers" },
       { href: "/player/merch", label: "Shirts and merch", icon: "shop" },
       { href: "/player/earnings", label: "Earnings", icon: "wallet" }, { href: "/billing", label: "Player Pro", icon: "star" },
     ] },
