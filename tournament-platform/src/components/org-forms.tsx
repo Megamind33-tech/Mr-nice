@@ -20,7 +20,7 @@ export function OrganiserForm({ sports, signedInAs }: { sports: { id: string; na
   const v = state?.values ?? {};
   const football = sports.find((s) => s.name === "Football")?.id;
   return (
-    <form action={action} className="grid gap-5">
+    <form key={JSON.stringify(v)} action={action} className="grid gap-5">
       <FormError message={state?.error} />
       <Field label="Organisation name" name="name" required defaultValue={v.name} placeholder="e.g. Lusaka Province Football Association" autoComplete="organization" />
       <div className="grid gap-5 sm:grid-cols-2">

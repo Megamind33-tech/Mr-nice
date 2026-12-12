@@ -866,3 +866,90 @@ export const aiEvents = pgTable("ai_events", {
   check("ai_events_status_chk", sql`${t.status} in ('pending','accepted','rejected')`),
   check("ai_events_confidence_chk", sql`${t.confidence} >= 0 and ${t.confidence} <= 1`),
 ]);
+
+/* ----------------------------------------------------------------------------- Brands (sponsor accounts) */
+
+/**
+ * A company that sponsors clubs and players. Not the same as `sponsors`, which are the logos a club shows on its site.
+ * Brands find clubs and adult players, shortlist them and send sponsorship offers; the club or player accepts or declines.
+ */
+export const brands = pgTable("brands", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  industry: text("industry").notNull(),
+  website: text("website"),
+  country: text("country"),
+  about: text("about"),
+  logoKey: text("logo_key"),
+  /** Contact email shown to clubs and players who receive an offer. */
+  contactEmail: text("contact_email").notNull(),
+  suspended: boolean("suspended").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const brandMembers = pgTable("brand_members", {
+  brandId: uuid("brand_id").notNull().references(() => brands.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  role: text("role").notNull(), // admin | manager
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.brandId, t.userId] }),
+  index("brand_members_user_idx").on(t.userId),
+  check("brand_members_role_chk", sql`${t.role} in ('admin','manager')`),
+]);
+
+/** A club or player a brand is keeping an eye on. Exactly one of clubId / playerId is set. */
+export const brandShortlist = pgTable("brand_shortlist", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  brandId: uuid("brand_id").notNull().references(() => brands.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").references(() => clubs.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").references(() => players.id, { onDelete: "cascade" }),
+  note: text("note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("brand_shortlist_unique_idx").on(t.brandId, sql`coalesce(${t.clubId}, ${t.playerId})`),
+  check("brand_shortlist_target_chk", sql`(${t.clubId} is null) <> (${t.playerId} is null)`),
+]);
+
+/**
+ * A sponsorship offer from a brand to a club or a player. Money is agreed here but paid outside the platform for now.
+ * Status: sent → accepted | declined | withdrawn; accepted → completed | cancelled.
+ */
+export const sponsorshipOffers = pgTable("sponsorship_offers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  brandId: uuid("brand_id").notNull().references(() => brands.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").references(() => clubs.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").references(() => players.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  /** What the brand wants: shirt_front | sleeve | training_kit | stadium_board | social_posts | video_ads | appearance | ambassador | other. */
+  placements: text("placements").array().notNull(),
+  brief: text("brief").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  currency: text("currency").notNull().default("USD"),
+  startsOn: date("starts_on").notNull(),
+  endsOn: date("ends_on").notNull(),
+  status: text("status").notNull().default("sent"),
+  sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("sponsorship_offers_brand_idx").on(t.brandId),
+  index("sponsorship_offers_club_idx").on(t.clubId),
+  index("sponsorship_offers_player_idx").on(t.playerId),
+  check("sponsorship_offers_target_chk", sql`(${t.clubId} is null) <> (${t.playerId} is null)`),
+  check("sponsorship_offers_status_chk", sql`${t.status} in ('sent','accepted','declined','withdrawn','completed','cancelled')`),
+  check("sponsorship_offers_amount_chk", sql`${t.amountCents} > 0`),
+  check("sponsorship_offers_dates_chk", sql`${t.endsOn} >= ${t.startsOn}`),
+]);
+
+/** Messages on an offer between the brand and the club or player. */
+export const offerMessages = pgTable("offer_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  offerId: uuid("offer_id").notNull().references(() => sponsorshipOffers.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  side: text("side").notNull(), // brand | recipient
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("offer_messages_offer_idx").on(t.offerId), check("offer_messages_side_chk", sql`${t.side} in ('brand','recipient')`)]);

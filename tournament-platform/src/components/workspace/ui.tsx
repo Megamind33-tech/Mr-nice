@@ -1,0 +1,78 @@
+/** Building blocks for workspace pages: compact, dense and calm, unlike the public marketing pages. */
+import Link from "next/link";
+import type { LucideIcon } from "lucide-react";
+
+export function PageHead({ title, sub, actions, crumbs }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode; crumbs?: [string, string?][] }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0">
+        {crumbs && <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap gap-1.5 text-xs text-black/50">{crumbs.map(([label, href], i) => (
+          <span key={i} className="flex gap-1.5">{href ? <Link href={href} className="hover:text-black hover:underline">{label}</Link> : <span>{label}</span>}{i < crumbs.length - 1 && <span aria-hidden>/</span>}</span>))}</nav>}
+        <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">{title}</h1>
+        {sub && <p className="mt-1 text-sm text-black/60">{sub}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function Panel({ title, action, children, className = "", pad = true }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; pad?: boolean }) {
+  return (
+    <section className={`rounded-lg border border-black/10 bg-white ${className}`}>
+      {title && <div className="flex items-center justify-between gap-3 border-b border-black/10 px-4 py-3"><h2 className="text-sm font-semibold">{title}</h2>{action}</div>}
+      <div className={pad ? "p-4" : ""}>{children}</div>
+    </section>
+  );
+}
+
+export function Stat({ label, value, hint, icon: Icon }: { label: string; value: React.ReactNode; hint?: string; icon?: LucideIcon }) {
+  return (
+    <div className="rounded-lg border border-black/10 bg-white p-4">
+      <div className="flex items-center justify-between text-xs font-medium text-black/55">{label}{Icon && <Icon className="size-4 text-black/35" />}</div>
+      <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight">{value}</p>
+      {hint && <p className="mt-0.5 text-xs text-black/50">{hint}</p>}
+    </div>
+  );
+}
+
+export const btn = "inline-flex h-9 items-center justify-center gap-1.5 rounded-md px-3.5 text-sm font-semibold transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7aa300]";
+export const btnPrimary = `${btn} bg-[#14160f] text-white hover:bg-black`;
+export const btnLime = `${btn} bg-[#c9f53b] text-black hover:bg-[#b8e62a]`;
+export const btnGhost = `${btn} border border-black/15 bg-white text-black/80 hover:border-black/40 hover:text-black`;
+
+export function Empty({ title, body, action }: { title: string; body?: string; action?: React.ReactNode }) {
+  return (
+    <div className="rounded-lg border border-dashed border-black/20 bg-white/60 px-6 py-10 text-center">
+      <p className="font-semibold">{title}</p>{body && <p className="mx-auto mt-1 max-w-md text-sm text-black/60">{body}</p>}
+      {action && <div className="mt-4 flex justify-center">{action}</div>}
+    </div>
+  );
+}
+
+const PILL: Record<string, string> = {
+  sent: "bg-amber-100 text-amber-900", accepted: "bg-emerald-100 text-emerald-900", completed: "bg-sky-100 text-sky-900",
+  declined: "bg-black/5 text-black/60", withdrawn: "bg-black/5 text-black/60", cancelled: "bg-black/5 text-black/60",
+};
+const PILL_NAME: Record<string, string> = { sent: "Awaiting reply", accepted: "Live", completed: "Completed", declined: "Declined", withdrawn: "Withdrawn", cancelled: "Cancelled" };
+export function OfferPill({ status }: { status: string }) {
+  return <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${PILL[status] ?? "bg-black/5"}`}>{PILL_NAME[status] ?? status}</span>;
+}
+
+export function Tabs({ items }: { items: { href: string; label: string; on: boolean; count?: number }[] }) {
+  return (
+    <nav className="mb-4 flex gap-1 overflow-x-auto border-b border-black/10" aria-label="Filter">{items.map((t) => (
+      <Link key={t.href} href={t.href} aria-current={t.on ? "page" : undefined}
+        className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm ${t.on ? "border-[#14160f] font-semibold text-black" : "border-transparent text-black/55 hover:text-black"}`}>
+        {t.label}{t.count !== undefined && <span className="rounded-full bg-black/5 px-1.5 text-xs tabular-nums">{t.count}</span>}
+      </Link>))}</nav>
+  );
+}
+
+export function Avatar({ name, src, round }: { name: string; src?: string | null; round?: boolean }) {
+  const initials = name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  const shape = round ? "rounded-full" : "rounded-md";
+  return src
+    // eslint-disable-next-line @next/next/no-img-element -- small user-uploaded avatars served from /media
+    ? <img src={src} alt="" className={`size-9 shrink-0 object-cover ${shape}`} />
+    : <span aria-hidden className={`flex size-9 shrink-0 items-center justify-center bg-[#e8ebdf] text-xs font-bold text-black/60 ${shape}`}>{initials}</span>;
+}
