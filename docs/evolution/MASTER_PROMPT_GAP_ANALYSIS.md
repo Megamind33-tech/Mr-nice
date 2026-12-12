@@ -37,7 +37,7 @@ How to read the status column:
 3. **Campaign milestones** (section 7). Add milestones, updates and spend reports, the infrastructure category, and verification by the organisation.
 4. **Paid lounges** (section 9). Lounge access through a fan tier or a pass.
 5. **Player experiences** (section 10). Bookings, the split and guardian approval. This is the most safeguarding-sensitive item, so it comes after the others.
-6. **Player Access Fund** (section 4). Sponsors or donors pay for player plans.
+6. **Player Access Fund** (section 4). Done: see PLAYER_ACCESS_FUND.md.
 7. **Media** (section 12). This needs the rest of section 12 first.
 8. **Fan competitions** (section 11). This needs Zambian gaming and lottery rules confirmed first.
 

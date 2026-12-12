@@ -18,6 +18,7 @@ export default function Pricing({ searchParams }: PageProps<"/pricing">) {
         <p className="mt-2 max-w-2xl text-black/65">Everyone gets a channel, the feed, competitions and offers from sponsors for free. Paid plans add analytics and visibility. A plan never guarantees selection, a contract or a sponsorship.</p>
         <Suspense fallback={<p className="mt-8 text-sm text-black/55">Loading prices...</p>}><Plans searchParams={searchParams} /></Suspense>
         <p className="mt-10 text-xs text-black/50">Prices include any taxes charged by the payment provider. Plans are paid up front and do not renew by themselves: we remind you a week before the end. Ask for a refund from Plans and billing. Players under 18 cannot pay; a parent or guardian arranges it with the club. Safety, reporting and account security are always free.</p>
+        <p className="mt-3 text-sm text-black/70">Players who can&apos;t pay can ask the <Link href="/access-fund" className="font-semibold underline">Player Access Fund</Link>, where donors and sponsors pay for their plans.</p>
       </main>
     </div>
   );

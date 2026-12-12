@@ -274,6 +274,13 @@
       "when": 1797105371358,
       "tag": "0038_player_experiences",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797106529679,
+      "tag": "0039_access_fund",
+      "breakpoints": true
     }
   ]
 }

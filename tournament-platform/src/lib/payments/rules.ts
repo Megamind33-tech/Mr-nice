@@ -7,10 +7,11 @@ import { feeMinor, type FeeKind } from "../sponsor.ts";
 
 export const PURPOSES = {
   subscription: "Plan subscription", team_registration: "Team registration", tournament_registration: "Tournament registration", ticket: "Ticket",
-  merchandise: "Merchandise", equipment: "Equipment", sponsorship: "Sponsorship", donation: "Donation", platform_service: "GSN service", marketplace: "Marketplace", experience: "Player experience",
+  merchandise: "Merchandise", equipment: "Equipment", sponsorship: "Sponsorship", donation: "Donation", platform_service: "GSN service", marketplace: "Marketplace", experience: "Player experience", access_fund: "Player Access Fund",
 } as const;
 export type Purpose = keyof typeof PURPOSES;
-export type Party = "gsn" | "club" | "player" | "organization" | "seller";
+/** "fund": money held in the Player Access Fund for players' plans. Not GSN revenue until a grant is drawn. */
+export type Party = "gsn" | "club" | "player" | "organization" | "seller" | "fund";
 
 /**
  * Which commission applies when the money is for someone other than GSN. null: no commission.
@@ -19,7 +20,7 @@ export type Party = "gsn" | "club" | "player" | "organization" | "seller";
 export const PURPOSE_FEE: Record<Purpose, FeeKind | null> = {
   subscription: null, platform_service: null, donation: null,
   team_registration: "services", tournament_registration: "services", ticket: "tickets",
-  merchandise: "equipment", equipment: "equipment", sponsorship: "sponsorship", marketplace: "services", experience: "experiences",
+  merchandise: "equipment", equipment: "equipment", sponsorship: "sponsorship", marketplace: "services", experience: "experiences", access_fund: null,
 };
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L: read aloud over the phone
@@ -53,7 +54,7 @@ export function paymentLines(p: { grossMinor: number; providerFeeMinor: number; 
   if (p.beneficiary === "gsn") lines.push({ account: "revenue", amountMinor: -g });
   else {
     if (f) lines.push({ account: "provider_fees_recharged", amountMinor: -f });
-    lines.push({ account: "beneficiary_payable", amountMinor: -(g - f - c) });
+    lines.push({ account: p.beneficiary === "fund" ? "access_fund" : "beneficiary_payable", amountMinor: -(g - f - c) });
     if (c) lines.push({ account: "gsn_commission", amountMinor: -c });
   }
   return lines.filter((l) => l.amountMinor !== 0);

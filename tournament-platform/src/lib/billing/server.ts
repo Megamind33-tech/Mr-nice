@@ -8,6 +8,7 @@ import { addInterval, ageOnDate, discountFor, entitled, fanTier, planClash, form
 import { providerById, providersFor, type ActiveProvider } from "./providers";
 import { ABANDON_AFTER_MS, makeReference, nextCheckDue, paymentLines, PURPOSE_FEE, splitPayment, type Party, type Purpose } from "@/lib/payments/rules";
 import { feeRate } from "@/lib/sponsorship-data";
+import { giftRefundLines } from "@/lib/access-fund";
 
 export type Subject = { type: "user" | "club" | "brand"; id: string; name: string };
 type Db = Awaited<ReturnType<typeof getDb>>;
@@ -170,7 +171,7 @@ export async function fanTiers(userIds: string[]) {
 
 export type PaymentRequest = {
   purpose: Purpose; userId: string; email: string;
-  owner: { type: string; id: string }; beneficiary: { type: Party; id: string | null }; source: { type: string; id: string };
+  owner: { type: string; id: string }; beneficiary: { type: Party; id: string | null }; source: { type: string; id: string | null };
   amountMinor: number; discountMinor?: number; currency: string; description: string;
   /** Null only when nothing is due (fully discounted). */
   provider: ActiveProvider | null; methods?: string[]; baseUrl: string;
@@ -193,7 +194,7 @@ export async function createPayment(r: PaymentRequest): Promise<{ redirect: stri
     description: r.description, provider: r.provider?.id ?? "voucher", providerMode: r.provider?.mode ?? null,
     amountMinor: r.amountMinor, discountMinor: r.discountMinor ?? 0, currency: r.currency, reference: makeReference(), purpose: r.purpose,
     ownerType: r.owner.type, ownerId: r.owner.id, beneficiaryType: r.beneficiary.type, beneficiaryId: r.beneficiary.id,
-    sourceType: r.source.type, sourceId: r.source.id, commissionBp, payoutStatus: r.beneficiary.type === "gsn" ? "not_applicable" : "pending",
+    sourceType: r.source.type, sourceId: r.source.id, commissionBp, payoutStatus: r.beneficiary.type === "gsn" || r.beneficiary.type === "fund" ? "not_applicable" : "pending",
   }).returning();
   await audit(r.userId, "checkout.start", `payment:${pay.id}`, { reference: pay.reference, purpose: r.purpose, amount: r.amountMinor, currency: r.currency, provider: r.provider?.id, mode: r.provider?.mode, ...r.auditData });
 
@@ -291,7 +292,7 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
       status: "succeeded", confirmedAt: now, receiptNo: receiptNo(seq, now.getUTCFullYear()), method: v.method ?? pay.method,
       providerFeeMinor: fee, commissionMinor: split.commissionMinor, beneficiaryMinor: split.beneficiaryMinor,
       // the provider holds the money until it settles to GSN's account; nothing here is withdrawable by anyone
-      payoutStatus: pay.beneficiaryType === "gsn" ? "not_applicable" : "held_by_provider",
+      payoutStatus: pay.beneficiaryType === "gsn" || pay.beneficiaryType === "fund" ? "not_applicable" : "held_by_provider",
     }).where(eq(S.billingPayments.id, pay.id));
     if (pay.amountMinor > 0) {
       const entryId = randomUUID();
@@ -321,6 +322,10 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
   });
   if (!result) return false;
   if (result.sub?.subjectType === "club") await syncClubPlan(result.sub.subjectId);
+  if (result.pay.purpose === "access_fund") {
+    await notifyUser(result.pay.userId, { kind: "billing", title: "Thank you: your gift reached the Player Access Fund", body: `${formatMoney(result.pay.amountMinor, result.pay.currency)} will pay for plans for players who cannot afford them.`, href: `/billing/receipts/${result.pay.id}` });
+    return true;
+  }
   if (result.pay.sourceType === "experience_booking") {
     await notifyUser(result.pay.userId, { kind: "billing", title: "Payment received: your booking is confirmed", body: result.pay.description, href: "/me/experiences" });
     if (result.booking) {
@@ -398,6 +403,12 @@ export async function decideRefund(adminId: string, refundId: string, approve: b
   const already = await db.select({ n: sql<number>`coalesce(sum(${S.billingRefunds.amountMinor}),0)::int` }).from(S.billingRefunds).where(and(eq(S.billingRefunds.paymentId, r.pay.id), eq(S.billingRefunds.status, "completed")));
   const amount = Math.min(amountMinor ?? r.r.amountMinor, r.pay.amountMinor - already[0].n);
   if (amount <= 0) return "Nothing is left to refund on this payment.";
+  if (r.pay.purpose === "access_fund") {
+    // Money already granted to players cannot be returned: only what the fund still holds.
+    const [b] = await db.select({ n: sql<number>`coalesce(-sum(${S.billingLedger.amountMinor}),0)::int` }).from(S.billingLedger)
+      .where(and(eq(S.billingLedger.account, "access_fund"), eq(S.billingLedger.currency, r.pay.currency)));
+    if (amount > b.n) return `The fund holds ${formatMoney(b.n, r.pay.currency)}, so this gift cannot be refunded in full: part of it already paid for players' plans.`;
+  }
   const provider = await providerById(r.pay.provider);
   if (!provider || !r.pay.providerRef) return "This payment's provider is not available, so it cannot be refunded here.";
   try { await provider.refund(r.pay.providerRef, amount); } catch (e) { return `The provider refused the refund: ${(e as Error).message}`; }
@@ -406,7 +417,7 @@ export async function decideRefund(adminId: string, refundId: string, approve: b
     await tx.update(S.billingRefunds).set({ status: "completed", amountMinor: amount, decidedBy: adminId, decidedAt: new Date() }).where(eq(S.billingRefunds.id, refundId));
     await tx.update(S.billingPayments).set({ status: full ? "refunded" : "partially_refunded" }).where(eq(S.billingPayments.id, r.pay.id));
     const entryId = randomUUID();
-    await tx.insert(S.billingLedger).values(ledgerLines("refund", amount).map((l) => ({ ...l, entryId, paymentId: r.pay.id, currency: r.pay.currency, memo: `Refund ${r.pay.receiptNo ?? ""}` })));
+    await tx.insert(S.billingLedger).values((r.pay.purpose === "access_fund" ? giftRefundLines(amount) : ledgerLines("refund", amount)).map((l) => ({ ...l, entryId, paymentId: r.pay.id, currency: r.pay.currency, memo: `Refund ${r.pay.receiptNo ?? ""}` })));
     // A fully refunded booking is off: the player is told below and it no longer counts as booked.
     if (full && r.pay.sourceType === "experience_booking" && r.pay.sourceId) await tx.update(S.experienceBookings).set({ status: "cancelled" }).where(and(eq(S.experienceBookings.id, r.pay.sourceId), inArray(S.experienceBookings.status, ["paid", "accepted"])));
     if (full && r.pay.subscriptionId) await tx.update(S.billingSubscriptions).set({ status: "expired", currentPeriodEnd: new Date() }).where(eq(S.billingSubscriptions.id, r.pay.subscriptionId));

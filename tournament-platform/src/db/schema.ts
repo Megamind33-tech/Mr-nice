@@ -1262,7 +1262,7 @@ export const billingPayments = pgTable("billing_payments", {
   checks: integer("checks").notNull().default(0),
 }, (t) => [
   check("billing_payments_status_chk", sql`${t.status} in ('initiated','succeeded','failed','refunded','partially_refunded','abandoned')`),
-  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience')`),
+  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience','access_fund')`),
   check("billing_payments_payout_chk", sql`${t.payoutStatus} in ('not_applicable','pending','held_by_provider','settled')`),
   check("billing_payments_split_chk", sql`${t.commissionMinor} >= 0 and (${t.providerFeeMinor} is null or ${t.providerFeeMinor} >= 0)`),
   index("billing_payments_status_idx").on(t.status, t.createdAt),
@@ -1776,4 +1776,34 @@ export const experienceBookings = pgTable("experience_bookings", {
   check("experience_bookings_status_chk", sql`${t.status} in ('requested','accepted','declined','cancelled','paid','completed')`),
   index("experience_bookings_player_idx").on(t.playerId, t.status),
   index("experience_bookings_fan_idx").on(t.fanUserId),
+]);
+
+/**
+ * Player Access Fund: a player who cannot pay asks for a plan, and an administrator grants it from money donors and
+ * sponsors gave to the fund. The reason is private to the player and administrators. On approval the cost is drawn
+ * from the fund (ledger account access_fund) and the player gets the plan for the months granted.
+ */
+export const accessFundRequests = pgTable("access_fund_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  planId: uuid("plan_id").notNull().references(() => billingPlans.id, { onDelete: "restrict" }),
+  months: integer("months").notNull(),
+  reason: text("reason").notNull(),
+  /** requested | approved | declined | withdrawn */
+  status: text("status").notNull().default("requested"),
+  /** What the grant drew from the fund, fixed at approval. */
+  amountMinor: integer("amount_minor"),
+  currency: text("currency"),
+  subscriptionId: uuid("subscription_id").references(() => billingSubscriptions.id, { onDelete: "set null" }),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at"),
+  decisionNote: text("decision_note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("access_fund_requests_status_chk", sql`${t.status} in ('requested','approved','declined','withdrawn')`),
+  check("access_fund_requests_months_chk", sql`${t.months} between 1 and 6`),
+  check("access_fund_requests_amount_chk", sql`${t.amountMinor} is null or ${t.amountMinor} > 0`),
+  index("access_fund_requests_user_idx").on(t.userId),
+  index("access_fund_requests_status_idx").on(t.status),
 ]);
