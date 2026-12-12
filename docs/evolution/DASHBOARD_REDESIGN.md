@@ -10,7 +10,7 @@ Working record for the dashboard transformation brief (12 Dec 2026). Each phase 
 | 4 | League and association dashboard | Done: identity header, season desk with coming fixtures, member and registration figures, competition cards with live table tops and form, latest official results, needs-you (incl. games without an official), discipline log from officials' cards |
 | 5 | Sponsor dashboard | Done |
 | 6 | Player and fan dashboards | Done |
-| 7 | GSN administration | Planned |
+| 7 | GSN admin dashboard | Done |
 | 8 | Quality assurance across all | Runs after every phase (journeys, checks), full pass at the end |
 
 ## 1. Audit
@@ -150,3 +150,22 @@ Photo credits:
 4. **Fan-out at scale.** Once one server process can't hold every open connection, move the stream onto a pub/sub service (Redis or a hosted equivalent).
 
 None of steps 1–4 is built yet. Today's content is fresh on each request and refreshes on a timer only where it is live.
+
+## Phase 7: GSN admin (12 Dec 2026)
+
+**Access:** the admin workspace is still limited to the emails in `ADMIN_EMAILS`. Everyone else sees "Not available". Admins also get "GSN admin" in their workspace switcher.
+
+**Menu:** Overview, Reports, Agencies, Print shops and Billing. The reports queue moved from `/admin` to `/admin/reports` with its actions unchanged. The manual "Club plans" form moved onto the overview.
+
+**Overview, top to bottom:**
+1. A hero that says how many items are waiting.
+2. Figure tiles: accounts (with the last 7 days), clubs (with the suspended count), players (with association, sponsor and agency counts), and live now (with official games played).
+3. New accounts per week over the last 12 weeks.
+4. Needs you: open reports, agencies to verify, and paused print shops.
+5. Money that moved, per currency: paid club orders and successful plan payments.
+6. The newest clubs and associations.
+
+**Not built:**
+- Moderation history and an audit-log viewer.
+- Per-user account actions (suspending a user, resetting sign-in).
+- Platform revenue reporting beyond recorded payments.

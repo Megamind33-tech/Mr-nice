@@ -208,9 +208,19 @@ await step("a player claims their profile and opens the player studio", async ()
   at = "studio"; await org.goto(`${B}/player`); await settle(org);
   check("the player studio opens on the player's own hero", (await org.locator("h1").first().innerText()).includes(`Striker ${tag}`));
 });
+let admin;
+if (process.env.E2E_ADMIN_EMAIL) await step("a platform admin gets the admin overview; others do not", async () => {
+  admin = await page(); at = "admin sign-up"; await admin.goto(`${B}/signup?next=/admin`);
+  const f = formWith(admin, "[name=password]"); await f.locator("[name=email]").fill(process.env.E2E_ADMIN_EMAIL); await f.locator("[name=password]").fill("password123");
+  await f.locator("button[type=submit]").click(); await admin.waitForURL(/\/admin/, { timeout: 20000 }); await settle(admin);
+  check("admin overview opens", (await admin.locator("h1").first().innerText()).includes("GSN admin") && (await text(admin)).includes("Needs you"));
+  await admin.goto(`${B}/admin/reports`); await settle(admin); check("reports queue sits in the admin workspace", (await text(admin)).includes("Reports ("));
+  for (const u of ["/admin/agencies", "/admin/printers", "/admin/billing"]) { const r = await admin.goto(B + u); await settle(admin); check(`admin GET ${u}`, !!r && r.status() < 400 && !(await text(admin)).includes("Not available")); }
+  await seller.goto(`${B}/admin`); await settle(seller); check("non-admins see Not available", (await seller.locator("body").innerText()).includes("Not available"));
+});
 if (SHOTS) {
   // Design review shots at 2x, desktop and phone, reusing the signed-in sessions.
-  for (const [who, url, n] of [[org, `/competitions/${edition}`, "competition"], [buyer, "/dashboard", "club-desk"], [org, orgHome, "org-desk"], [seller, "/me", "fan-desk"], [org, "/player", "player-desk"], ...(brandPage ? [[brandPage, brandHome, "brand-desk"]] : [])]) {
+  for (const [who, url, n] of [[org, `/competitions/${edition}`, "competition"], [buyer, "/dashboard", "club-desk"], [org, orgHome, "org-desk"], [seller, "/me", "fan-desk"], [org, "/player", "player-desk"], ...(admin ? [[admin, "/admin", "admin-desk"]] : []), ...(brandPage ? [[brandPage, brandHome, "brand-desk"]] : [])]) {
     for (const [w, h, suffix] of [[1280, 900, ""], [375, 812, "-375"]]) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, storageState: await who.context().storageState() });
       const p = await ctx.newPage(); await p.goto(B + url); await settle(p); await p.waitForTimeout(500); await p.screenshot({ path: `${SHOTS}/${n}${suffix}.png`, fullPage: true }); await ctx.close();

@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { asc } from "drizzle-orm";
-import { SiteHeader } from "@/components/site-header";
 import { ActButton, WsField, WsForm } from "@/components/workspace/forms";
 import { Panel } from "@/components/workspace/ui";
 import { getDb, schema as S } from "@/db";
@@ -14,15 +13,15 @@ import { addPrinter, setPrinter } from "@/app/actions/kit";
 export const metadata: Metadata = { title: "Admin: print shops", robots: { index: false } };
 
 export default function AdminPrinters() {
-  return <div className="ws min-h-screen bg-[#f5f6f1] text-black"><SiteHeader /><Suspense fallback={<p className="mx-auto max-w-5xl px-5 py-16 text-black/60">Loading...</p>}><Body /></Suspense></div>;
+  return <Suspense fallback={<p className="mx-auto max-w-5xl px-5 py-16 text-black/60">Loading...</p>}><Body /></Suspense>;
 }
 
 async function Body() {
   await connection();
-  if (!(await requireAdmin())) return <main className="mx-auto max-w-3xl px-5 py-16"><h1 className="text-3xl font-semibold">Not available</h1></main>;
+  if (!(await requireAdmin())) return <div className="py-16"><h1 className="text-3xl font-semibold">Not available</h1></div>;
   const printers = await (await getDb()).select().from(S.kitPrinters).orderBy(asc(S.kitPrinters.name));
   return (
-    <main className="mx-auto max-w-5xl px-5 py-10">
+    <div>
       <p className="text-sm"><Link href="/admin" className="underline">Admin</Link> / Print shops</p>
       <h1 className="mt-1 text-3xl font-semibold tracking-tight">Print shops</h1>
       <p className="mt-1 text-sm text-black/60">Clubs can send jersey orders to the shops listed here. Each shop works from its private link: send it to them, and make a new one if it leaks.</p>
@@ -42,6 +41,6 @@ async function Body() {
           <WsField label="Phone" name="phone" type="tel" />
         </WsForm>
       </Panel>
-    </main>
+    </div>
   );
 }

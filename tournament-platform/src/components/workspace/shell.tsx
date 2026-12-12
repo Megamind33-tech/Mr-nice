@@ -4,6 +4,7 @@ import { MkLogo } from "@/components/marketing";
 import { getUser } from "@/lib/auth";
 import { myWorkspaces, type Workspace } from "@/lib/brand-data";
 import { unreadCount } from "@/lib/notify";
+import { requireAdmin } from "@/lib/admin";
 import { Frame, type NavGroup } from "./frame";
 
 /**
@@ -13,7 +14,8 @@ import { Frame, type NavGroup } from "./frame";
 export async function WorkspaceShell({ current, nav, children }: { current: Workspace; nav: NavGroup[]; children: React.ReactNode }) {
   const user = await getUser();
   if (!user) redirect("/login");
-  const [spaces, unread] = await Promise.all([myWorkspaces(user.id), unreadCount(user.id)]);
+  const [own, unread, admin] = await Promise.all([myWorkspaces(user.id), unreadCount(user.id), requireAdmin()]);
+  const spaces: Workspace[] = admin ? [...own, { kind: "admin", name: "GSN admin", href: "/admin", sub: "Platform" }] : own;
   return (
     <Frame logo={<MkLogo className="text-lg" />} current={current} spaces={spaces} nav={nav} email={user.email} unread={unread} logout={logout}>
       {children}

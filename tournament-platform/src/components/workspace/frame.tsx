@@ -14,7 +14,7 @@ export type NavItem = { href: string; label: string; icon: IconName; badge?: num
 export type NavGroup = { label?: string; items: NavItem[] };
 type Space = { kind: string; name: string; href: string; sub: string };
 
-const KIND_ICON: Record<string, IconName> = { agency: "scout", brand: "briefcase", org: "shield", club: "building", player: "user", fan: "home" };
+const KIND_ICON: Record<string, IconName> = { admin: "shield", agency: "scout", brand: "briefcase", org: "shield", club: "building", player: "user", fan: "home" };
 
 export function Frame({ logo, current, spaces, nav, email, unread, logout, children }: {
   logo: React.ReactNode; current: Space; spaces: Space[]; nav: NavGroup[]; email: string; unread: number; logout: () => Promise<void>; children: React.ReactNode;

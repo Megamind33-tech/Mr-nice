@@ -16,7 +16,7 @@ export async function brandFor(slug: string) {
   return { user, brand: row.brand, role: row.role as "admin" | "manager" };
 }
 
-export type Workspace = { kind: "agency" | "brand" | "org" | "club" | "player" | "fan"; name: string; href: string; sub: string };
+export type Workspace = { kind: "agency" | "brand" | "org" | "club" | "player" | "fan" | "admin"; name: string; href: string; sub: string };
 
 /** Every place the user can work from, for the workspace switcher. Fan home is always there. */
 export async function myWorkspaces(userId: string): Promise<Workspace[]> {

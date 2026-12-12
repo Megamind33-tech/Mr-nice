@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { asc, desc, eq, sql } from "drizzle-orm";
-import { SiteHeader } from "@/components/site-header";
 import { ActButton, WsField, WsForm, WsSelect } from "@/components/workspace/forms";
 import { Panel, Stat } from "@/components/workspace/ui";
 import { getDb, schema as S } from "@/db";
@@ -20,14 +19,13 @@ const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "-");
 
 export default function AdminBilling() {
   return (
-    <div className="ws min-h-screen bg-[#f5f6f1] text-black"><SiteHeader />
-      <Suspense fallback={<p className="mx-auto max-w-6xl px-5 py-16 text-black/60">Loading...</p>}><Body /></Suspense></div>
+    <Suspense fallback={<p className="py-16 text-black/60">Loading...</p>}><Body /></Suspense>
   );
 }
 
 async function Body() {
   await connection();
-  if (!(await requireAdmin())) return <main className="mx-auto max-w-3xl px-5 py-16"><h1 className="text-3xl font-semibold">Not available</h1><p className="mt-3 text-black/60">This page is for platform admins.</p></main>;
+  if (!(await requireAdmin())) return <div className="py-16"><h1 className="text-3xl font-semibold">Not available</h1><p className="mt-3 text-black/60">This page is for platform admins.</p></div>;
   await expireDue();
   const db = await getDb();
   const [plans, prices, vouchers, payments, refunds, revenue, active, hooks, log] = await Promise.all([
@@ -48,7 +46,7 @@ async function Body() {
   const provs = providers();
 
   return (
-    <main className="mx-auto max-w-6xl px-5 py-10">
+    <div>
       <p className="text-sm"><Link href="/admin" className="underline">Admin</Link> / Billing</p>
       <h1 className="mt-1 text-3xl font-semibold tracking-tight">Billing</h1>
       <p className="mt-1 text-sm text-black/60">Payment providers on: {provs.map((p) => p.name + (p.testMode ? " (test mode, no real money)" : "")).join(", ") || "none"}. See docs/payments.md to connect a real one.</p>
@@ -134,6 +132,6 @@ async function Body() {
           {!log.length && <p className="px-4 py-5 text-sm text-black/55">Nothing yet.</p>}
         </Panel>
       </div>
-    </main>
+    </div>
   );
 }
