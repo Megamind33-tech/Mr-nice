@@ -166,9 +166,33 @@ await step("accepted sponsorship puts the brand on the club site", async () => {
   check("accepted sponsorship puts the brand on the club site", (await seller.getByText(`Brand ${tag}`).count()) > 0);
 });
 
+await step("match official runs the live score; full time makes it official", async () => {
+  at = "appoint"; await org.goto(`${B}${orgHome}/officials`);
+  const row = org.locator("li").filter({ hasText: `Buyer ${tag}` }).filter({ has: org.locator("[name=officialUserId]") }).first();
+  await row.locator("[name=officialUserId]").selectOption({ index: 1 }); await press(org, row, "Appoint"); await row.getByText("Appointed.").waitFor({ timeout: 10000 });
+  at = "console"; await org.goto(`${B}/officiate`); await org.getByRole("link", { name: "Open console" }).first().click(); await org.waitForURL(/\/officiate\/[0-9a-f-]{36}/);
+  const consoleUrl = org.url();
+  await buyer.goto(consoleUrl); await settle(buyer); check("clubs cannot open the match console", (await buyer.getByRole("button", { name: "Kick off" }).count()) === 0 && (await buyer.getByText(/could not be found|404/i).count()) > 0);
+  await org.getByRole("button", { name: "Kick off" }).click(); await org.getByRole("button", { name: "Half time" }).waitFor({ timeout: 10000 });
+  at = "home goal"; const home = org.locator("form[aria-label$='events']").first();
+  await home.locator("[name=playerId]").selectOption({ index: 1 }); await home.locator("[name=minute]").fill("12");
+  await home.getByRole("button", { name: "Goal", exact: true }).click(); await org.getByText("1–0").first().waitFor({ timeout: 10000 });
+  at = "away goal"; const away = org.locator("form[aria-label$='events']").nth(1);
+  await away.locator("[name=minute]").fill("45+2"); await away.getByRole("button", { name: "Goal", exact: true }).click(); await org.getByText("1–1").first().waitFor({ timeout: 10000 });
+  await shot(org, "officiate-live");
+  const pub = await page(); await pub.goto(`${B}/competitions/${edition}`);
+  check("public sees the live score", (await text(pub)).includes("Live"));
+  at = "full time"; await press(org, org.locator("form").filter({ hasText: "Blow full time" }), "Blow full time"); await org.getByText("The result is official").waitFor({ timeout: 15000 });
+  await shot(org, "officiate-ft");
+  await pub.goto(`${B}/competitions/${edition}`); const done = (await pub.locator('a[href^="/matches/"]').count()) >= 2;
+  check("full time records the official result", done);
+  const m = pub.locator('a[href^="/matches/"]').nth(1); await pub.goto(`${B}${await m.getAttribute("href")}`);
+  check("the official's goal log becomes the scorers", (await pub.getByText("Player contributions").count()) > 0);
+});
+
 /* --------------------------------------------------------------- pages respond */
 for (const u of ["/", "/notifications", "/me", "/feed", "/videos", "/clubs", "/players", "/tournaments", "/tournaments/new", "/subscriptions", "/live", "/matches", "/pricing", "/events", "/transfers", "/market", "/market?tab=gear", "/agencies/register",
-  "/dashboard", "/dashboard/squad", "/dashboard/site", "/dashboard/kit", "/dashboard/transfers", "/dashboard/agents", "/dashboard/scouting", "/dashboard/development", "/dashboard/competitions"]) {
+  "/dashboard", "/dashboard/squad", "/dashboard/site", "/dashboard/kit", "/dashboard/transfers", "/dashboard/agents", "/dashboard/scouting", "/dashboard/development", "/dashboard/competitions", "/officiate"]) {
   await step(`GET ${u}`, async () => { let r = await seller.goto(B + u); if (!r) r = await seller.goto(B + u); check(`GET ${u}`, !!r && r.status() < 400, String(r?.status())); });
 }
 if (SHOTS) {

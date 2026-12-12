@@ -71,4 +71,6 @@ The product owner ruled that match scores may only come from match officials or 
 | Live stream score | Club changed the score on any stream | Not editable on streams linked to a competition fixture; viewers see "vs" and the official result comes from the organiser. Unlinked streams keep a score marked "Broadcast score, not official" | Unchanged |
 | Competition and tournament results | Organiser records | Unchanged | Unchanged |
 
-Still to build: a match-official role (referee or commissioner) with a live score console, and an import from official online systems.
+Built next (same day): the **match official** role. A referee coordinator or admin appoints an official to each fixture (`/org/<slug>/officials`). The official, or the organisation's results staff, runs the game from `/officiate/<fixture>`: kick-off, goals with scorer and assist, own goals, cards, half time, then full time, which writes the official result and the scorers through the same path as the organiser's result form. The public competition page, the linked stream and the match page show the official's score. Migration `0028_match_officials` adds `fixture_events` and three nullable fixture columns, and widens the role check; nothing is removed.
+
+Still to build: an import from official online systems.

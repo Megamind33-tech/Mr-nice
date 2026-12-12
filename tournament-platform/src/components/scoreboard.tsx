@@ -65,7 +65,7 @@ export function ScoreStrip({ home, away, homeScore, awayScore, winner, kickoff, 
         <Team side={home} align="home" won={w === "home"} lost={w === "away"} />
         <span className="flex flex-col items-center justify-center font-[family-name:var(--font-display)] text-[1.75rem] font-bold leading-none text-black">
           {mid}
-          {live && !played && <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[#14160f] px-2 py-0.5 font-sans text-[10px] font-semibold text-[#c9f53b]"><span className="size-1.5 animate-pulse rounded-full bg-[#c9f53b] motion-reduce:animate-none" />Live</span>}
+          {live && <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[#14160f] px-2 py-0.5 font-sans text-[10px] font-semibold text-[#c9f53b]"><span className="size-1.5 animate-pulse rounded-full bg-[#c9f53b] motion-reduce:animate-none" />Live</span>}
         </span>
         <Team side={away} align="away" won={w === "away"} lost={w === "home"} />
       </div>

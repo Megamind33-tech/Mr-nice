@@ -4,7 +4,7 @@ import type { NavGroup } from "./frame";
 import { WorkspaceShell } from "./shell";
 
 type Org = { id: string; name: string; slug: string; kind: string };
-type Can = { results: boolean; production: boolean };
+type Can = { results: boolean; production: boolean; officiate?: boolean };
 
 export function orgNav(org: Org, c: Awaited<ReturnType<typeof consoleCounts>>, can: Can): NavGroup[] {
   const o = `/org/${org.slug}`;
@@ -14,6 +14,8 @@ export function orgNav(org: Org, c: Awaited<ReturnType<typeof consoleCounts>>, c
       { href: `${o}/seasons`, label: "Seasons", icon: "calendar" },
       { href: `${o}/competitions`, label: "Leagues and cups", icon: "trophy" },
       { href: `${o}/results`, label: "Results", icon: "results", badge: can.results ? c.results : undefined },
+      { href: `${o}/officials`, label: "Match officials", icon: "whistle" },
+      ...(can.officiate ? [{ href: "/officiate", label: "My games to officiate", icon: "radio" as const }] : []),
     ] },
     { label: "Register", items: [
       { href: `${o}/clubs`, label: "Clubs", icon: "building", badge: c.clubs },

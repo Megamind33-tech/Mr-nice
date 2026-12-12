@@ -183,20 +183,22 @@ export function nextStatuses<F extends Flow>(flow: F, from: StatusOf<F>): Status
 
 /* ----------------------------------------------------------------------------- Roles */
 
-export const ORG_ROLES = ["admin", "secretary", "registrar", "competitions", "referee_coordinator", "viewer"] as const;
+export const ORG_ROLES = ["admin", "secretary", "registrar", "competitions", "referee_coordinator", "match_official", "viewer"] as const;
 export const CLUB_ROLES = ["admin", "secretary", "coach", "team_manager", "media", "finance"] as const;
 export type OrgRole = (typeof ORG_ROLES)[number];
 export type ClubRole = (typeof CLUB_ROLES)[number];
 
 export type OrgAction = "manage_members" | "run_production" | "manage_seasons" | "manage_competitions" | "approve_affiliations"
-  | "approve_registrations" | "confirm_results" | "assign_officials" | "view";
+  | "approve_registrations" | "confirm_results" | "assign_officials" | "officiate" | "view";
 
 const orgGrants: Record<OrgRole, readonly OrgAction[]> = {
-  admin: ["manage_members", "manage_seasons", "manage_competitions", "approve_affiliations", "approve_registrations", "confirm_results", "assign_officials", "run_production", "view"],
+  admin: ["manage_members", "manage_seasons", "manage_competitions", "approve_affiliations", "approve_registrations", "confirm_results", "assign_officials", "officiate", "run_production", "view"],
   secretary: ["manage_seasons", "approve_affiliations", "view"],
   registrar: ["approve_registrations", "view"],
-  competitions: ["manage_competitions", "confirm_results", "run_production", "view"],
+  competitions: ["manage_competitions", "confirm_results", "officiate", "run_production", "view"],
   referee_coordinator: ["assign_officials", "view"],
+  /** Runs the live score of games they are appointed to; nothing else. */
+  match_official: ["officiate", "view"],
   viewer: ["view"],
 };
 

@@ -18,5 +18,5 @@ async function Console({ children, params }: { children: React.ReactNode; params
   const ctx = await orgFor(slug, "view");
   if (!ctx) notFound();
   const { org, can } = ctx;
-  return <OrgShell org={org} can={{ results: can("confirm_results"), production: can("run_production") }}>{children}</OrgShell>;
+  return <OrgShell org={org} can={{ results: can("confirm_results"), production: can("run_production"), officiate: can("officiate") }}>{children}</OrgShell>;
 }

@@ -13,6 +13,7 @@ import { getEditionDetail, orgFor } from "@/lib/org-data";
 import { computeStandings, promotionRelegation, type CompetitionRules, type StandingFixture } from "@/lib/governance";
 import { BRAND } from "@/lib/brand";
 import { Crest, FormGuide, ScoreStrip, type Side } from "@/components/scoreboard";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { currentRound, formGuide } from "@/lib/form-guide";
 
 export const metadata: Metadata = { title: `Competition | ${BRAND.name}` };
@@ -52,6 +53,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <main>
+      {d.fixtures.some((f) => f.status === "live" && !f.confirmedAt) && <AutoRefresh seconds={20} />}
       <header className="border-b border-black/10 bg-[#f4f5ef]">
         <div className="mx-auto max-w-6xl px-5 pb-8 pt-10">
           <p className="text-sm text-black/60"><Link href={`/org/${d.o.slug}`} className="hover:underline">{d.o.name}</Link>, season {d.s.name}</p>
@@ -72,7 +74,8 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
             <div className="mt-6">
               <p className="mb-2 text-sm font-medium text-black/60">Next up in {roundName(next.round)}{next.venue ? `, at ${next.venue}` : ""}</p>
               <div className="overflow-hidden rounded-md ring-1 ring-black/10">
-                <ScoreStrip home={side(next.homeTeamId)} away={side(next.awayTeamId)} kickoff={next.kickoffAt} live={!!d.live.get(next.id)} highlight />
+                <ScoreStrip home={side(next.homeTeamId)} away={side(next.awayTeamId)} kickoff={next.kickoffAt} live={next.status === "live" || !!d.live.get(next.id)}
+                  homeScore={next.status === "live" ? next.homeScore : null} awayScore={next.status === "live" ? next.awayScore : null} highlight />
               </div>
             </div>)}
           {editor && <p className="mt-5 text-sm text-black/65">You can record results here. <Link href={`/org/${d.o.slug}/seasons/${d.s.id}`} className="font-semibold text-black underline">Back to the season</Link></p>}
@@ -103,9 +106,11 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
                   const bye = f.status === "played" && (!f.homeTeamId || !f.awayTeamId);
                   const can = editor && f.homeTeamId && f.awayTeamId && (d.e.status === "scheduled" || d.e.status === "in_progress");
                   const liveId = d.live.get(f.id);
-                  const links = (liveId || f.matchId || can) && (
+                  const inPlay = f.status === "live" && !f.confirmedAt; // run by the match official
+                  const links = (liveId || f.matchId || can || (editor && !f.confirmedAt)) && (
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                       {liveId && <Link href={`/live/${liveId}`} className="font-semibold text-red-700 underline">● Watch live</Link>}
+                      {editor && f.homeTeamId && f.awayTeamId && !f.confirmedAt && <Link href={`/officiate/${f.id}`} className="font-semibold text-black underline">{inPlay ? "Match console (live)" : "Match console"}</Link>}
                       {f.matchId && <Link href={`/matches/${f.matchId}`} className="text-black/70 underline hover:text-black">Match page, scorers and video</Link>}
                       {can && (
                         <details className="w-full"><summary className="cursor-pointer font-semibold text-black/70">{f.confirmedAt ? "Correct the result" : "Record the result"}</summary>
@@ -117,8 +122,8 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
                     </div>);
                   return (
                     <li key={f.id}>
-                      <ScoreStrip home={side(f.homeTeamId)} away={side(f.awayTeamId)} live={!!liveId}
-                        homeScore={f.confirmedAt ? f.homeScore : null} awayScore={f.confirmedAt ? f.awayScore : null} kickoff={f.kickoffAt}
+                      <ScoreStrip home={side(f.homeTeamId)} away={side(f.awayTeamId)} live={inPlay || (!!liveId && !f.confirmedAt)}
+                        homeScore={f.confirmedAt || inPlay ? f.homeScore : null} awayScore={f.confirmedAt || inPlay ? f.awayScore : null} kickoff={f.kickoffAt}
                         winner={f.winnerTeamId ? (f.winnerTeamId === f.homeTeamId ? "home" : "away") : null}
                         centre={bye ? <span className="font-sans text-sm font-semibold text-black/50">Bye</span> : undefined} below={links || undefined} />
                     </li>);

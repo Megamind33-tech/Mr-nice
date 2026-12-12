@@ -466,12 +466,12 @@ export const organizations = pgTable("organizations", {
 export const organizationMembers = pgTable("organization_members", {
   organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  role: text("role").notNull(), // admin | secretary | registrar | competitions | referee_coordinator | viewer
+  role: text("role").notNull(), // admin | secretary | registrar | competitions | referee_coordinator | match_official | viewer
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
   primaryKey({ columns: [t.organizationId, t.userId, t.role] }),
   index("organization_members_user_idx").on(t.userId),
-  check("organization_members_role_chk", sql`${t.role} in ('admin','secretary','registrar','competitions','referee_coordinator','viewer')`),
+  check("organization_members_role_chk", sql`${t.role} in ('admin','secretary','registrar','competitions','referee_coordinator','match_official','viewer')`),
 ]);
 
 /** People who run a club besides the owner. The owner stays clubs.owner_id. */
@@ -618,8 +618,14 @@ export const fixtures = pgTable("fixtures", {
   /** Set when the result is official. Only official results count in standings. */
   confirmedAt: timestamp("confirmed_at"),
   matchId: uuid("match_id").references(() => matches.id, { onDelete: "set null" }),
+  /** The match official appointed to run this game's live score and record its result. */
+  officialUserId: uuid("official_user_id").references(() => users.id, { onDelete: "set null" }),
+  /** Live clock shown to the public while status is "live", e.g. "34'" or "HT". */
+  minute: text("minute"),
+  kickedOffAt: timestamp("kicked_off_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
+  index("fixtures_official_idx").on(t.officialUserId),
   index("fixtures_edition_round_idx").on(t.competitionSeasonId, t.round),
   index("fixtures_home_idx").on(t.homeTeamId),
   index("fixtures_away_idx").on(t.awayTeamId),
@@ -627,6 +633,24 @@ export const fixtures = pgTable("fixtures", {
   check("fixtures_status_chk", sql`${t.status} in ('scheduled','live','played','postponed','abandoned','cancelled','forfeit')`),
   check("fixtures_distinct_teams_chk", sql`${t.homeTeamId} is null or ${t.awayTeamId} is null or ${t.homeTeamId} <> ${t.awayTeamId}`),
   check("fixtures_scores_chk", sql`(${t.homeScore} is null) = (${t.awayScore} is null) and coalesce(${t.homeScore}, 0) >= 0 and coalesce(${t.awayScore}, 0) >= 0`),
+]);
+
+/** What happened in an officiated game, entered by its match official: the source of the live score and the scorers. */
+export const fixtureEvents = pgTable("fixture_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  fixtureId: uuid("fixture_id").notNull().references(() => fixtures.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // kickoff | goal | own_goal | yellow | red | half_time | second_half | full_time | note
+  side: text("side"), // home | away: the team the event counts for
+  playerId: uuid("player_id").references(() => players.id, { onDelete: "set null" }),
+  assistPlayerId: uuid("assist_player_id").references(() => players.id, { onDelete: "set null" }),
+  minute: text("minute"),
+  text: text("text"),
+  byUserId: uuid("by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("fixture_events_fixture_idx").on(t.fixtureId, t.createdAt),
+  check("fixture_events_kind_chk", sql`${t.kind} in ('kickoff','goal','own_goal','yellow','red','half_time','second_half','full_time','note')`),
+  check("fixture_events_side_chk", sql`${t.side} is null or ${t.side} in ('home','away')`),
 ]);
 
 /**
@@ -664,7 +688,7 @@ export const organizationInvites = pgTable("organization_invites", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
   index("organization_invites_org_idx").on(t.organizationId),
-  check("organization_invites_role_chk", sql`${t.role} in ('admin','secretary','registrar','competitions','referee_coordinator','viewer')`),
+  check("organization_invites_role_chk", sql`${t.role} in ('admin','secretary','registrar','competitions','referee_coordinator','match_official','viewer')`),
 ]);
 
 /* ------------------------------------------------------------------------------------------------

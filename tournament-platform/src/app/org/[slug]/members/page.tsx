@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: `Members | ${BRAND.name}` };
 
 const ROLE_NAMES: Record<string, string> = {
   admin: "Admin: everything, including members", secretary: "Secretary: seasons and club applications", registrar: "Registrar: player registrations",
-  competitions: "Competitions: competitions, entries and results", referee_coordinator: "Referee coordinator", viewer: "Viewer: can look, cannot change",
+  competitions: "Competitions: competitions, entries and results", referee_coordinator: "Referee coordinator: appoints match officials", match_official: "Match official: runs the live score of games they are appointed to", viewer: "Viewer: can look, cannot change",
 };
 
 export default function MembersPage({ params }: PageProps<"/org/[slug]/members">) {
