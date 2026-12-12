@@ -1107,14 +1107,14 @@ export const offerDeliverables = pgTable("offer_deliverables", {
  */
 export const feeRules = pgTable("fee_rules", {
   id: uuid("id").primaryKey().defaultRandom(),
-  kind: text("kind").notNull(), // sponsorship | equipment | services | tickets | advertising
+  kind: text("kind").notNull(), // sponsorship | equipment | services | tickets | advertising | experiences
   basisPoints: integer("basis_points").notNull(),
   activeFrom: timestamp("active_from").notNull().defaultNow(),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
   index("fee_rules_kind_idx").on(t.kind, t.activeFrom),
-  check("fee_rules_kind_chk", sql`${t.kind} in ('sponsorship','equipment','services','tickets','advertising')`),
+  check("fee_rules_kind_chk", sql`${t.kind} in ('sponsorship','equipment','services','tickets','advertising','experiences')`),
   check("fee_rules_bp_chk", sql`${t.basisPoints} between 0 and 3000`),
 ]);
 
@@ -1262,7 +1262,7 @@ export const billingPayments = pgTable("billing_payments", {
   checks: integer("checks").notNull().default(0),
 }, (t) => [
   check("billing_payments_status_chk", sql`${t.status} in ('initiated','succeeded','failed','refunded','partially_refunded','abandoned')`),
-  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace')`),
+  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience')`),
   check("billing_payments_payout_chk", sql`${t.payoutStatus} in ('not_applicable','pending','held_by_provider','settled')`),
   check("billing_payments_split_chk", sql`${t.commissionMinor} >= 0 and (${t.providerFeeMinor} is null or ${t.providerFeeMinor} >= 0)`),
   index("billing_payments_status_idx").on(t.status, t.createdAt),
@@ -1727,4 +1727,53 @@ export const loungeMessages = pgTable("lounge_messages", {
   index("lounge_messages_room_idx").on(t.room, t.createdAt),
   check("lounge_messages_body_chk", sql`char_length(${t.body}) between 1 and 280`),
   check("lounge_messages_room_chk", sql`${t.room} = 'gsn' or ${t.room} ~ '^(club|live):[0-9a-f-]{36}$' or ${t.room} in ('tier:plus','tier:premium','tier:vip')`),
+]);
+
+/**
+ * Something an adult player offers fans: a meet-and-greet, a coaching session or a signed item.
+ * Price in the club's currency, minor units. Players under 18 cannot offer experiences.
+ */
+export const experienceOffers = pgTable("experience_offers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  priceMinor: integer("price_minor").notNull(),
+  currency: text("currency").notNull(),
+  durationMinutes: integer("duration_minutes"),
+  place: text("place"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("experience_offers_kind_chk", sql`${t.kind} in ('meet_greet','coaching','signed_item')`),
+  check("experience_offers_price_chk", sql`${t.priceMinor} > 0`),
+  index("experience_offers_player_idx").on(t.playerId),
+]);
+
+/**
+ * A fan's booking. requested -> accepted (player agrees) -> paid (provider confirmed) -> completed; or declined / cancelled.
+ * The price is copied from the offer when requested, so later price changes do not touch it.
+ */
+export const experienceBookings = pgTable("experience_bookings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  offerId: uuid("offer_id").notNull().references(() => experienceOffers.id, { onDelete: "restrict" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  fanUserId: uuid("fan_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("requested"),
+  preferredAt: timestamp("preferred_at"),
+  agreedAt: timestamp("agreed_at"),
+  message: text("message"),
+  delivery: text("delivery"),
+  playerNote: text("player_note"),
+  priceMinor: integer("price_minor").notNull(),
+  currency: text("currency").notNull(),
+  paymentId: uuid("payment_id").references((): AnyPgColumn => billingPayments.id, { onDelete: "set null" }),
+  respondedAt: timestamp("responded_at"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("experience_bookings_status_chk", sql`${t.status} in ('requested','accepted','declined','cancelled','paid','completed')`),
+  index("experience_bookings_player_idx").on(t.playerId, t.status),
+  index("experience_bookings_fan_idx").on(t.fanUserId),
 ]);

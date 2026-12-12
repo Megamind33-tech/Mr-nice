@@ -267,6 +267,13 @@
       "when": 1797105102440,
       "tag": "0037_lounge_tiers",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797105371358,
+      "tag": "0038_player_experiences",
+      "breakpoints": true
     }
   ]
 }

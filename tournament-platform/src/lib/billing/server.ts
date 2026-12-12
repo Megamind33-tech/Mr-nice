@@ -310,11 +310,26 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
           .where(eq(S.billingSubscriptions.id, s.id)).returning();
       }
     }
+    let booking = null;
+    if (pay.sourceType === "experience_booking" && pay.sourceId) {
+      // Only an accepted booking becomes paid; anything else stays as it is and the payment can be refunded.
+      [booking] = await tx.update(S.experienceBookings).set({ status: "paid", paymentId: pay.id })
+        .where(and(eq(S.experienceBookings.id, pay.sourceId), eq(S.experienceBookings.status, "accepted"))).returning();
+    }
     await audit(actor, "payment.succeeded", `payment:${pay.id}`, { amount: v.amountMinor, currency: v.currency }, tx);
-    return { pay, sub };
+    return { pay, sub, booking };
   });
   if (!result) return false;
   if (result.sub?.subjectType === "club") await syncClubPlan(result.sub.subjectId);
+  if (result.pay.sourceType === "experience_booking") {
+    await notifyUser(result.pay.userId, { kind: "billing", title: "Payment received: your booking is confirmed", body: result.pay.description, href: "/me/experiences" });
+    if (result.booking) {
+      const db2 = await getDb();
+      const [pl] = await db2.select({ u: S.players.userId }).from(S.players).where(eq(S.players.id, result.booking.playerId));
+      if (pl?.u) await notifyUser(pl.u, { kind: "market", title: "A fan paid for a booking", body: result.pay.description, href: "/player/experiences" });
+    }
+    return true;
+  }
   await notifyUser(result.pay.userId, { kind: "billing", title: "Payment received: your plan is on",
     body: `${result.pay.description}. Paid until ${result.sub?.currentPeriodEnd?.toISOString().slice(0, 10) ?? "-"}.`, href: `/billing/receipts/${result.pay.id}` });
   return true;
@@ -392,6 +407,8 @@ export async function decideRefund(adminId: string, refundId: string, approve: b
     await tx.update(S.billingPayments).set({ status: full ? "refunded" : "partially_refunded" }).where(eq(S.billingPayments.id, r.pay.id));
     const entryId = randomUUID();
     await tx.insert(S.billingLedger).values(ledgerLines("refund", amount).map((l) => ({ ...l, entryId, paymentId: r.pay.id, currency: r.pay.currency, memo: `Refund ${r.pay.receiptNo ?? ""}` })));
+    // A fully refunded booking is off: the player is told below and it no longer counts as booked.
+    if (full && r.pay.sourceType === "experience_booking" && r.pay.sourceId) await tx.update(S.experienceBookings).set({ status: "cancelled" }).where(and(eq(S.experienceBookings.id, r.pay.sourceId), inArray(S.experienceBookings.status, ["paid", "accepted"])));
     if (full && r.pay.subscriptionId) await tx.update(S.billingSubscriptions).set({ status: "expired", currentPeriodEnd: new Date() }).where(eq(S.billingSubscriptions.id, r.pay.subscriptionId));
     await audit(adminId, "refund.complete", `payment:${r.pay.id}`, { amount, full }, tx);
   });
@@ -399,7 +416,11 @@ export async function decideRefund(adminId: string, refundId: string, approve: b
     const [s] = await db.select().from(S.billingSubscriptions).where(eq(S.billingSubscriptions.id, r.pay.subscriptionId));
     if (s?.subjectType === "club") await syncClubPlan(s.subjectId);
   }
-  await notifyUser(r.pay.userId, { kind: "billing", title: `Refund sent: ${formatMoney(amount, r.pay.currency)}`, body: full ? "Your plan has ended." : undefined, href: "/billing" });
+  await notifyUser(r.pay.userId, { kind: "billing", title: `Refund sent: ${formatMoney(amount, r.pay.currency)}`, body: full && r.pay.subscriptionId ? "Your plan has ended." : undefined, href: "/billing" });
+  if (full && r.pay.sourceType === "experience_booking" && r.pay.sourceId) {
+    const [b] = await db.select({ u: S.players.userId }).from(S.experienceBookings).innerJoin(S.players, eq(S.players.id, S.experienceBookings.playerId)).where(eq(S.experienceBookings.id, r.pay.sourceId));
+    if (b?.u) await notifyUser(b.u, { kind: "market", title: "A booking was refunded and cancelled", body: r.pay.description, href: "/player/experiences" });
+  }
   return null;
 }
 

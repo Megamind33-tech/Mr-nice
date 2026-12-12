@@ -7,7 +7,7 @@ import { feeMinor, type FeeKind } from "../sponsor.ts";
 
 export const PURPOSES = {
   subscription: "Plan subscription", team_registration: "Team registration", tournament_registration: "Tournament registration", ticket: "Ticket",
-  merchandise: "Merchandise", equipment: "Equipment", sponsorship: "Sponsorship", donation: "Donation", platform_service: "GSN service", marketplace: "Marketplace",
+  merchandise: "Merchandise", equipment: "Equipment", sponsorship: "Sponsorship", donation: "Donation", platform_service: "GSN service", marketplace: "Marketplace", experience: "Player experience",
 } as const;
 export type Purpose = keyof typeof PURPOSES;
 export type Party = "gsn" | "club" | "player" | "organization" | "seller";
@@ -19,7 +19,7 @@ export type Party = "gsn" | "club" | "player" | "organization" | "seller";
 export const PURPOSE_FEE: Record<Purpose, FeeKind | null> = {
   subscription: null, platform_service: null, donation: null,
   team_registration: "services", tournament_registration: "services", ticket: "tickets",
-  merchandise: "equipment", equipment: "equipment", sponsorship: "sponsorship", marketplace: "services",
+  merchandise: "equipment", equipment: "equipment", sponsorship: "sponsorship", marketplace: "services", experience: "experiences",
 };
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L: read aloud over the phone

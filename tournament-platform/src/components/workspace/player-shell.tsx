@@ -7,6 +7,8 @@ export async function playerNav(playerId: string): Promise<NavGroup[]> {
   const db = await getDb();
   const [{ offers }] = await db.select({ offers: sql<number>`count(*)::int` }).from(S.sponsorshipOffers)
     .where(and(eq(S.sponsorshipOffers.playerId, playerId), eq(S.sponsorshipOffers.status, "sent"), eq(S.sponsorshipOffers.origin, "brand")));
+  const [{ bookings }] = await db.select({ bookings: sql<number>`count(*)::int` }).from(S.experienceBookings)
+    .where(and(eq(S.experienceBookings.playerId, playerId), sql`${S.experienceBookings.status} in ('requested','paid')`));
   return [
     { items: [{ href: "/player", label: "Overview", icon: "dashboard", exact: true }] },
     { label: "My channel", items: [
@@ -22,6 +24,7 @@ export async function playerNav(playerId: string): Promise<NavGroup[]> {
       { href: "/offers/brands", label: "Find sponsors", icon: "compass" },
       { href: "/offers/packages", label: "Sponsorship packages", icon: "layers" },
       { href: "/player/merch", label: "Shirts and merch", icon: "shop" },
+      { href: "/player/experiences", label: "Experiences", icon: "star", badge: bookings },
       { href: "/player/earnings", label: "Earnings", icon: "wallet" }, { href: "/billing", label: "Player Pro", icon: "star" },
     ] },
     { items: [
