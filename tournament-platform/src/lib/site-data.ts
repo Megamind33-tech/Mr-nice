@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 
 const S = schema;
@@ -47,9 +47,18 @@ export async function getCampaigns(clubId: string, includeHidden = false) {
   const db = await getDb();
   const rows = await db.select().from(S.campaigns).where(includeHidden ? eq(S.campaigns.clubId, clubId) : and(eq(S.campaigns.clubId, clubId), eq(S.campaigns.active, true))).orderBy(desc(S.campaigns.createdAt));
   const raised = await db.select({ id: S.orders.itemId, n: sql<number>`coalesce(sum(${S.orders.amountCents}),0)::int` }).from(S.orders)
-    .where(and(eq(S.orders.clubId, clubId), eq(S.orders.kind, "donation"), eq(S.orders.status, "paid"))).groupBy(S.orders.itemId);
+    .where(and(eq(S.orders.clubId, clubId), eq(S.orders.kind, "donation"), inArray(S.orders.status, ["paid", "fulfilled"]))).groupBy(S.orders.itemId);
   const m = new Map(raised.map((r) => [r.id, r.n]));
-  return rows.map((c) => ({ ...c, raisedCents: m.get(c.id) ?? 0 }));
+  const ids = rows.map((r) => r.id);
+  const [ms, ups] = ids.length ? await Promise.all([
+    db.select().from(S.campaignMilestones).where(inArray(S.campaignMilestones.campaignId, ids)),
+    db.select().from(S.campaignUpdates).where(inArray(S.campaignUpdates.campaignId, ids)).orderBy(desc(S.campaignUpdates.createdAt)),
+  ]) : [[], []];
+  return rows.map((c) => {
+    const mine = ups.filter((u) => u.campaignId === c.id);
+    return { ...c, raisedCents: m.get(c.id) ?? 0, milestones: ms.filter((x) => x.campaignId === c.id), updates: mine,
+      spentCents: mine.reduce((n, u) => n + (u.kind === "spend" ? u.amountCents ?? 0 : 0), 0) };
+  });
 }
 export async function getSponsors(clubId: string) {
   const db = await getDb();

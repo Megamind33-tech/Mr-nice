@@ -284,8 +284,40 @@ export const campaigns = pgTable("campaigns", {
   goalCents: integer("goal_cents"),
   imageKey: text("image_key"),
   active: boolean("active").notNull().default(true),
+  /** What the money is for: general | infrastructure | equipment | travel | development | medical. */
+  category: text("category").notNull().default("general"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (t) => [check("campaigns_category_chk", sql`${t.category} in ('general','infrastructure','equipment','travel','development','medical')`)]);
+
+/** A step a campaign promises: reached when paid donations pass targetCents; delivered when the club says it is done. */
+export const campaignMilestones = pgTable("campaign_milestones", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  campaignId: uuid("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  targetCents: integer("target_cents").notNull(),
+  deliveredAt: timestamp("delivered_at"),
+  deliveredNote: text("delivered_note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [check("campaign_milestones_target_chk", sql`${t.targetCents} > 0`), index("campaign_milestones_campaign_idx").on(t.campaignId)]);
+
+/**
+ * What the club tells donors. kind: update (news) | spend (money used, with amount and optional receipt photo).
+ * Spend entries can never add up to more than the paid donations.
+ */
+export const campaignUpdates = pgTable("campaign_updates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  campaignId: uuid("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  body: text("body").notNull(),
+  amountCents: integer("amount_cents"),
+  receiptKey: text("receipt_key"),
+  authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("campaign_updates_kind_chk", sql`${t.kind} in ('update','spend')`),
+  check("campaign_updates_amount_chk", sql`(${t.kind} = 'spend') = (${t.amountCents} is not null and ${t.amountCents} > 0)`),
+  index("campaign_updates_campaign_idx").on(t.campaignId),
+]);
 
 export const sponsors = pgTable("sponsors", {
   id: uuid("id").primaryKey().defaultRandom(),

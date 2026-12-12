@@ -10,6 +10,7 @@ import { ActionForm, Area, ImagePicker } from "@/components/manager-bits";
 import { getUser } from "@/lib/auth";
 import { getClubByOwner, getSquad } from "@/lib/data";
 import { Select } from "@/components/org-forms";
+import { CAMPAIGN_CATEGORIES } from "@/lib/campaign";
 import { getCampaigns, getOrders, getPosts, getProducts, getSponsors, getTicketEvents, money, parseSocial } from "@/lib/site-data";
 import { addCampaign, addPost, addProduct, addSponsor, addTicketEvent, removeItem, saveBranding, setOrderStatus } from "@/app/actions/site";
 import { removeDomain, setDomain, verifyDomain } from "@/app/actions/domain";
@@ -82,8 +83,8 @@ export default async function SiteSection({ params }: PageProps<"/dashboard/site
           <Panel title="Events"><p className="mb-2 text-sm text-black/60">Tickets get a QR code once you mark the order paid. <Link href="/gate" className="font-semibold text-black underline">Check tickets at the gate</Link></p>{(await getTicketEvents(club.id, true)).map((e) => <div key={e.id} className="flex items-center justify-between gap-3 border-b border-black/5 py-2.5 text-sm last:border-0"><span>{e.title} · {e.startsAt.toLocaleDateString("en-GB")} · {e.sold}{e.capacity ? `/${e.capacity}` : ""} sold</span><Del kind="events" id={e.id} /></div>)}</Panel></div>}
 
         {tab === "giving" && <div className="grid gap-6 xl:grid-cols-2"><Panel title="Start a donation campaign"><ActionForm action={addCampaign} submit="Start campaign">
-          <Field label="Campaign" name="title" placeholder="New pitch fund" required /><Field label={`Goal (${cur}, optional)`} name="goal" /><ImagePicker name="imageKey" label="Photo" /><Area name="description" label="What the money is for" rows={5} /></ActionForm></Panel>
-          <Panel title="Campaigns">{(await getCampaigns(club.id, true)).map((c) => <div key={c.id} className="flex items-center justify-between gap-3 border-b border-black/5 py-2.5 text-sm last:border-0"><span>{c.title} · raised {money(c.raisedCents, cur)}</span><Del kind="campaigns" id={c.id} /></div>)}</Panel></div>}
+          <Field label="Campaign" name="title" placeholder="New pitch fund" required /><Select label="What it is for" name="category" options={Object.entries(CAMPAIGN_CATEGORIES)} defaultValue="general" /><Field label={`Goal (${cur}, optional)`} name="goal" /><ImagePicker name="imageKey" label="Photo" /><Area name="description" label="What the money is for" rows={5} /></ActionForm></Panel>
+          <Panel title="Campaigns"><p className="mb-2 text-sm text-black/60">Add steps, post news and report spending so donors see where their money goes.</p>{(await getCampaigns(club.id, true)).map((c) => <div key={c.id} className="flex items-center justify-between gap-3 border-b border-black/5 py-2.5 text-sm last:border-0"><span className="min-w-0"><Link href={`/dashboard/campaigns/${c.id}`} className="font-medium underline">{c.title}</Link><span className="block text-xs text-black/55">{c.active ? "Open" : "Closed"} · raised {money(c.raisedCents, cur)} · spent {money(c.spentCents, cur)}</span></span>{c.raisedCents === 0 && <Del kind="campaigns" id={c.id} />}</div>)}</Panel></div>}
 
         {tab === "live" && <div className="grid gap-8">
           <Panel title="Schedule a live match"><ActionForm action={createLive} submit="Schedule match">

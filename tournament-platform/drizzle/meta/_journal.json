@@ -253,6 +253,13 @@
       "when": 1797103514774,
       "tag": "0035_ticket_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797104267567,
+      "tag": "0036_campaign_milestones",
+      "breakpoints": true
     }
   ]
 }

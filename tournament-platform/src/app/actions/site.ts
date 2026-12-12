@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { notifyFollowers } from "@/lib/notify";
@@ -67,8 +67,8 @@ export async function addTicketEvent(_p: FormState, fd: FormData) {
     });
 }
 export async function addCampaign(_p: FormState, fd: FormData) {
-  return run(z.object({ title: z.string().trim().min(3, "Name the campaign.").max(100), description: z.string().trim().min(20, "Explain what the money is for.").max(3000), goal: z.string().trim().regex(/^(\d+(\.\d{1,2})?)?$/, "Goal must be a number."), imageKey: key }), fd,
-    async (club, d) => { await (await getDb()).insert(S.campaigns).values({ clubId: club.id, title: d.title, description: d.description, goalCents: d.goal ? toCents(d.goal) : null, imageKey: d.imageKey || null }); });
+  return run(z.object({ title: z.string().trim().min(3, "Name the campaign.").max(100), description: z.string().trim().min(20, "Explain what the money is for.").max(3000), goal: z.string().trim().regex(/^(\d+(\.\d{1,2})?)?$/, "Goal must be a number."), imageKey: key, category: z.enum(["general", "infrastructure", "equipment", "travel", "development", "medical"]).default("general") }), fd,
+    async (club, d) => { await (await getDb()).insert(S.campaigns).values({ clubId: club.id, title: d.title, description: d.description, goalCents: d.goal ? toCents(d.goal) : null, imageKey: d.imageKey || null, category: d.category }); });
 }
 export async function addSponsor(_p: FormState, fd: FormData) {
   return run(z.object({ name: z.string().trim().min(2, "Name the sponsor.").max(80), url, logoKey: key }), fd,
@@ -79,6 +79,11 @@ const tables = { posts: S.posts, products: S.products, events: S.ticketEvents, c
 export async function removeItem(kind: keyof typeof tables, id: string) {
   const club = await requireClub();
   const t = tables[kind];
+  if (kind === "campaigns") {
+    // A campaign that has taken money stays on record with its spending; the club can close it instead.
+    const [given] = await (await getDb()).select({ id: S.orders.id }).from(S.orders).where(and(eq(S.orders.clubId, club.id), eq(S.orders.kind, "donation"), eq(S.orders.itemId, id), inArray(S.orders.status, ["paid", "fulfilled"]))).limit(1);
+    if (given) return;
+  }
   await (await getDb()).delete(t).where(and(eq(t.id, id), eq(t.clubId, club.id)));
   revalidatePath("/dashboard/site");
 }
