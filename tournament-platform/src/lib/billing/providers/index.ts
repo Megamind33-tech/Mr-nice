@@ -1,20 +1,59 @@
 import "server-only";
-import type { PaymentProvider } from "./types";
+import { eq } from "drizzle-orm";
+import { getDb, schema as S } from "@/db";
+import { open } from "@/lib/payments/secrets";
+import { flutterwave } from "./flutterwave";
 import { testProvider } from "./test";
+import type { AdapterDef, PaymentProvider, ProviderMode } from "./types";
 
 /**
- * Providers that can take payments here. To add a real one, write an adapter next to test.ts that implements
- * PaymentProvider with the provider's API, and list it below when its keys are set (see docs/payments.md).
+ * Every adapter GSN has code for. Adding one is a new file here; switching it on is an administrator's setting at
+ * /admin/payments, never a code change. See docs/payments.md.
  */
-export function providers(): PaymentProvider[] {
-  const list: PaymentProvider[] = [];
-  // In production the test provider needs both the switch and its own secret, so a forgotten flag cannot open it.
-  if (process.env.NODE_ENV !== "production" || (process.env.PAYMENTS_TEST_MODE === "1" && process.env.PAYMENTS_TEST_SECRET)) list.push(testProvider);
+export const ADAPTERS: AdapterDef[] = [flutterwave];
+export const adapterById = (id: string) => ADAPTERS.find((a) => a.id === id) ?? null;
+
+export type ActiveProvider = PaymentProvider & { mode: ProviderMode };
+
+/** The built-in test provider: on in development; in production only with both the switch and its own secret. */
+const testAllowed = () => process.env.NODE_ENV !== "production" || (process.env.PAYMENTS_TEST_MODE === "1" && Boolean(process.env.PAYMENTS_TEST_SECRET));
+
+/**
+ * Providers that can take payments now. A configured provider counts only when an administrator has switched it on,
+ * its credentials decrypt, and its last connection check passed. With `includeSandbox` false (customers), providers
+ * in sandbox mode are left out, so nobody is sent to a test checkout by accident.
+ */
+export async function providers(opts: { includeSandbox?: boolean } = {}): Promise<ActiveProvider[]> {
+  const list: ActiveProvider[] = [];
+  if (testAllowed()) list.push({ ...testProvider, mode: "test" });
+  const rows = await (await getDb()).select().from(S.paymentProviders).where(eq(S.paymentProviders.enabled, true));
+  for (const r of rows) {
+    const a = adapterById(r.id);
+    const creds = open(r.credentialsEnc);
+    if (!a || !creds || r.checkStatus !== "verified") continue;
+    if (r.mode === "sandbox" && !opts.includeSandbox) continue;
+    const allowed = { currencies: r.currencies, countries: r.countries, methods: r.methods.filter((m): m is "card" | "mobile_money" => m === "card" || m === "mobile_money") };
+    list.push({ ...a.build(creds, r.mode as "sandbox" | "live", allowed), mode: r.mode as ProviderMode });
+  }
   return list;
 }
 
-export const providerById = (id: string) => providers().find((p) => p.id === id) ?? null;
+/**
+ * A provider by id for confirming, refunding or receiving webhooks. Unlike checkout this includes sandbox providers
+ * and providers switched off since the payment began (an existing payment must still be verifiable and refundable).
+ */
+export async function providerById(id: string): Promise<ActiveProvider | null> {
+  if (id === "test") return testAllowed() ? { ...testProvider, mode: "test" } : null;
+  const a = adapterById(id);
+  if (!a) return null;
+  const [r] = await (await getDb()).select().from(S.paymentProviders).where(eq(S.paymentProviders.id, id));
+  const creds = r ? open(r.credentialsEnc) : null;
+  if (!r || !creds) return null;
+  const allowed = { currencies: r.currencies, countries: r.countries, methods: r.methods.filter((m): m is "card" | "mobile_money" => m === "card" || m === "mobile_money") };
+  return { ...a.build(creds, r.mode as "sandbox" | "live", allowed), mode: r.mode as ProviderMode };
+}
 
-/** Providers that can take this currency from this country. */
-export const providersFor = (country: string | null, currency: string) =>
-  providers().filter((p) => p.currencies.includes(currency) && (p.countries === "*" || (country !== null && p.countries.includes(country))));
+/** Providers that can take this currency from this country, for a checkout. */
+export async function providersFor(country: string | null, currency: string, opts: { includeSandbox?: boolean } = {}) {
+  return (await providers(opts)).filter((p) => p.currencies.includes(currency) && (p.countries === "*" || (country !== null && p.countries.includes(country))));
+}

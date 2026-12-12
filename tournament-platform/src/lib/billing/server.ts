@@ -5,7 +5,9 @@ import { getDb, schema as S } from "@/db";
 import { notifyUser } from "@/lib/notify";
 import { clubForUser } from "@/lib/club-studio";
 import { addInterval, ageOnDate, discountFor, entitled, formatMoney, INTERVALS, ledgerLines, nextPeriod, pricesFor, receiptNo, voucherProblem, type Audience, type Feature, type Interval } from "./rules";
-import { providerById, providersFor } from "./providers";
+import { providerById, providersFor, type ActiveProvider } from "./providers";
+import { ABANDON_AFTER_MS, makeReference, nextCheckDue, paymentLines, PURPOSE_FEE, splitPayment, type Party, type Purpose } from "@/lib/payments/rules";
+import { feeRate } from "@/lib/sponsorship-data";
 
 export type Subject = { type: "user" | "club" | "brand"; id: string; name: string };
 type Db = Awaited<ReturnType<typeof getDb>>;
@@ -96,7 +98,7 @@ export async function syncClubPlan(clubId: string) {
 
 /* ----------------------------------------------------------------------------------------- checkout */
 
-export type CheckoutInput = { userId: string; email: string; planCode: string; priceId: string; country: string | null; voucher: string; providerId: string; baseUrl: string };
+export type CheckoutInput = { userId: string; email: string; planCode: string; priceId: string; country: string | null; voucher: string; providerId: string; baseUrl: string; includeSandbox?: boolean };
 
 /** Start paying for a plan. Returns where to send the browser, or an error to show. */
 export async function startCheckout(i: CheckoutInput): Promise<{ redirect: string } | { error: string }> {
@@ -119,8 +121,8 @@ export async function startCheckout(i: CheckoutInput): Promise<{ redirect: strin
     voucherId = v!.id; discount = discountFor(v!, price.amountMinor);
   }
   const amount = price.amountMinor - discount;
-  const provider = amount > 0 ? providerById(i.providerId) : null;
-  if (amount > 0 && (!provider || !providersFor(i.country, price.currency).some((p) => p.id === provider.id))) return { error: "Choose a way to pay that works in your country." };
+  const provider = amount > 0 ? (await providersFor(i.country, price.currency, { includeSandbox: i.includeSandbox })).find((p) => p.id === i.providerId) ?? null : null;
+  if (amount > 0 && !provider) return { error: "Choose a way to pay that works in your country." };
 
   // One subscription per subject and plan, reused across renewals.
   let [sub] = await db.select().from(S.billingSubscriptions).where(and(eq(S.billingSubscriptions.subjectType, subject.type), eq(S.billingSubscriptions.subjectId, subject.id), eq(S.billingSubscriptions.planId, plan.id)))
@@ -128,21 +130,55 @@ export async function startCheckout(i: CheckoutInput): Promise<{ redirect: strin
   if (!sub) [sub] = await db.insert(S.billingSubscriptions).values({ subjectType: subject.type, subjectId: subject.id, userId: i.userId, planId: plan.id, priceId: price.id }).returning();
 
   const description = `${plan.name} for ${subject.name}, ${INTERVALS[price.interval as Interval].label.toLowerCase()}`;
-  const [pay] = await db.insert(S.billingPayments).values({
-    userId: i.userId, subscriptionId: sub.id, priceId: price.id, voucherId, description, provider: provider?.id ?? "voucher", amountMinor: amount, discountMinor: discount, currency: price.currency,
-  }).returning();
-  await audit(i.userId, "checkout.start", `payment:${pay.id}`, { plan: plan.code, price: price.id, amount, currency: price.currency, voucher: i.voucher || undefined });
+  return createPayment({
+    purpose: "subscription", userId: i.userId, email: i.email, owner: { type: subject.type, id: subject.id }, beneficiary: { type: "gsn", id: null },
+    source: { type: "subscription", id: sub.id }, amountMinor: amount, discountMinor: discount, currency: price.currency, description, provider, baseUrl: i.baseUrl,
+    extra: { subscriptionId: sub.id, priceId: price.id, voucherId }, auditData: { plan: plan.code, price: price.id, voucher: i.voucher || undefined },
+  });
+}
 
-  if (amount === 0) { // fully discounted: nothing to collect
-    await applySuccess(pay.id, { amountMinor: 0, currency: price.currency }, i.userId);
-    return { redirect: `/billing/return/${pay.id}` };
+/* ----------------------------------------------------------------------------------------- the payment service */
+
+export type PaymentRequest = {
+  purpose: Purpose; userId: string; email: string;
+  owner: { type: string; id: string }; beneficiary: { type: Party; id: string | null }; source: { type: string; id: string };
+  amountMinor: number; discountMinor?: number; currency: string; description: string;
+  /** Null only when nothing is due (fully discounted). */
+  provider: ActiveProvider | null; methods?: string[]; baseUrl: string;
+  extra?: { subscriptionId?: string; priceId?: string; voucherId?: string | null }; auditData?: Record<string, unknown>;
+};
+
+/**
+ * The one way any part of GSN starts a payment, whatever it is for and whichever provider takes it. Creates the
+ * transaction with its own reference, owner, beneficiary, source and purpose, then hands the customer to the
+ * provider's hosted checkout. Nothing is treated as paid here: only a provider-verified confirmation does that.
+ */
+export async function createPayment(r: PaymentRequest): Promise<{ redirect: string; paymentId: string } | { error: string }> {
+  if (!Number.isInteger(r.amountMinor) || r.amountMinor < 0) return { error: "The amount is not valid." };
+  if (r.amountMinor > 0 && !r.provider) return { error: "Choose a way to pay." };
+  const db = await getDb();
+  const feeKind = r.beneficiary.type === "gsn" ? null : PURPOSE_FEE[r.purpose];
+  const commissionBp = feeKind ? await feeRate(feeKind) : null;
+  const [pay] = await db.insert(S.billingPayments).values({
+    userId: r.userId, subscriptionId: r.extra?.subscriptionId ?? null, priceId: r.extra?.priceId ?? null, voucherId: r.extra?.voucherId ?? null,
+    description: r.description, provider: r.provider?.id ?? "voucher", providerMode: r.provider?.mode ?? null,
+    amountMinor: r.amountMinor, discountMinor: r.discountMinor ?? 0, currency: r.currency, reference: makeReference(), purpose: r.purpose,
+    ownerType: r.owner.type, ownerId: r.owner.id, beneficiaryType: r.beneficiary.type, beneficiaryId: r.beneficiary.id,
+    sourceType: r.source.type, sourceId: r.source.id, commissionBp, payoutStatus: r.beneficiary.type === "gsn" ? "not_applicable" : "pending",
+  }).returning();
+  await audit(r.userId, "checkout.start", `payment:${pay.id}`, { reference: pay.reference, purpose: r.purpose, amount: r.amountMinor, currency: r.currency, provider: r.provider?.id, mode: r.provider?.mode, ...r.auditData });
+
+  if (r.amountMinor === 0) { // fully discounted: nothing to collect
+    await applySuccess(pay.id, { amountMinor: 0, currency: r.currency }, r.userId);
+    return { redirect: `/billing/return/${pay.id}`, paymentId: pay.id };
   }
   try {
-    const r = await provider!.startCheckout({ paymentId: pay.id, amountMinor: amount, currency: price.currency, description, email: i.email, returnUrl: `${i.baseUrl}/billing/return/${pay.id}` });
-    await db.update(S.billingPayments).set({ providerRef: r.providerRef }).where(eq(S.billingPayments.id, pay.id));
-    return { redirect: r.redirectUrl };
+    const res = await r.provider!.startCheckout({ paymentId: pay.id, reference: pay.reference!, methods: r.methods, amountMinor: r.amountMinor, currency: r.currency, description: r.description, email: r.email, returnUrl: `${r.baseUrl}/billing/return/${pay.id}` });
+    await db.update(S.billingPayments).set({ providerRef: res.providerRef }).where(eq(S.billingPayments.id, pay.id));
+    return { redirect: res.redirectUrl, paymentId: pay.id };
   } catch (e) {
-    await db.update(S.billingPayments).set({ status: "failed", failureReason: "The payment provider could not start the payment." }).where(eq(S.billingPayments.id, pay.id));
+    await db.update(S.billingPayments).set({ status: "failed", failureReason: "The payment provider could not start the payment. No money was taken." }).where(eq(S.billingPayments.id, pay.id));
+    await audit(null, "payment.start_failed", `payment:${pay.id}`, { provider: r.provider?.id, error: String((e as Error).message).slice(0, 300) });
     console.error("checkout start failed", e);
     return { error: "The payment could not be started. Please try again in a moment." };
   }
@@ -155,14 +191,28 @@ export async function startCheckout(i: CheckoutInput): Promise<{ redirect: strin
  * Idempotent: the payment row is locked, and a payment already settled is left as it is.
  */
 export async function reconcile(providerId: string, providerRef: string, actor: string | null = null) {
-  const provider = providerById(providerId);
+  const provider = await providerById(providerId);
   if (!provider) return "unknown provider";
   const db = await getDb();
   const [pay] = await db.select().from(S.billingPayments).where(and(eq(S.billingPayments.provider, providerId), eq(S.billingPayments.providerRef, providerRef)));
   if (!pay) return "unknown payment";
   if (pay.status !== "initiated") return `already ${pay.status}`;
-  const v = await provider.verify(providerRef);
-  if (v.status === "pending") return "pending";
+  let v: Awaited<ReturnType<typeof provider.verify>>;
+  try { v = await provider.verify(providerRef); } catch (e) {
+    await db.update(S.billingPayments).set({ lastCheckedAt: new Date(), checks: sql`${S.billingPayments.checks} + 1` }).where(eq(S.billingPayments.id, pay.id));
+    await audit(actor, "payment.verify_error", `payment:${pay.id}`, { error: String((e as Error).message).slice(0, 300) });
+    return "provider unreachable: will ask again"; // a timeout never decides a payment either way
+  }
+  await db.update(S.billingPayments).set({ lastCheckedAt: new Date(), checks: sql`${S.billingPayments.checks} + 1` }).where(eq(S.billingPayments.id, pay.id));
+  if (v.status === "pending") {
+    if (Date.now() - pay.createdAt.getTime() > ABANDON_AFTER_MS) {
+      const done = await db.update(S.billingPayments).set({ status: "abandoned", failureReason: "The payment was not completed." })
+        .where(and(eq(S.billingPayments.id, pay.id), eq(S.billingPayments.status, "initiated"))).returning({ id: S.billingPayments.id });
+      if (done.length) await audit(actor, "payment.abandoned", `payment:${pay.id}`);
+      return "abandoned";
+    }
+    return "pending";
+  }
   if (v.status === "failed") {
     const done = await db.update(S.billingPayments).set({ status: "failed", failureReason: v.failureReason ?? "The payment did not go through." })
       .where(and(eq(S.billingPayments.id, pay.id), eq(S.billingPayments.status, "initiated"))).returning({ id: S.billingPayments.id });
@@ -180,8 +230,25 @@ export async function reconcile(providerId: string, providerRef: string, actor: 
   return (await applySuccess(pay.id, v, actor)) ? "succeeded" : "already succeeded";
 }
 
+/**
+ * Reconciliation sweep: ask the provider again about every unconfirmed payment that is due a check (backing off
+ * from one minute to one hour), and close attempts the provider still has not seen paid after a day. Covers lost
+ * webhooks, timeouts and late confirmations. Safe to run often and concurrently: each payment settles once.
+ */
+export async function reconcilePending(limit = 100) {
+  const db = await getDb();
+  const open = await db.select().from(S.billingPayments).where(and(eq(S.billingPayments.status, "initiated"), sql`${S.billingPayments.providerRef} is not null`))
+    .orderBy(asc(S.billingPayments.createdAt)).limit(limit * 3);
+  const results: Record<string, number> = {};
+  for (const p of open.filter((x) => nextCheckDue(x.createdAt, x.checks, x.lastCheckedAt)).slice(0, limit)) {
+    const r = await reconcile(p.provider, p.providerRef!, null);
+    results[r] = (results[r] ?? 0) + 1;
+  }
+  return results;
+}
+
 /** Mark a payment paid and extend its subscription, once. Returns false when another call got there first. */
-async function applySuccess(paymentId: string, v: { amountMinor: number; currency: string }, actor: string | null) {
+async function applySuccess(paymentId: string, v: { amountMinor: number; currency: string; providerFeeMinor?: number; method?: string }, actor: string | null) {
   const db = await getDb();
   const result = await db.transaction(async (tx) => {
     const [pay] = await tx.select().from(S.billingPayments).where(eq(S.billingPayments.id, paymentId)).for("update");
@@ -189,10 +256,18 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
     const res = await tx.execute(sql`select nextval('billing_receipt_seq')::int as seq`) as unknown as { rows?: { seq: number }[] } & { seq: number }[];
     const seq = (res.rows ?? res)[0].seq;
     const now = new Date();
-    await tx.update(S.billingPayments).set({ status: "succeeded", confirmedAt: now, receiptNo: receiptNo(seq, now.getUTCFullYear()) }).where(eq(S.billingPayments.id, pay.id));
+    const fee = Math.min(v.providerFeeMinor ?? 0, pay.amountMinor);
+    const split = splitPayment({ grossMinor: pay.amountMinor, providerFeeMinor: fee, beneficiary: pay.beneficiaryType as Party, commissionBp: pay.commissionBp });
+    await tx.update(S.billingPayments).set({
+      status: "succeeded", confirmedAt: now, receiptNo: receiptNo(seq, now.getUTCFullYear()), method: v.method ?? pay.method,
+      providerFeeMinor: fee, commissionMinor: split.commissionMinor, beneficiaryMinor: split.beneficiaryMinor,
+      // the provider holds the money until it settles to GSN's account; nothing here is withdrawable by anyone
+      payoutStatus: pay.beneficiaryType === "gsn" ? "not_applicable" : "held_by_provider",
+    }).where(eq(S.billingPayments.id, pay.id));
     if (pay.amountMinor > 0) {
       const entryId = randomUUID();
-      await tx.insert(S.billingLedger).values(ledgerLines("payment", pay.amountMinor).map((l) => ({ ...l, entryId, paymentId: pay.id, currency: pay.currency, memo: pay.description })));
+      await tx.insert(S.billingLedger).values(paymentLines({ grossMinor: pay.amountMinor, providerFeeMinor: fee, beneficiary: pay.beneficiaryType as Party, commissionMinor: split.commissionMinor })
+        .map((l) => ({ ...l, entryId, paymentId: pay.id, currency: pay.currency, memo: `${pay.reference ?? ""} ${pay.description}`.trim() })));
     }
     if (pay.voucherId) await tx.update(S.billingVouchers).set({ used: sql`${S.billingVouchers.used} + 1` }).where(eq(S.billingVouchers.id, pay.voucherId));
     let sub = null;
@@ -218,14 +293,15 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
 
 /** Record a webhook once, then reconcile. */
 export async function handleWebhook(providerId: string, headers: Headers, body: string) {
-  const provider = providerById(providerId);
+  const provider = await providerById(providerId);
   if (!provider) return { status: 404, result: "unknown provider" };
   const e = await provider.parseWebhook(headers, body);
   if (!e) return { status: 401, result: "bad signature" };
   const db = await getDb();
   const [fresh] = await db.insert(S.billingWebhookEvents).values({ provider: providerId, eventId: e.eventId, payload: body.slice(0, 20000) }).onConflictDoNothing().returning({ id: S.billingWebhookEvents.id });
   if (!fresh) return { status: 200, result: "duplicate event ignored" };
-  const result = await reconcile(providerId, e.providerRef, null);
+  let result: string;
+  try { result = await reconcile(providerId, e.providerRef, null); } catch (err) { result = `error: ${String((err as Error).message).slice(0, 200)}`; }
   await db.update(S.billingWebhookEvents).set({ result }).where(eq(S.billingWebhookEvents.id, fresh.id));
   return { status: 200, result };
 }
@@ -278,7 +354,7 @@ export async function decideRefund(adminId: string, refundId: string, approve: b
   const already = await db.select({ n: sql<number>`coalesce(sum(${S.billingRefunds.amountMinor}),0)::int` }).from(S.billingRefunds).where(and(eq(S.billingRefunds.paymentId, r.pay.id), eq(S.billingRefunds.status, "completed")));
   const amount = Math.min(amountMinor ?? r.r.amountMinor, r.pay.amountMinor - already[0].n);
   if (amount <= 0) return "Nothing is left to refund on this payment.";
-  const provider = providerById(r.pay.provider);
+  const provider = await providerById(r.pay.provider);
   if (!provider || !r.pay.providerRef) return "This payment's provider is not available, so it cannot be refunded here.";
   try { await provider.refund(r.pay.providerRef, amount); } catch (e) { return `The provider refused the refund: ${(e as Error).message}`; }
   const full = already[0].n + amount >= r.pay.amountMinor;

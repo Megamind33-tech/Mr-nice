@@ -218,6 +218,13 @@
       "when": 1797091551783,
       "tag": "0030_sponsorship_discovery",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797092491815,
+      "tag": "0031_payment_service",
+      "breakpoints": true
     }
   ]
 }

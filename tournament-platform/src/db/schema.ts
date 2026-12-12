@@ -1174,8 +1174,38 @@ export const billingPayments = pgTable("billing_payments", {
   receiptNo: text("receipt_no").unique(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   confirmedAt: timestamp("confirmed_at"),
+  /* --- central payment service (0031). Every transaction, whatever its purpose, is one row here. --- */
+  /** GSN's own reference, sent to the provider as its transaction reference: GSN-XXXXXXXXXXXX. */
+  reference: text("reference").unique(),
+  /** subscription | team_registration | tournament_registration | ticket | merchandise | equipment | sponsorship | donation | platform_service | marketplace */
+  purpose: text("purpose").notNull().default("subscription"),
+  /** Who pays (the account the payer acts for): user | club | brand | organization. */
+  ownerType: text("owner_type"),
+  ownerId: uuid("owner_id"),
+  /** Who the money is for: gsn | club | player | organization | seller. */
+  beneficiaryType: text("beneficiary_type").notNull().default("gsn"),
+  beneficiaryId: uuid("beneficiary_id"),
+  /** The business record being paid for, e.g. subscription, order, tournament_entry, sponsorship_offer. */
+  sourceType: text("source_type"),
+  sourceId: uuid("source_id"),
+  /** Split of the gross (amountMinor), filled when the provider confirms: provider fee, GSN commission, beneficiary share. */
+  providerFeeMinor: integer("provider_fee_minor"),
+  commissionMinor: integer("commission_minor").notNull().default(0),
+  commissionBp: integer("commission_bp"),
+  beneficiaryMinor: integer("beneficiary_minor"),
+  /** not_applicable (GSN's own revenue) | pending (not confirmed) | held_by_provider | settled. Never shown as withdrawable. */
+  payoutStatus: text("payout_status").notNull().default("not_applicable"),
+  method: text("method"),
+  providerMode: text("provider_mode"), // sandbox | live | test
+  lastCheckedAt: timestamp("last_checked_at"),
+  checks: integer("checks").notNull().default(0),
 }, (t) => [
-  check("billing_payments_status_chk", sql`${t.status} in ('initiated','succeeded','failed','refunded','partially_refunded')`),
+  check("billing_payments_status_chk", sql`${t.status} in ('initiated','succeeded','failed','refunded','partially_refunded','abandoned')`),
+  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace')`),
+  check("billing_payments_payout_chk", sql`${t.payoutStatus} in ('not_applicable','pending','held_by_provider','settled')`),
+  check("billing_payments_split_chk", sql`${t.commissionMinor} >= 0 and (${t.providerFeeMinor} is null or ${t.providerFeeMinor} >= 0)`),
+  index("billing_payments_status_idx").on(t.status, t.createdAt),
+  index("billing_payments_source_idx").on(t.sourceType, t.sourceId),
   check("billing_payments_amount_chk", sql`${t.amountMinor} >= 0 and ${t.discountMinor} >= 0`),
   unique("billing_payments_provider_ref").on(t.provider, t.providerRef),
   index("billing_payments_user_idx").on(t.userId),
@@ -1215,6 +1245,31 @@ export const billingWebhookEvents = pgTable("billing_webhook_events", {
   result: text("result"),
   receivedAt: timestamp("received_at").notNull().defaultNow(),
 }, (t) => [unique("billing_webhook_unique").on(t.provider, t.eventId)]);
+
+/**
+ * Payment providers an administrator has set up. The adapter code decides what a provider *can* do; this row decides
+ * whether it is switched on, in which mode, for which currencies, countries and methods. Credentials are encrypted
+ * (AES-256-GCM, key in PAYMENTS_ENCRYPTION_KEY) and never sent to the browser; only a hint of the last characters is.
+ */
+export const paymentProviders = pgTable("payment_providers", {
+  id: text("id").primaryKey(), // matches the adapter id, e.g. "flutterwave"
+  enabled: boolean("enabled").notNull().default(false),
+  mode: text("mode").notNull().default("sandbox"), // sandbox | live
+  currencies: text("currencies").array().notNull().default(sql`'{}'::text[]`),
+  countries: text("countries").array().notNull().default(sql`'{}'::text[]`),
+  methods: text("methods").array().notNull().default(sql`'{}'::text[]`),
+  credentialsEnc: text("credentials_enc"),
+  credentialsHint: text("credentials_hint"),
+  /** unverified | verified | failed: the last connection check against the provider's own API. */
+  checkStatus: text("check_status").notNull().default("unverified"),
+  checkMessage: text("check_message"),
+  checkedAt: timestamp("checked_at"),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  check("payment_providers_mode_chk", sql`${t.mode} in ('sandbox','live')`),
+  check("payment_providers_check_chk", sql`${t.checkStatus} in ('unverified','verified','failed')`),
+]);
 
 /** Administrative and financial actions, append-only. */
 export const auditLog = pgTable("audit_log", {

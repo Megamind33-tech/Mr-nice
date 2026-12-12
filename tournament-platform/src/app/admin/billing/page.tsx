@@ -43,13 +43,13 @@ async function Body() {
   ]);
   const planName = new Map(plans.map((p) => [p.id, p.name]));
   const open = refunds.filter((r) => r.r.status === "requested");
-  const provs = providers();
+  const provs = await providers({ includeSandbox: true });
 
   return (
     <div>
       <p className="text-sm"><Link href="/admin" className="underline">Admin</Link> / Billing</p>
       <h1 className="mt-1 text-3xl font-semibold tracking-tight">Billing</h1>
-      <p className="mt-1 text-sm text-black/60">Payment providers on: {provs.map((p) => p.name + (p.testMode ? " (test mode, no real money)" : "")).join(", ") || "none"}. See docs/payments.md to connect a real one.</p>
+      <p className="mt-1 text-sm text-black/60">Payment providers on: {provs.map((p) => p.name + (p.testMode ? " (test mode, no real money)" : "")).join(", ") || "none"}. Set providers up under Payments.</p>
 
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {revenue.length ? revenue.map((r) => <Stat key={r.currency} label={`Net revenue (${r.currency})`} value={formatMoney(r.net, r.currency)} />) : <Stat label="Net revenue" value="0" />}

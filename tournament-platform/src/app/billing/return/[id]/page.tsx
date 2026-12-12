@@ -11,6 +11,7 @@ import { getUser } from "@/lib/auth";
 import { reconcile } from "@/lib/billing/server";
 import { formatMoney } from "@/lib/billing/rules";
 import { BRAND } from "@/lib/brand";
+import { STATE } from "@/lib/payments/rules";
 
 export const metadata: Metadata = { title: `Payment | ${BRAND.name}` };
 
@@ -31,24 +32,26 @@ export default async function Return({ params }: PageProps<"/billing/return/[id]
   if (!row) notFound();
   if (row.p.status === "initiated" && row.p.providerRef) { await reconcile(row.p.provider, row.p.providerRef, user.id); row = (await load())!; }
   const { p } = row;
-  const ok = p.status === "succeeded", waiting = p.status === "initiated";
+  const ok = p.status === "succeeded", waiting = p.status === "initiated", refunded = p.status === "refunded" || p.status === "partially_refunded";
   const Icon = ok ? CheckCircle2 : waiting ? Clock : XCircle;
   return (
     <>
-      <PageHead title={ok ? "Payment received" : waiting ? "Waiting for your payment" : "Payment not completed"} crumbs={[["Plans and billing", "/billing"], ["Payment"]]} />
+      <PageHead title={ok ? "Payment received" : waiting ? "Waiting for your payment" : refunded ? STATE[p.status].label : "Payment not completed"} crumbs={[["Plans and billing", "/billing"], ["Payment"]]} />
       {waiting && <AutoRefresh seconds={4} />}
       <Panel className="max-w-xl">
         <div className="flex gap-3"><Icon className={`size-6 shrink-0 ${ok ? "text-emerald-700" : waiting ? "text-amber-600" : "text-red-700"}`} />
           <div className="min-w-0 text-sm">
             <p className="font-semibold">{p.description}</p>
             <p className="mt-1 text-black/65">{formatMoney(p.amountMinor, p.currency)}{p.discountMinor ? ` after a ${formatMoney(p.discountMinor, p.currency)} discount` : ""}</p>
-            {ok && <p className="mt-3">Your plan is on{row.end ? ` until ${row.end.toISOString().slice(0, 10)}` : ""}. Receipt {p.receiptNo}.</p>}
+            {ok && p.purpose === "subscription" && <p className="mt-3">Your plan is on{row.end ? ` until ${row.end.toISOString().slice(0, 10)}` : ""}. Receipt {p.receiptNo}.</p>}
             {waiting && <p className="mt-3 text-black/65">If you are paying with mobile money, approve the prompt on your phone. This page updates by itself. You will not be charged twice if you reload.</p>}
-            {!ok && !waiting && <p className="mt-3 text-black/65">{p.failureReason ?? "The payment did not go through."} No plan was started.</p>}
+            {refunded && <p className="mt-3 text-black/65">This payment was refunded through the provider. Receipt {p.receiptNo}.</p>}
+            {!ok && !waiting && !refunded && <p className="mt-3 text-black/65">{p.failureReason ?? "The payment did not go through."} {p.purpose === "subscription" ? "No plan was started." : ""}</p>}
+            {p.reference && <p className="mt-3 text-xs text-black/50">Reference {p.reference}. Quote it if you contact us.</p>}
           </div></div>
         <div className="mt-5 flex flex-wrap gap-2">
           {ok ? <><Link href={`/billing/receipts/${p.id}`} className={btnGhost}>View receipt</Link><Link href="/billing" className={btnLime}>Done</Link></>
-            : !waiting ? <Link href="/pricing" className={btnLime}>Try again</Link> : null}
+            : refunded ? <Link href="/billing" className={btnGhost}>Plans and billing</Link> : !waiting ? <Link href="/pricing" className={btnLime}>Try again</Link> : null}
         </div>
       </Panel>
     </>

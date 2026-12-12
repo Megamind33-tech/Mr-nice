@@ -7,6 +7,7 @@ import { z } from "zod";
 import { getDb, schema as S } from "@/db";
 import { getUser } from "@/lib/auth";
 import { tooMany } from "@/lib/rate";
+import { isAdminEmail } from "@/lib/admin";
 import { setCanceled, requestRefund as requestRefundFor, startCheckout } from "@/lib/billing/server";
 import { sign } from "@/lib/billing/providers/test";
 import type { FormState } from "./auth";
@@ -30,7 +31,7 @@ export async function checkout(_p: FormState, fd: FormData): Promise<FormState> 
   const values = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
   const d = checkoutSchema.safeParse(values);
   if (!d.success) return { error: d.error.issues[0].message, values };
-  const r = await startCheckout({ userId: user.id, email: user.email, planCode: d.data.plan, priceId: d.data.price, country: d.data.country || null, voucher: d.data.voucher, providerId: d.data.provider, baseUrl: await origin() });
+  const r = await startCheckout({ userId: user.id, email: user.email, planCode: d.data.plan, priceId: d.data.price, country: d.data.country || null, voucher: d.data.voucher, providerId: d.data.provider, baseUrl: await origin(), includeSandbox: isAdminEmail(user.email) });
   if ("error" in r) return { error: r.error, values };
   redirect(r.redirect);
 }

@@ -31,7 +31,7 @@ async function Gate({ children }: { children: React.ReactNode }) {
         { href: "/admin/agencies", label: "Agencies", icon: "scout", badge: agencies.n },
         { href: "/admin/printers", label: "Print shops", icon: "shirt" },
       ] },
-      { label: "Money", items: [{ href: "/admin/billing", label: "Billing", icon: "wallet" }] },
+      { label: "Money", items: [{ href: "/admin/billing", label: "Billing", icon: "wallet" }, { href: "/admin/payments", label: "Payments", icon: "coins" }] },
     ]}>{children}</WorkspaceShell>
   );
 }

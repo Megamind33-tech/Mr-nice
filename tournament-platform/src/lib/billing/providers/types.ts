@@ -17,11 +17,34 @@ export type PaymentProvider = {
   countries: string[] | "*";
   currencies: string[];
   /** Create the payment at the provider and return where to send the customer. */
-  startCheckout(p: { paymentId: string; amountMinor: number; currency: string; description: string; email: string; returnUrl: string }): Promise<{ redirectUrl: string; providerRef: string }>;
+  startCheckout(p: { paymentId: string; reference?: string; methods?: string[]; amountMinor: number; currency: string; description: string; email: string; returnUrl: string }): Promise<{ redirectUrl: string; providerRef: string }>;
   /** Check the webhook's signature and read which payment it is about. Null when the signature is wrong. */
   parseWebhook(headers: Headers, body: string): Promise<{ eventId: string; providerRef: string } | null>;
   /** Ask the provider for the true state of a payment. */
-  verify(providerRef: string): Promise<{ status: ProviderStatus; amountMinor: number; currency: string; failureReason?: string }>;
+  verify(providerRef: string): Promise<{ status: ProviderStatus; amountMinor: number; currency: string; failureReason?: string; providerFeeMinor?: number; method?: string }>;
   /** Return money to the customer. Throws when the provider refuses. */
   refund(providerRef: string, amountMinor: number): Promise<void>;
+};
+
+/** sandbox | live for configured providers; test for the built-in test provider. */
+export type ProviderMode = "sandbox" | "live" | "test";
+
+/** A credential an administrator types in; stored encrypted. */
+export type CredentialField = { key: string; label: string; hint?: string };
+
+/**
+ * What an adapter declares about itself. The adapter is code; whether it is on, in which mode and for which
+ * currencies, countries and methods is an administrator's setting (payment_providers).
+ */
+export type AdapterDef = {
+  id: string;
+  name: string;
+  docs: string;
+  credentials: CredentialField[];
+  supports: { currencies: string[]; countries: string[]; methods: PaymentProvider["methods"] };
+  /** Parts of the integration not yet confirmed against the provider's documentation or sandbox. Shown to admins. */
+  unconfirmed: string[];
+  build(creds: Record<string, string>, mode: "sandbox" | "live", allowed: { currencies: string[]; countries: string[]; methods: PaymentProvider["methods"] }): PaymentProvider;
+  /** Ask the provider's API whether these credentials work. Never moves money. */
+  check(creds: Record<string, string>, mode: "sandbox" | "live"): Promise<{ ok: boolean; message: string }>;
 };

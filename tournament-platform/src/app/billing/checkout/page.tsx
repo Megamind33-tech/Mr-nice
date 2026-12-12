@@ -9,6 +9,7 @@ import { CountryPick } from "@/components/workspace/country-pick";
 import { getUser } from "@/lib/auth";
 import { buyerCountry, plansFor, pricedCountries, subjectsFor } from "@/lib/billing/server";
 import { providersFor } from "@/lib/billing/providers";
+import { isAdminEmail } from "@/lib/admin";
 import { FEATURES, formatMoney, INTERVALS, savingVsMonthly, type Interval } from "@/lib/billing/rules";
 import { BRAND } from "@/lib/brand";
 
@@ -27,7 +28,7 @@ export default async function Checkout({ searchParams }: PageProps<"/billing/che
   const plan = plans.find((p) => p.code === code);
   if (!plan) return <><PageHead title="Checkout" /><Panel><Empty title="That plan is not available" action={<Link href="/pricing" className="underline">See plans</Link>} /></Panel></>;
   const subject = audience === "player" ? subjects.player : subjects.club;
-  const providers = plan.prices[0] ? providersFor(country || null, plan.prices[0].currency) : [];
+  const providers = plan.prices[0] ? await providersFor(country || null, plan.prices[0].currency, { includeSandbox: isAdminEmail(user.email) }) : [];
 
   return (
     <>
@@ -41,7 +42,7 @@ export default async function Checkout({ searchParams }: PageProps<"/billing/che
             : !providers.length ? <Empty title="No payment method yet" body="Payments are not open in this country yet. Please check back soon." />
             : <>
               <div className="mb-5"><CountryPick countries={countries} value={country} hidden={{ plan: code }} /></div>
-              <CheckoutForm plan={plan.code} country={country} providers={providers.map((p) => ({ id: p.id, name: p.name, methods: p.methods.map((m) => METHOD[m]).join(" or "), test: p.testMode }))}
+              <CheckoutForm plan={plan.code} country={country} providers={providers.map((p) => ({ id: p.id, name: p.name, methods: p.methods.map((m) => METHOD[m]).join(" or "), test: p.testMode, mode: p.mode }))}
                 prices={plan.prices.map((p) => { const s = savingVsMonthly(plan.prices, p); return { id: p.id, label: INTERVALS[p.interval as Interval].label, amount: formatMoney(p.amountMinor, p.currency), note: [s ? `Save ${s}%` : "", p.trialDays ? `${p.trialDays} days free` : ""].filter(Boolean).join(" · ") }; })} />
               <p className="mt-4 text-xs text-black/55">You pay once for the period you choose. It does not renew by itself; we remind you a week before it ends. Your access starts as soon as the provider confirms the payment. You can ask for a refund from Plans and billing.</p>
             </>}
