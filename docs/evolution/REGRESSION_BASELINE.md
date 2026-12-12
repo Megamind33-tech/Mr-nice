@@ -42,3 +42,19 @@ with `next start`, Chromium via Playwright.
 - Real email, real S3 bucket, real payment provider: not available in this environment.
 
 These journeys become the committed Playwright suite in Stage 1.8.
+
+## After Stage 1 (2026-12-12)
+
+| Check | Result |
+|---|---|
+| `npm test` | 73 pass, 0 fail (2 new: events grouping) |
+| `tsc`, `eslint` | clean (1 existing `<img>` warning) |
+| `next build` | succeeds |
+| `tests/e2e/journeys.mjs` | **all 11 journeys and 27 page checks pass** |
+| Server log during the run | **0 errors** (D1 and D6 fixed, plus 7 more pages with the same defect found by the new journeys) |
+
+Journeys now covered: clubs, squad, growth test, transfer offer to completion, marketplace listing/enquiry/report,
+organiser season → competition → entries → approvals → fixtures, live match linked to a fixture, official result →
+match record → club scorers, events list, sponsorship accepted → brand on the club site.
+Still not covered: billing checkout, kit order, video upload, agent representation with guardian consent, under-18
+visibility, mobile widths.

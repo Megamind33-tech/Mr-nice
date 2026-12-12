@@ -142,9 +142,33 @@ export async function recordResult(slug: string, fixtureId: string, _p: FormStat
         .where(and(eq(S.fixtures.competitionSeasonId, f.competitionSeasonId), eq(S.fixtures.round, n.round), eq(S.fixtures.slot, n.slot)));
     }
     if (x.e.status === "scheduled") await tx.update(S.competitionSeasons).set({ status: "in_progress" }).where(eq(S.competitionSeasons.id, x.e.id));
+    await linkMatch(tx, f, home, away, x.c.name);
   });
   revalidatePath(`/competitions/${x.e.id}`); revalidatePath(`/org/${slug}/seasons/${x.e.seasonId}`); revalidatePath(`/org/${slug}`, "layout");
   return ok();
+}
+
+type Tx = Parameters<Parameters<Awaited<ReturnType<typeof getDb>>["transaction"]>[0]>[0];
+
+/**
+ * An official fixture result is also a match record, so it counts where club-posted results count: player stats,
+ * club ratings (Elo), the match library and video evidence. The home club owns the record; both clubs add their own
+ * scorers on the match page. Recording the result again updates the same record. The result is official, so the
+ * record is "confirmed" without the opponent's confirmation step.
+ */
+async function linkMatch(tx: Tx, f: typeof S.fixtures.$inferSelect, home: number, away: number, competition: string) {
+  const [h] = await tx.select({ clubId: S.teams.clubId }).from(S.teams).where(eq(S.teams.id, f.homeTeamId!));
+  const [a] = await tx.select({ clubId: S.teams.clubId, name: S.clubs.name }).from(S.teams).innerJoin(S.clubs, eq(S.clubs.id, S.teams.clubId)).where(eq(S.teams.id, f.awayTeamId!));
+  if (!h || !a) return;
+  const values = { goalsFor: home, goalsAgainst: away, status: "confirmed" as const };
+  if (f.matchId) { await tx.update(S.matches).set(values).where(eq(S.matches.id, f.matchId)); return; }
+  const today = new Date().toISOString().slice(0, 10);
+  const day = f.kickoffAt ? f.kickoffAt.toISOString().slice(0, 10) : today;
+  const [m] = await tx.insert(S.matches).values({
+    ...values, clubId: h.clubId, opponentName: a.name, opponentClubId: a.clubId === h.clubId ? null : a.clubId,
+    playedOn: day > today ? today : day, venue: f.venue, competition,
+  }).returning({ id: S.matches.id });
+  await tx.update(S.fixtures).set({ matchId: m.id }).where(eq(S.fixtures.id, f.id));
 }
 
 /* ----------------------------------------------------------------------------- Rules */

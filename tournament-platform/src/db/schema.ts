@@ -270,6 +270,9 @@ export const sponsors = pgTable("sponsors", {
   name: text("name").notNull(),
   url: text("url"),
   logoKey: text("logo_key"),
+  /** Set when the sponsor came from an accepted sponsorship offer; the logo then follows the deal. */
+  brandId: uuid("brand_id").references((): AnyPgColumn => brands.id, { onDelete: "set null" }),
+  offerId: uuid("offer_id").references((): AnyPgColumn => sponsorshipOffers.id, { onDelete: "set null" }).unique(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -311,6 +314,8 @@ export const liveMatches = pgTable("live_matches", {
   minute: text("minute"),
   youtubeUrl: text("youtube_url"),
   facebookUrl: text("facebook_url"),
+  /** The association fixture this live match covers, when the club picked one. */
+  fixtureId: uuid("fixture_id").references((): AnyPgColumn => fixtures.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -618,6 +623,7 @@ export const fixtures = pgTable("fixtures", {
   index("fixtures_edition_round_idx").on(t.competitionSeasonId, t.round),
   index("fixtures_home_idx").on(t.homeTeamId),
   index("fixtures_away_idx").on(t.awayTeamId),
+  uniqueIndex("fixtures_match_uq").on(t.matchId).where(sql`${t.matchId} is not null`),
   check("fixtures_status_chk", sql`${t.status} in ('scheduled','live','played','postponed','abandoned','cancelled','forfeit')`),
   check("fixtures_distinct_teams_chk", sql`${t.homeTeamId} is null or ${t.awayTeamId} is null or ${t.homeTeamId} <> ${t.awayTeamId}`),
   check("fixtures_scores_chk", sql`(${t.homeScore} is null) = (${t.awayScore} is null) and coalesce(${t.homeScore}, 0) >= 0 and coalesce(${t.awayScore}, 0) >= 0`),

@@ -87,6 +87,19 @@ export async function getLiveFeed(status: "live" | "scheduled" | "ended", limit 
     .from(S.liveMatches).innerJoin(S.clubs, eq(S.clubs.id, S.liveMatches.clubId)).where(cond)
     .orderBy(status === "scheduled" ? asc(S.liveMatches.startsAt) : desc(S.liveMatches.startsAt)).limit(limit);
 }
+/** The club's association fixtures that are not yet official, to attach a live match to. */
+export async function getClubOpenFixtures(clubId: string) {
+  const db = await getDb();
+  const res = await db.execute(sql`select f.id, f.kickoff_at as "kickoffAt", c.name as competition,
+      (select cl.name from teams t join clubs cl on cl.id = t.club_id where t.id = f.home_team_id) as home,
+      (select cl.name from teams t join clubs cl on cl.id = t.club_id where t.id = f.away_team_id) as away
+    from fixtures f join competition_seasons cs on cs.id = f.competition_season_id join competitions c on c.id = cs.competition_id
+    where f.confirmed_at is null and f.home_team_id is not null and f.away_team_id is not null
+      and exists (select 1 from teams t where t.club_id = ${clubId} and t.id in (f.home_team_id, f.away_team_id))
+    order by f.kickoff_at nulls last, f.round limit 40`);
+  return ((Array.isArray(res) ? res : (res as unknown as { rows: unknown[] }).rows) as { id: string; kickoffAt: string | Date | null; competition: string; home: string; away: string }[]);
+}
+
 export async function getClubLiveList(clubId: string) {
   const db = await getDb();
   return db.select().from(S.liveMatches).where(eq(S.liveMatches.clubId, clubId)).orderBy(desc(S.liveMatches.startsAt)).limit(30);

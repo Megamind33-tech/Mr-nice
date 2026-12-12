@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { sendMarketEnquiry } from "@/app/actions/talent";
 import { SiteHeader } from "@/components/site-header";
+import { ReportButton } from "@/components/report-button";
 import { EnquiryForm } from "@/components/workspace/talent-forms";
 import { getUser } from "@/lib/auth";
 import { listingById } from "@/lib/talent-data";
@@ -35,6 +36,7 @@ async function Body({ params }: { params: PageProps<"/market/[id]">["params"] })
           {l.status === "sold" && <p className="mt-2 inline-block rounded bg-black px-2 py-1 text-sm text-white">Sold</p>}
           <p className="mt-1 text-sm text-black/60">{[l.city, l.country].filter(Boolean).join(", ")} · listed {l.createdAt.toISOString().slice(0, 10)}</p>
           <p className="mt-6 whitespace-pre-line">{l.description}</p>
+          {!mine && <ReportButton type="listing" id={l.id} className="mt-8 text-black/55" />}
         </article>
         <aside className="h-fit border border-black/10 bg-white p-5">
           {mine ? <p className="text-sm">This is your listing. <Link href="/me/listings" className="underline">Manage it and read messages</Link>.</p>

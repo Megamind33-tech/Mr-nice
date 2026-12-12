@@ -1,4 +1,4 @@
-# Rondo (working name)
+# GSN: Global Sports Network
 
 Free club websites, a video-backed player market and tournaments for any football club.
 Built with Next.js 16 (Cache Components), Tailwind, shadcn/ui, Drizzle ORM and Postgres.
@@ -14,7 +14,14 @@ Built with Next.js 16 (Cache Components), Tailwind, shadcn/ui, Drizzle ORM and P
 - Safeguarding rule enforced in code: players under 18 are hidden from every public page until a guardian has consented
 
 ## Not built yet
-The public player market and rankings, tournaments, uploads (club logo and photos), payments, custom domains, subdomain routing (`club.yourdomain.com`), email verification and password reset.
+Email verification at sign-up, a real payment provider (only the test provider exists; see `docs/payments.md`), push notifications, QR ticket check-in. The full status of every feature is in `../docs/evolution/FEATURE_PRESERVATION_MATRIX.md`.
+
+## Regression journeys
+`tests/e2e/journeys.mjs` drives a browser through the main journeys (clubs, transfers, growth, marketplace, organiser fixtures and results, live links, events, sponsorship). Run it against a started app on a throwaway database:
+```bash
+npm run build && npx next start -p 3311
+BASE_URL=http://localhost:3311 node tests/e2e/journeys.mjs
+```
 
 ## Run it
 ```bash

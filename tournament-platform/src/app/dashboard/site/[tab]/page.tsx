@@ -19,7 +19,7 @@ import { emailConfigured } from "@/lib/email";
 import { getDb, schema } from "@/db";
 import { eq } from "drizzle-orm";
 import { BRAND } from "@/lib/brand";
-import { getClubLiveList } from "@/lib/site-data";
+import { getClubLiveList, getClubOpenFixtures } from "@/lib/site-data";
 import { addLiveEvent, bumpScore, createLive, removeLive, setLiveStatus, updateStreams } from "@/app/actions/live";
 
 export const metadata: Metadata = { title: `Club website | ${BRAND.name}` };
@@ -87,6 +87,7 @@ export default async function SiteSection({ params }: PageProps<"/dashboard/site
 
         {tab === "live" && <div className="grid gap-8">
           <Panel title="Schedule a live match"><ActionForm action={createLive} submit="Schedule match">
+            {await (async () => { const fx = await getClubOpenFixtures(club.id); return fx.length > 0 && <div className="mb-4"><Select label="Competition fixture (optional)" name="fixtureId" options={[["", "Not a competition fixture"], ...fx.map((f) => [f.id, `${f.competition}: ${f.home} v ${f.away}${f.kickoffAt ? ` · ${new Date(f.kickoffAt).toISOString().slice(0, 10)}` : ""}`] as [string, string])]} /><p className="mt-1 text-xs text-black/55">Linked matches show a Watch live link on the competition page, and the organiser is told the score at full time.</p></div>; })()}
             <div className="grid gap-4 md:grid-cols-2"><Field label="Title" name="title" placeholder="Kestrel vs Harbour FC" required /><Field label="Opponent" name="opponent" required /><Field label="Kick-off" name="startsAt" type="datetime-local" required /><Field label="Venue" name="venue" /></div>
             <div className="grid gap-4 md:grid-cols-2"><Field label="YouTube live link (optional)" name="youtubeUrl" placeholder="https://www.youtube.com/watch?v=..." hint="Paste it once your YouTube live is created. You can add it later." /><Field label="Facebook live link (optional)" name="facebookUrl" placeholder="https://www.facebook.com/..." /></div></ActionForm>
             <div className="mt-6 border-l-4 border-black bg-[#c9f53b]/30 p-4 text-sm text-black/80"><b className="block text-black">How to stream to YouTube and Facebook at the same time</b>Create a live event on each platform, then send one video feed to both using a multistreaming tool (for example OBS with a multi-RTMP plugin, or a restreaming service). Paste both links above: {BRAND.name} shows the streams, live score and timeline on one page you can share. Built-in broadcasting from this site needs a streaming provider account and is not connected yet.</div></Panel>

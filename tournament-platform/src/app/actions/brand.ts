@@ -146,6 +146,7 @@ export async function moveOffer(offerId: string, to: OfferStatus): Promise<FormS
   const done = await db.update(S.sponsorshipOffers).set({ status: to, decidedBy: ctx.userId, decidedAt: new Date() })
     .where(and(eq(S.sponsorshipOffers.id, offerId), eq(S.sponsorshipOffers.status, offer.o.status))).returning({ id: S.sponsorshipOffers.id });
   if (!done.length) return { error: "Someone else changed this offer just now. Refresh to see its latest state." };
+  await syncClubSponsor(offer.o, to);
   const target = offer.clubName ?? offer.playerName ?? "the recipient";
   const verb: Record<string, string> = { accepted: "accepted", declined: "declined", withdrawn: "withdrew", completed: "marked as completed", cancelled: "cancelled" };
   const notify = side === "recipient"
@@ -177,4 +178,21 @@ export async function postOfferMessage(offerId: string, _p: FormState, fd: FormD
   revalidatePath(`/brand/${offer.brandSlug}/offers/${offerId}`);
   revalidatePath(`/offers/${offerId}`);
   return { values: { saved: String(Date.now()) } };
+}
+
+/**
+ * A club deal that is accepted puts the brand among the club's sponsors (logo and link on the club website); a deal
+ * cancelled after acceptance takes it off again. Sponsors the club added by hand are never touched.
+ */
+async function syncClubSponsor(o: typeof S.sponsorshipOffers.$inferSelect, to: OfferStatus) {
+  if (!o.clubId) return;
+  const db = await getDb();
+  if (to === "accepted") {
+    const [b] = await db.select().from(S.brands).where(eq(S.brands.id, o.brandId));
+    if (b) await db.insert(S.sponsors).values({ clubId: o.clubId, name: b.name, url: b.website, logoKey: b.logoKey, brandId: b.id, offerId: o.id }).onConflictDoNothing();
+  } else if (to === "cancelled") {
+    await db.delete(S.sponsors).where(eq(S.sponsors.offerId, o.id));
+  }
+  const [c] = await db.select({ slug: S.clubs.slug }).from(S.clubs).where(eq(S.clubs.id, o.clubId));
+  if (c) revalidatePath(`/clubs/${c.slug}`, "layout");
 }

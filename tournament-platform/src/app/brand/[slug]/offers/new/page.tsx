@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sendOffer } from "@/app/actions/brand";
@@ -11,6 +12,7 @@ export const metadata: Metadata = { title: `New offer | ${BRAND.name}` };
 const UUID = /^[0-9a-f-]{36}$/i;
 
 export default async function NewOffer({ params, searchParams }: PageProps<"/brand/[slug]/offers/new">) {
+  await connection(); // per-request data
   const { slug } = await params;
   const ctx = await brandFor(slug);
   if (!ctx) notFound();

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { PageHead } from "@/components/workspace/ui";
 import { Avatar, VideoGrid } from "@/components/video-bits";
@@ -20,6 +21,7 @@ export default function Page() {
 }
 
 async function Feed() {
+  await connection(); // per-request: uses the current time
   const user = await getUser();
   if (!user) redirect("/login");
   const [subs, videos] = await Promise.all([listSubscriptions(user.id), listSubscribedVideos(user.id)]);

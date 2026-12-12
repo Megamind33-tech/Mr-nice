@@ -2,7 +2,18 @@
 
 Each stage is scoped, shipped, tested and **accepted by you before the next starts**. Stage 0 is this audit.
 
-## Stage 1 — Repair and connect (no new product areas)
+## Stage 1 — Repair and connect (no new product areas) — DONE, awaiting acceptance
+
+Delivered: 1.1 prerender clock errors fixed on 13 pages (server log clean in the browser run); 1.2 README; 1.3 official
+fixture results create or update a linked match record (`fixtures.match_id`, now unique), clubs add their own scorers,
+official records cannot be disputed or deleted by a club; 1.4 live matches link to fixtures (`live_matches.fixture_id`),
+"Watch live" on the competition page, the organiser is told the score at full time (the live score never becomes
+official by itself); production sessions were already linked; 1.5 `/events` read model over fixtures, club tournaments,
+live streams and ticket sales; 1.6 accepted club sponsorship adds the brand to the club site and a cancelled deal removes
+it (`sponsors.brand_id`, `sponsors.offer_id`); 1.7 listings reportable, auto-hidden after 3 reports, admin hide/restore
+(this also fixed "restore" un-suspending a club for unknown report types); 1.8 `tests/e2e/journeys.mjs`.
+Migrations 0025–0027, all additive.
+
 
 | Step | Change | Files | DB | Tests |
 |---|---|---|---|---|

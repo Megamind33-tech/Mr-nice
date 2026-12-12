@@ -72,9 +72,17 @@ export async function postResult(_prev: FormState, formData: FormData): Promise<
 }
 
 /** Only the opponent club can confirm or dispute a result posted against it. */
+/** The fixture this match record came from, if any. Official fixture results are owned by the organiser. */
+async function fixtureOf(matchId: string) {
+  const db = await getDb();
+  const [f] = await db.select({ id: schema.fixtures.id }).from(schema.fixtures).where(eq(schema.fixtures.matchId, matchId));
+  return f ?? null;
+}
+
 export async function confirmResult(matchId: string, decision: "confirmed" | "disputed") {
   const club = await requireClub();
   if (decision !== "confirmed" && decision !== "disputed") return;
+  if (await fixtureOf(matchId)) return; // an official result: corrections go through the organiser
   const db = await getDb();
   await db.update(schema.matches).set({ status: decision })
     .where(and(eq(schema.matches.id, matchId), eq(schema.matches.opponentClubId, club.id)));
@@ -86,6 +94,7 @@ export async function deleteMatch(matchId: string) {
   const club = await requireClub();
   const match = await getMatch(matchId);
   if (!match || match.clubId !== club.id) return;
+  if (await fixtureOf(match.id)) return; // official results stay; the organiser corrects them
   const vids = await getMatchVideos(match.id);
   await removeDerivedFiles(vids.map((v) => v.id));
   for (const v of vids) { await storage.remove(v.storageKey); if (v.thumbKey) await storage.remove(v.thumbKey); }
@@ -102,4 +111,35 @@ export async function resendDisputed(matchId: string) {
   await db.update(schema.matches).set({ status: "unverified" }).where(and(eq(schema.matches.id, matchId), eq(schema.matches.clubId, club.id), eq(schema.matches.status, "disputed")));
   revalidatePath("/dashboard");
   revalidatePath(`/matches/${matchId}`);
+}
+
+/**
+ * Scorers for a match that came from an official fixture. Each club records its own players only, and their goals
+ * cannot add up to more than that club's score. Minutes and ratings already recorded are kept.
+ */
+export async function setMatchSheet(matchId: string, _p: FormState, formData: FormData): Promise<FormState> {
+  const club = await requireClub();
+  const match = await getMatch(matchId);
+  if (!match || !(await fixtureOf(match.id))) return { error: "Scorers for this match are recorded with the result." };
+  const side = match.clubId === club.id ? "home" : match.opponentClubId === club.id ? "away" : null;
+  if (!side) return { error: "Only the two clubs in this match can add scorers." };
+  const score = side === "home" ? match.goalsFor : match.goalsAgainst;
+  const squad = await getSquad(club.id);
+  const rows: { playerId: string; goals: number; assists: number }[] = [];
+  let total = 0;
+  for (const p of squad) {
+    const g = Number(formData.get(`g_${p.id}`) || 0), a = Number(formData.get(`a_${p.id}`) || 0);
+    if (!Number.isInteger(g) || !Number.isInteger(a) || g < 0 || a < 0 || g > 20 || a > 20) return { error: `Check the goals and assists for ${p.name}.`, values: rawValues(formData) };
+    rows.push({ playerId: p.id, goals: g, assists: a }); total += g;
+  }
+  if (total > score) return { error: `Your scorers add up to ${total} goals but your score was ${score}.`, values: rawValues(formData) };
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    for (const r of rows) {
+      if (r.goals || r.assists) await tx.insert(schema.matchPlayers).values({ matchId, ...r }).onConflictDoUpdate({ target: [schema.matchPlayers.matchId, schema.matchPlayers.playerId], set: { goals: r.goals, assists: r.assists } });
+      else await tx.update(schema.matchPlayers).set({ goals: 0, assists: 0 }).where(and(eq(schema.matchPlayers.matchId, matchId), eq(schema.matchPlayers.playerId, r.playerId)));
+    }
+  });
+  revalidatePath(`/matches/${matchId}`);
+  return { values: { saved: String(Date.now()) } };
 }

@@ -91,6 +91,9 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
                         <span className="mk-h shrink-0 text-lg">{bye ? "Bye" : f.homeScore !== null ? `${f.homeScore} – ${f.awayScore}` : "v"}</span>
                         <span className={f.winnerTeamId && f.winnerTeamId === f.awayTeamId ? "text-right font-bold" : "text-right"}>{label(f.awayTeamId)}</span>
                       </div>
+                      {(d.live.get(f.id) || f.matchId) && <div className="flex gap-4 text-sm">
+                        {d.live.get(f.id) && <Link href={`/live/${d.live.get(f.id)}`} className="font-semibold text-red-700 underline">● Watch live</Link>}
+                        {f.matchId && <Link href={`/matches/${f.matchId}`} className="underline">Match page, scorers and video</Link>}</div>}
                       {can && (
                         <details><summary className="cursor-pointer text-sm font-semibold text-black/70">{f.confirmedAt ? "Correct the result" : "Record the result"}</summary>
                           <ActionForm action={recordResult.bind(null, d.o.slug, f.id)} submit="Save result" className="mt-3 grid gap-3">

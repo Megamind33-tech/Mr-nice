@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { getClubMatches, getClubNames, getPublicSquad } from "@/lib/data";
 import { getCampaigns, getPosts, getProducts, getSponsors, getTicketEvents } from "@/lib/site-data";
@@ -15,6 +16,7 @@ export async function loadResults(club: { id: string }) {
 }
 
 export default async function ClubHome({ params }: PageProps<"/clubs/[slug]">) {
+  await connection(); // per-request data
   const { slug } = await params;
   const club = await loadSiteClub(slug);
   if (!club) notFound();

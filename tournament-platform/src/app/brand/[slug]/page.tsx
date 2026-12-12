@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Building2, CircleCheck, FileSignature, Hourglass, Star, User, Wallet } from "lucide-react";
@@ -11,6 +12,7 @@ import { BRAND } from "@/lib/brand";
 export const metadata: Metadata = { title: `Sponsor overview | ${BRAND.name}` };
 
 export default async function BrandOverview({ params }: PageProps<"/brand/[slug]">) {
+  await connection(); // per-request data
   const { slug } = await params;
   const ctx = await brandFor(slug);
   if (!ctx) notFound();

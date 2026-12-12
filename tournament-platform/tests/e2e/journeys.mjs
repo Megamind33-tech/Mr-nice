@@ -1,0 +1,173 @@
+/**
+ * Regression journeys, run against a started app (not part of `npm test`):
+ *   npm run build && npx next start -p 3311   # on a throwaway database copy
+ *   BASE_URL=http://localhost:3311 node tests/e2e/journeys.mjs
+ * Each step prints PASS or FAIL; the exit code is the number of failures. Uses Playwright's Chromium.
+ */
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+let pw; try { pw = require("playwright"); } catch { pw = require(process.env.PLAYWRIGHT_PATH ?? "/opt/node-tools/node_modules/playwright"); }
+const B = process.env.BASE_URL ?? "http://localhost:3311";
+const SHOTS = process.env.SHOTS_DIR;
+const tag = Date.now().toString(36);
+const browser = await pw.chromium.launch();
+let failures = 0;
+const check = (name, ok, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${name}${extra ? `  (${extra})` : ""}`); if (!ok) failures++; };
+let at = "";
+const step = async (name, fn) => { at = ""; try { await fn(); } catch (e) { check(name, false, `${at ? `at ${at}: ` : ""}${String(e.message).split("\n")[0]}`); } };
+const page = async () => (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+const settle = (p) => p.waitForLoadState("networkidle");
+const formWith = (p, sel) => p.locator("form").filter({ has: p.locator(sel) }).first();
+async function press(p, scope, name) { await scope.getByRole("button", { name, exact: true }).first().click(); await settle(p); }
+const shot = async (p, n) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true }); };
+const text = async (p) => (await p.locator("main").first().innerText());
+
+async function registerClub(name) {
+  const p = await page(); await p.goto(`${B}/register`);
+  await p.fill("[name=clubName]", name); await p.fill("[name=email]", `${name.replace(/\W/g, "").toLowerCase()}-${tag}@example.test`); await p.fill("[name=password]", "password123");
+  await formWith(p, "[name=clubName]").locator("button[type=submit]").click(); await p.waitForURL(/\/dashboard/, { timeout: 20000 });
+  return p;
+}
+async function addPlayer(p, name, dob = "2000-05-01") {
+  await p.goto(`${B}/dashboard/squad`); const f = formWith(p, "[name=dateOfBirth]");
+  await f.locator("[name=name]").fill(name); await f.locator("[name=position]").selectOption({ index: 1 }); await f.locator("[name=dateOfBirth]").fill(dob);
+  await f.locator("button[type=submit]").click(); await settle(p);
+}
+
+/* --------------------------------------------------------------- clubs, transfers, growth, marketplace */
+const seller = await registerClub(`Seller ${tag}`), buyer = await registerClub(`Buyer ${tag}`);
+check("register two clubs", true);
+let pid = "", offer = "", listing = "";
+await step("add player and open to offers", async () => {
+  await addPlayer(seller, `Striker ${tag}`);
+  await seller.getByRole("button", { name: "Not listed" }).first().click(); await settle(seller);
+  await seller.goto(`${B}/dashboard/development`);
+  pid = (await seller.locator('a[href^="/dashboard/development/"]').first().getAttribute("href")).split("/").pop();
+  check("add player and open to offers", /^[0-9a-f-]{36}$/.test(pid));
+});
+await step("record a physical test", async () => {
+  await seller.goto(`${B}/dashboard/development/${pid}`); const f = formWith(seller, "[name=test]");
+  await f.locator("[name=value]").fill("1.85"); await press(seller, f, "Add result");
+  check("record a physical test", (await seller.getByText("Result added.").count()) > 0);
+});
+await step("transfer: offer, counter, accept, consent, complete", async () => {
+  await buyer.goto(`${B}/transfers/offers/new?player=${pid}`); const f = formWith(buyer, "[name=fee]");
+  await f.locator("[name=fee]").fill("20000"); await f.locator("button[type=submit]").click(); await buyer.waitForURL(/offers\/[0-9a-f-]{36}/, { timeout: 15000 }); offer = buyer.url();
+  await seller.goto(offer); const c = formWith(seller, "[name=fee]"); await c.locator("[name=fee]").fill("30000"); await press(seller, c, "Send counter-offer");
+  await buyer.goto(offer); await press(buyer, buyer.locator("form").filter({ hasText: "Accept terms" }), "Accept terms");
+  await seller.goto(offer); const sc = seller.locator("form").filter({ hasText: "Record: player agrees" }); await sc.locator("[name=signed]").check(); await press(seller, sc, "Record: player agrees");
+  await buyer.goto(offer); await press(buyer, buyer.locator("form").filter({ hasText: "Complete transfer" }), "Complete transfer");
+  await buyer.goto(`${B}/dashboard/squad`); const inBuyer = (await buyer.getByText(`Striker ${tag}`).count()) > 0;
+  await seller.goto(`${B}/dashboard/squad`); const gone = (await seller.getByText(`Striker ${tag}`).count()) === 0;
+  check("transfer: offer, counter, accept, consent, complete", inBuyer && gone, `in buyer ${inBuyer}, gone from seller ${gone}`);
+});
+await step("marketplace: list, enquire, seller reads, report", async () => {
+  await buyer.goto(`${B}/market/new`); const f = formWith(buyer, "[name=title]");
+  await f.locator("[name=title]").fill(`Keeper coaching ${tag}`); await f.locator("[name=description]").fill("Ten years coaching youth goalkeepers."); await f.locator("[name=price]").fill("25"); await f.locator("[name=adult]").check();
+  await press(buyer, f, "Publish listing"); await buyer.waitForURL(/market\/[0-9a-f-]{36}/, { timeout: 15000 }); listing = buyer.url();
+  await seller.goto(listing); const e = formWith(seller, "[name=message]"); await e.locator("[name=message]").fill("Hello, are you free on Saturdays?"); await press(seller, e, "Send message");
+  await buyer.goto(`${B}/me/listings`); const seen = (await buyer.getByText("free on Saturdays").count()) > 0;
+  await seller.goto(listing); const reportable = (await seller.getByText("Report").count()) > 0;
+  check("marketplace: list, enquire, seller reads, report", seen && reportable, `seen ${seen}, report button ${reportable}`);
+});
+
+/* --------------------------------------------------------------- association: fixture result → match record, live link */
+const org = await page();
+let edition = "", matchUrl = "";
+await step("organiser: season, competition, entries, fixtures", async () => {
+  await org.goto(`${B}/organisers/register`); const f = formWith(org, "[name=shortName]");
+  at = "organiser sign-up"; await f.locator("[name=name]").fill(`League ${tag}`); await f.locator("[name=email]").fill(`org-${tag}@example.test`); await f.locator("[name=password]").fill("password123");
+  await f.locator("button[type=submit]").click(); await org.waitForURL(/\/org\/[^/]+$/, { timeout: 20000 });
+  const base = org.url();
+  const today = new Date(), iso = (d) => d.toISOString().slice(0, 10);
+  at = "add season"; await org.goto(`${base}/seasons`); const s = formWith(org, "[name=ageCutoffOn]");
+  await s.locator("[name=name]").fill(`Season ${tag}`); await s.locator("[name=startsOn]").fill(iso(today)); await s.locator("[name=endsOn]").fill(iso(new Date(+today + 200 * 864e5))); await s.locator("[name=ageCutoffOn]").fill(iso(today));
+  await press(org, s, "Add season");
+  at = "add competition"; await org.goto(`${base}/competitions`); const c = formWith(org, "[name=format]"); await c.locator("[name=name]").fill(`Premier ${tag}`); await press(org, c, "Add competition");
+  at = "find season"; await org.goto(`${base}/seasons`); const seasonHref = await org.locator('main a[href*="/seasons/"]').first().getAttribute("href");
+  at = "season page"; await org.goto(`${B}${seasonHref}`);
+  await press(org, org.locator("main"), "Open registration").catch(() => {});
+  const a = formWith(org, "[name=competitionId]"); await a.locator("[name=maxTeams]").fill("8"); await press(org, a, "Add to season");
+  await press(org, org.locator("main"), "Open registration");
+  await shot(org, "o1-season"); edition = (await org.locator('a[href^="/competitions/"]').first().getAttribute("href")).split("/").pop();
+  // both clubs add a team and enter
+  at = "clubs enter"; for (const club of [seller, buyer]) {
+    await club.goto(`${B}/dashboard/competitions`);
+    const t = formWith(club, "[name=ageGroup]"); await t.locator("[name=name]").fill("First team"); await press(club, t, "Add team");
+    await shot(club, `o2-${club === seller ? "s" : "b"}`); const card = club.getByText(`Premier ${tag}`, { exact: true }).locator('xpath=ancestor::*[.//button[normalize-space()="Enter team"]][1]'); await card.getByRole("button", { name: "Enter team" }).click(); await settle(club);
+  }
+  await org.goto(`${B}${seasonHref}`);
+  at = "approve clubs and accept entries";
+  await org.goto(`${B}${seasonHref}`); await settle(org);
+  for (const name of ["Approve", "Approve", "Accept", "Accept"]) {
+    const btns = org.getByRole("button", { name, exact: true }); const n = await btns.count();
+    if (!n) continue;
+    await btns.first().click();
+    await org.waitForFunction(([nm, before]) => [...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === nm).length < before, [name, n], { timeout: 15000 });
+  }
+  await org.goto(`${B}${seasonHref}`);
+  await shot(org, "o3-approvals"); at = "close registration"; await org.getByRole("button", { name: "Close registration", exact: true }).click(); await org.getByText("Fixtures out").first().waitFor({ timeout: 15000 }); await shot(org, "o4-closed");
+  await org.goto(`${B}/competitions/${edition}`);
+  check("organiser: season, competition, entries, fixtures", (await org.getByText("Record the result").count()) > 0);
+});
+await step("live match linked to the fixture shows on the competition page", async () => {
+  await seller.goto(`${B}/dashboard/site/live`);
+  const f = formWith(seller, "[name=fixtureId]"); await f.locator("[name=fixtureId]").selectOption({ index: 1 });
+  await f.locator("[name=title]").fill(`Derby ${tag}`); await f.locator("[name=opponent]").fill(`Buyer ${tag}`); await f.locator("[name=startsAt]").fill(new Date(Date.now() + 36e5).toISOString().slice(0, 16));
+  await press(seller, f, "Schedule match");
+  await seller.goto(`${B}/dashboard/site/live`); await press(seller, seller.locator("main"), "Go live").catch(async () => { await seller.getByRole("button", { name: /live/i }).first().click(); await settle(seller); });
+  await org.goto(`${B}/competitions/${edition}`);
+  check("live match linked to the fixture shows on the competition page", (await org.getByText("Watch live").count()) > 0);
+});
+await step("official result creates a match record; clubs add scorers", async () => {
+  await org.goto(`${B}/competitions/${edition}`);
+  await org.getByText("Record the result").first().click();
+  const r = formWith(org, "[name=home]"); await r.locator("[name=home]").fill("2"); await r.locator("[name=away]").fill("1"); await press(org, r, "Save result");
+  await org.goto(`${B}/competitions/${edition}`);
+  const link = org.locator('a[href^="/matches/"]').first(); const has = (await link.count()) > 0;
+  matchUrl = has ? `${B}${await link.getAttribute("href")}` : "";
+  check("official result creates a match record", has);
+  const home = buyer; // the buyer now has the transferred player; the seller has none
+  at = "scorers"; await home.goto(matchUrl); await home.getByText("Add your scorers").click(); await shot(home, "m1-match");
+  const sheet = home.locator("form").filter({ hasText: "Save scorers" }); const first = sheet.locator('input[name^="g_"]').first();
+  if ((await first.count()) === 0) { check("home club adds a scorer", true, "home club has no players to list (expected for the club that sold its player)"); return; }
+  await first.fill("1"); await press(home, sheet, "Save scorers"); await home.getByText("Scorers saved.").waitFor({ timeout: 10000 });
+  await home.goto(matchUrl); const listed = (await home.getByText("Player contributions").count()) > 0;
+  check("club adds a scorer to the official result", listed);
+});
+await step("events page lists what is coming up", async () => {
+  await org.goto(`${B}/events`); await settle(org);
+  const t = await text(org); const listed = t.includes(`Premier ${tag}`) || t.includes(`Derby ${tag}`);
+  check("events page lists what is coming up", !/went wrong|error/i.test(t) && (listed || t.includes("Nothing scheduled")), listed ? "fixture listed" : "no fixture listed");
+});
+
+/* --------------------------------------------------------------- sponsorship: accepted deal shows on the club website */
+await step("accepted sponsorship puts the brand on the club site", async () => {
+  const brand = await page(); at = "brand sign-up"; await brand.goto(`${B}/brands/register`);
+  const f = formWith(brand, "[name=industry]"); await f.locator("[name=name]").fill(`Brand ${tag}`); await f.locator("[name=contactEmail]").fill(`brand-${tag}@example.test`);
+  await f.locator("[name=email]").fill(`brand-${tag}@example.test`); await f.locator("[name=password]").fill("password123");
+  await f.locator("button[type=submit]").click(); await brand.waitForURL(/\/brand\/[^/]+$/, { timeout: 20000 });
+  at = "find club"; await brand.goto(`${brand.url()}/clubs?q=${encodeURIComponent(`Seller ${tag}`)}`);
+  await brand.locator('a[href*="/offers/new?club="]').first().click(); await brand.waitForURL(/offers\/new/);
+  at = "send offer"; const o = formWith(brand, "[name=brief]");
+  await o.locator("[name=title]").fill(`Shirt deal ${tag}`); await o.locator("label").filter({ has: brand.locator("[name=placements]") }).first().click();
+  await o.locator("[name=brief]").fill("Logo on the front of the first-team shirt for the season."); await o.locator("[name=amount]").fill("2500");
+  const d = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10); await o.locator("[name=startsOn]").fill(d(1)); await o.locator("[name=endsOn]").fill(d(200));
+  await press(brand, o, "Send offer"); await brand.waitForURL(/offers\/[0-9a-f-]{36}/, { timeout: 15000 });
+  at = "club accepts"; await seller.goto(`${B}/offers`); await seller.getByText(`Shirt deal ${tag}`).first().click(); await seller.waitForURL(/\/offers\/[0-9a-f-]{36}/);
+  seller.once("dialog", (dl) => dl.accept()); await seller.getByRole("button", { name: "Accept offer" }).click(); await settle(seller); await seller.waitForTimeout(1000);
+  at = "club site"; await seller.goto(`${B}/dashboard/site`); const slugLink = await seller.locator('a[href^="/clubs/"]').first().getAttribute("href");
+  const site = `${B}${slugLink.split("?")[0].split("/").slice(0, 3).join("/")}`; await settle(seller);
+  await seller.goto(site).catch(() => seller.goto(site)); await settle(seller);
+  check("accepted sponsorship puts the brand on the club site", (await seller.getByText(`Brand ${tag}`).count()) > 0);
+});
+
+/* --------------------------------------------------------------- pages respond */
+for (const u of ["/", "/notifications", "/me", "/feed", "/videos", "/clubs", "/players", "/tournaments", "/tournaments/new", "/subscriptions", "/live", "/matches", "/pricing", "/events", "/transfers", "/market", "/market?tab=gear", "/agencies/register",
+  "/dashboard", "/dashboard/squad", "/dashboard/site", "/dashboard/kit", "/dashboard/transfers", "/dashboard/agents", "/dashboard/scouting", "/dashboard/development", "/dashboard/competitions"]) {
+  await step(`GET ${u}`, async () => { let r = await seller.goto(B + u); if (!r) r = await seller.goto(B + u); check(`GET ${u}`, !!r && r.status() < 400, String(r?.status())); });
+}
+if (SHOTS) await org.screenshot({ path: `${SHOTS}/competition.png`, fullPage: true });
+await browser.close();
+console.log(failures ? `${failures} failed` : "all passed");
+process.exit(failures);

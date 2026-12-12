@@ -84,7 +84,7 @@ export async function growthViewer(playerId: string): Promise<"player" | "club" 
 /** Match lines from results that were not disputed. Public: they are already counted on the profile. */
 export async function matchLines(playerId: string) {
   const db = await getDb();
-  return db.select({ playedOn: S.matches.playedOn, goals: S.matchPlayers.goals, assists: S.matchPlayers.assists, minutes: S.matchPlayers.minutes, rating: S.matchPlayers.rating, opponent: S.matches.opponentName, matchId: S.matches.id })
+  return db.select({ playedOn: S.matches.playedOn, goals: S.matchPlayers.goals, assists: S.matchPlayers.assists, minutes: S.matchPlayers.minutes, rating: S.matchPlayers.rating, opponent: sql<string>`case when ${S.matches.opponentClubId} = (select club_id from players where id = ${playerId}) then (select name from clubs where id = ${S.matches.clubId}) else ${S.matches.opponentName} end`, matchId: S.matches.id })
     .from(S.matchPlayers).innerJoin(S.matches, eq(S.matches.id, S.matchPlayers.matchId))
     .where(and(eq(S.matchPlayers.playerId, playerId), ne(S.matches.status, "disputed"))).orderBy(S.matches.playedOn);
 }

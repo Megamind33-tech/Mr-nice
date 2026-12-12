@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { BadgeCheck, CalendarDays, Lock, MapPin, ShieldAlert, Trophy } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
@@ -12,7 +13,11 @@ import { getPlayback } from "@/lib/library";
 import { getUser } from "@/lib/auth";
 import { getClubByOwner, getClubNames, getMatch, getMatchPlayers, getMatchVideos, videoIsPublic } from "@/lib/data";
 import { ReportButton } from "@/components/report-button";
-import { confirmResult } from "@/app/actions/match";
+import { confirmResult, setMatchSheet } from "@/app/actions/match";
+import { WsForm } from "@/components/workspace/forms";
+import { getDb, schema as S } from "@/db";
+import { eq } from "drizzle-orm";
+import { getSquad } from "@/lib/data";
 import { ageOn } from "@/lib/slug";
 import { BRAND } from "@/lib/brand";
 
@@ -38,6 +43,7 @@ const STATUS = {
 } as const;
 
 async function Match({ params }: Props) {
+  await connection(); // per-request: viewer-specific (scorers form, confirm buttons)
   const { id } = await params;
   const match = await getMatch(id);
   if (!match) notFound();
@@ -46,6 +52,8 @@ async function Match({ params }: Props) {
   const myClub = user ? await getClubByOwner(user.id) : null;
   const isOwner = myClub?.id === match.clubId;
   const isOpponent = !!myClub && myClub.id === match.opponentClubId;
+  const [fixture] = await (await getDb()).select({ editionId: S.fixtures.competitionSeasonId }).from(S.fixtures).where(eq(S.fixtures.matchId, match.id));
+  const sheetSquad = fixture && (isOwner || isOpponent) ? await getSquad(myClub!.id) : [];
 
   const ids = [match.clubId, ...(match.opponentClubId ? [match.opponentClubId] : [])];
   const [names, allVideos, scorers] = await Promise.all([getClubNames(ids), getMatchVideos(match.id), getMatchPlayers(match.id)]);
@@ -83,7 +91,23 @@ async function Match({ params }: Props) {
       {isOwner && underReview && <p className="mt-4 border-l-4 border-black bg-black/5 px-4 py-3 text-sm">Some footage on this match is hidden from the public while our team reviews a report.</p>}
       {videos.length > 0 && <ReportButton type="match" id={match.id} className="mt-3 text-black/55" />}
 
-      {isOpponent && match.status === "unverified" && (
+      {fixture && <p className="mt-4 text-sm text-black/65">Official result from the <Link href={`/competitions/${fixture.editionId}`} className="underline">competition</Link>. Corrections go through the organiser.</p>}
+
+      {sheetSquad.length > 0 && (
+        <details className="mt-6 border border-black/15 bg-[#f4f5ef] p-5">
+          <summary className="cursor-pointer font-semibold">Add your scorers ({myClub!.name})</summary>
+          <p className="mt-2 text-sm text-black/60">Goals and assists count in player stats and rankings. Your goals cannot add up to more than your score.</p>
+          <div className="mt-4"><WsForm action={setMatchSheet.bind(null, match.id)} submit="Save scorers" saved="Scorers saved.">
+            <div className="grid gap-2">{sheetSquad.map((p) => { const cur = scorers.find((s) => s.playerId === p.id); return (
+              <div key={p.id} className="grid grid-cols-[1fr_5rem_5rem] items-center gap-2 text-sm"><span>{p.name}</span>
+                <label className="sr-only" htmlFor={`g_${p.id}`}>Goals for {p.name}</label><input id={`g_${p.id}`} name={`g_${p.id}`} type="number" min={0} max={20} defaultValue={cur?.goals ?? 0} className="h-9 border border-black/20 bg-white px-2" />
+                <label className="sr-only" htmlFor={`a_${p.id}`}>Assists for {p.name}</label><input id={`a_${p.id}`} name={`a_${p.id}`} type="number" min={0} max={20} defaultValue={cur?.assists ?? 0} className="h-9 border border-black/20 bg-white px-2" /></div>); })}
+              <p className="grid grid-cols-[1fr_5rem_5rem] gap-2 text-xs text-black/50"><span /><span>Goals</span><span>Assists</span></p></div>
+          </WsForm></div>
+        </details>
+      )}
+
+      {isOpponent && !fixture && match.status === "unverified" && (
         <div className="mt-6 border border-black/30 bg-[#c9f53b]/30 p-5">
           <p className="font-semibold">{home?.name} posted this result against your club. Is it correct?</p>
           <div className="mt-4 flex gap-3">

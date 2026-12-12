@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { SiteHeader } from "@/components/site-header";
 import { Field } from "@/components/form-bits";
@@ -14,6 +15,7 @@ export default function New() {
   return <div className="min-h-screen bg-white text-black"><SiteHeader /><Suspense fallback={null}><Form /></Suspense></div>;
 }
 async function Form() {
+  await connection(); // per-request: uses the current time
   const user = await getUser();
   if (!user) redirect("/login");
   const club = await getClubByOwner(user.id);

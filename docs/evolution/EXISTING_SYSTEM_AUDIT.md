@@ -111,7 +111,7 @@ These are the most important findings: much of the target can be reached by **co
 1. **Four representations of a match.** `matches` (club-posted result + video), `tournament_matches` (club-run cup),
    `fixtures` (association competitions) and `live_matches` (manual live score) do not reference each other. A
    fixture's result does not create a `matches` row, so it earns no player stats, video or Elo; a live match does
-   not update the fixture when it ends; production sessions are tied to a venue, not to a fixture.
+   not update the fixture when it ends. (Correction, Stage 1: `production_sessions` already had `fixture_id` and the organiser picks the fixture when planning a recording; `fixtures.match_id` existed but nothing set it.)
 2. **Two competition systems.** Club-run `tournaments` and association `competitions/competition_seasons` overlap
    (draws, tables, results). Neither is deprecated; there is no shared "event" list or calendar.
 3. **Two sponsorship systems.** `sponsors` (club-site logos the club types in) and `brands` + `sponsorship_offers`

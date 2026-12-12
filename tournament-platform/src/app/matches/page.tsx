@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { Search } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { MatchRow } from "@/components/match-bits";
@@ -32,6 +33,7 @@ export default function MatchesPage({ searchParams }: Props) {
 }
 
 async function List({ searchParams }: Props) {
+  await connection(); // per-request: uses the current time
   const sp = await searchParams;
   const q = (sp.q ?? "").slice(0, 80); const comp = sp.comp ?? ""; const video = sp.video === "1"; const confirmed = sp.confirmed === "1";
   const step = 30; const n = Math.min(Math.max(Number(sp.n) || step, step), 300);

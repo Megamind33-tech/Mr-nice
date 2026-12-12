@@ -459,8 +459,10 @@ export async function moveTransfer(offerId: string, action: TransferAction, _p: 
 export async function setMatchLine(matchId: string, playerId: string, _p: FormState, fd: FormData): Promise<FormState> {
   if (!UUID.test(matchId) || !UUID.test(playerId)) return fail("Not found.");
   const db = await getDb();
-  const [m] = await db.select({ clubId: S.matches.clubId }).from(S.matches).where(eq(S.matches.id, matchId));
-  if (!m || !(await clubAccess(m.clubId, { coach: true }))) return fail("Only the club that posted the result can change it.");
+  const [m] = await db.select({ clubId: S.matches.clubId, opp: S.matches.opponentClubId }).from(S.matches).where(eq(S.matches.id, matchId));
+  const [pl] = await db.select({ clubId: S.players.clubId }).from(S.players).where(eq(S.players.id, playerId));
+  // The posting club, or (for official fixture results) the other club, each for its own players.
+  if (!m || !pl || (pl.clubId !== m.clubId && pl.clubId !== m.opp) || !(await clubAccess(pl.clubId, { coach: true }))) return fail("Only the player's club in this match can change it.");
   const mins = String(fd.get("minutes") ?? "").trim();
   const minutes = mins === "" ? null : Number(mins);
   if (minutes !== null && (!Number.isInteger(minutes) || minutes < 0 || minutes > 130)) return fail("Minutes are a whole number from 0 to 130.");
