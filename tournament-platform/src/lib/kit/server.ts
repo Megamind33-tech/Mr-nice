@@ -9,6 +9,12 @@ export const toDesign = (r: typeof S.kitDesigns.$inferSelect): Design => ({
   pattern: r.pattern as Design["pattern"], primary: r.primary, secondary: r.secondary, trim: r.trim, textColor: r.textColor,
   collar: r.collar as Design["collar"], sponsorText: r.sponsorText, showCrest: r.showCrest,
 });
+export type StudioSnap = { engine: "studio"; studio: { sheet: object; garment: string; neck: string; trim: string }; previewKey: string | null };
+/** What an order freezes when it is sent: a classic design's fields, or a studio design's sheet. */
+export const snapshotOf = (r: typeof S.kitDesigns.$inferSelect): Design | StudioSnap =>
+  r.engine === "studio" && r.studio ? { engine: "studio", studio: r.studio as StudioSnap["studio"], previewKey: r.previewKey } : toDesign(r);
+const isStudio = (x: unknown): x is StudioSnap => Boolean(x && typeof x === "object" && (x as StudioSnap).engine === "studio");
+
 /** The club's crest as a full URL, so print files open anywhere. */
 export const crestUrl = (logoKey: string | null) => (logoKey ? `${appUrl()}/media/${logoKey}` : null);
 
@@ -52,8 +58,9 @@ export async function orderFull(id: string) {
     db.select().from(S.kitOrderEvents).where(eq(S.kitOrderEvents.orderId, id)).orderBy(desc(S.kitOrderEvents.createdAt)),
   ]);
   // A sent order prints from its frozen snapshot; a draft follows the live design.
-  const design: Design | null = (row.o.designSnapshot as Design | null) ?? (row.design ? toDesign(row.design) : null);
-  return { ...row, design, designName: row.design?.name ?? "Deleted design", lines, events };
+  const snap = (row.o.designSnapshot as Design | StudioSnap | null) ?? (row.design ? snapshotOf(row.design) : null);
+  const studio = isStudio(snap) ? snap : null, design = studio ? null : (snap as Design | null);
+  return { ...row, design, studio, designName: row.design?.name ?? "Deleted design", lines, events };
 }
 
 /**
@@ -71,7 +78,7 @@ export async function moveOrder(orderId: string, actor: Actor, to: Status, extra
     if (!n) return "Add at least one shirt first.";
     const [d] = cur.designId ? await db.select().from(S.kitDesigns).where(eq(S.kitDesigns.id, cur.designId)) : [];
     if (!d) return "This order's design was deleted. Start a new order.";
-    patch.designSnapshot = toDesign(d); patch.submittedAt = new Date();
+    patch.designSnapshot = snapshotOf(d); patch.submittedAt = new Date();
   }
   if (to === "quoted") { if (!extra.quoteMinor || extra.quoteMinor <= 0) return "Enter the total price."; patch.quoteMinor = extra.quoteMinor; }
   if (actor === "printer" && extra.note !== undefined) patch.printerNote = extra.note;

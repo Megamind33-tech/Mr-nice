@@ -176,3 +176,45 @@ export async function setPrinter(id: string, change: "on" | "off" | "newlink") {
   await db.update(S.kitPrinters).set(change === "newlink" ? { token: randomBytes(24).toString("base64url") } : { active: change === "on" }).where(eq(S.kitPrinters.id, id));
   revalidatePath("/admin/printers");
 }
+
+/* -------------------------------------------------------------------------------------- studio */
+
+/** Objects a studio sheet may hold. Images must be this site's own uploads, so nothing is hot-linked. */
+function studioProblem(o: unknown, depth = 0): string | null {
+  if (depth > 6) return "The design is nested too deeply.";
+  if (!o || typeof o !== "object") return "The design is damaged.";
+  const x = o as { type?: unknown; src?: unknown; objects?: unknown };
+  if (typeof x.src === "string" && !/^\/media\/[A-Za-z0-9._-]+$/.test(x.src.replace(/^https?:\/\/[^/]+/, ""))) return "Images must be uploaded here.";
+  if (Array.isArray(x.objects)) { if (x.objects.length > 2500) return "The design has too many shapes."; for (const c of x.objects) { const e = studioProblem(c, depth + 1); if (e) return e; } }
+  return null;
+}
+
+export async function saveStudio(id: string | null, input: { name: string; json: string; garment: string; neck: string; trim: string; previewKey: string | null }): Promise<{ id?: string; error?: string }> {
+  const { club } = await myClub();
+  const { garmentById, GARMENTS } = await import("@/lib/kit/garments");
+  const name = input.name.trim().slice(0, 60);
+  if (!name) return { error: "Give the design a name, like Home 2027." };
+  if (input.json.length > 1_900_000) return { error: "The design is too large to save. Remove some shapes or images." };
+  if (!GARMENTS.some((g) => g.id === input.garment)) return { error: "Choose a garment." };
+  const g = garmentById(input.garment);
+  if (!g.necks.includes(input.neck as never)) return { error: "Choose a neckline." };
+  if (!/^#[0-9a-f]{6}$/i.test(input.trim)) return { error: "Trim colour must be like #112233." };
+  if (input.previewKey && !/^[0-9a-f-]{36}\.(png|jpg|webp)$/.test(input.previewKey)) return { error: "Preview image is not valid." };
+  let doc: unknown;
+  try { doc = JSON.parse(input.json); } catch { return { error: "The design is damaged." }; }
+  const bad = studioProblem(doc);
+  if (bad) return { error: bad };
+  const studio = { sheet: doc, garment: g.id, neck: input.neck, trim: input.trim };
+  const db = await getDb();
+  // The classic fields stay filled so older pages and the order sheet still work.
+  const row = { name, engine: "studio", studio, garment: g.id, previewKey: input.previewKey, trim: input.trim, updatedAt: new Date() };
+  if (id) {
+    const done = await db.update(S.kitDesigns).set(row).where(and(eq(S.kitDesigns.id, id), eq(S.kitDesigns.clubId, club.id))).returning({ id: S.kitDesigns.id });
+    if (!done.length) return { error: "Design not found." };
+    refresh();
+    return { id };
+  }
+  const [r] = await db.insert(S.kitDesigns).values({ ...row, clubId: club.id, primary: "#ffffff", secondary: "#ffffff", textColor: "#111111" }).returning({ id: S.kitDesigns.id });
+  refresh();
+  return { id: r.id };
+}

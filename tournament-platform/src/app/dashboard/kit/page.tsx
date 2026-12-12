@@ -24,12 +24,14 @@ export default async function Kit() {
   return (
     <>
       <PageHead title="Jerseys" sub="Design your kit, then send it to a print shop with every player's name, number and size. The printer quotes, prints and tells you when it is ready."
-        actions={<Link href="/dashboard/kit/designs/new" className={btnPrimary}><Plus className="size-4" aria-hidden />New design</Link>} />
+        actions={<Link href="/dashboard/kit/studio/new" className={btnPrimary}><Plus className="size-4" aria-hidden />New design</Link>} />
       <Panel title="Designs" className="mb-6">
         {designs.length ? <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">{designs.map((d) => (
-          <li key={d.id} className="min-w-0"><Link href={`/dashboard/kit/designs/${d.id}`} className="block rounded-md border border-black/10 p-2 hover:border-black/40">
-            <Jersey design={toDesign(d)} crest={crest} label={d.name} className="aspect-[400/440]" /><span className="mt-1 block truncate text-center text-sm font-semibold">{d.name}</span></Link></li>))}</ul>
-          : <Empty title="No designs yet" body="Pick a pattern and your club colours. It takes a minute." action={<Link href="/dashboard/kit/designs/new" className={btnPrimary}>Design a jersey</Link>} />}
+          <li key={d.id} className="min-w-0"><Link href={d.engine === "studio" ? `/dashboard/kit/studio/${d.id}` : `/dashboard/kit/designs/${d.id}`} className="block rounded-md border border-black/10 bg-gradient-to-b from-white to-[#eef0ea] p-2 hover:border-black/40">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {d.engine === "studio" ? (d.previewKey ? <img src={`/media/${d.previewKey}`} alt="" className="aspect-[400/440] w-full object-contain" /> : <span className="grid aspect-[400/440] place-items-center text-xs text-black/45">No preview yet</span>)
+              : <Jersey design={toDesign(d)} crest={crest} label={d.name} className="aspect-[400/440]" />}<span className="mt-1 block truncate text-center text-sm font-semibold">{d.name}</span></Link></li>))}</ul>
+          : <Empty title="No designs yet" body="Design shirts, vests and dresses for any sport, with a live 3D preview." action={<Link href="/dashboard/kit/studio/new" className={btnPrimary}>Open the kit studio</Link>} />}
       </Panel>
       <Panel title="Print orders" pad={false} action={designs.length ? <Link href="/dashboard/kit/orders/new" className={btnGhost}>New print order</Link> : undefined}>
         {orders.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-sm">

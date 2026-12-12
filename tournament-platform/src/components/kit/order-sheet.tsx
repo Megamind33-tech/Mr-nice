@@ -1,5 +1,7 @@
 import { Download } from "lucide-react";
 import { Jersey } from "./jersey";
+import { StudioPrintButton } from "./studio-print-button";
+import { garmentById } from "@/lib/kit/garments";
 import { COLLARS, PATTERNS, STATUS, type Status, sizeSummary, duplicateNumbers } from "@/lib/kit/rules";
 import type { orderFull } from "@/lib/kit/server";
 
@@ -11,6 +13,18 @@ export function OrderSheet({ f, files, q = "", crest, actions }: { f: Full; file
   const dupes = duplicateNumbers(f.lines);
   return (
     <div className="grid gap-6">
+      {f.studio && <div className="grid gap-4 sm:grid-cols-[minmax(0,14rem)_1fr]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {f.studio.previewKey ? <img src={`/media/${f.studio.previewKey}`} alt="3D preview of the design" className="aspect-square w-full rounded-md border border-black/10 bg-white object-contain" /> : <div className="grid aspect-square place-items-center rounded-md border border-black/10 bg-white text-sm text-black/50">No preview</div>}
+        <dl className="grid content-start gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+          <dt className="text-black/55">Garment</dt><dd>{garmentById(f.studio.studio.garment).name}</dd>
+          <dt className="text-black/55">Trim</dt><dd className="inline-flex items-center gap-1 font-mono text-xs"><span className="size-3.5 rounded-sm border border-black/20" style={{ background: f.studio.studio.trim }} />{f.studio.studio.trim}</dd>
+          <dt className="text-black/55">Print files</dt><dd className="grid gap-2 print:hidden">
+            <StudioPrintButton sheet={f.studio.studio.sheet} garment={f.studio.studio.garment} neck={f.studio.studio.neck} trim={f.studio.studio.trim} shirts={f.lines.map((l) => ({ name: l.name, number: l.number, size: l.size, quantity: l.quantity }))} base={`${f.club.slug}-${f.o.id.slice(0, 8)}`} />
+            <a href={`${files}/sheet.csv${q}`} className="inline-flex items-center gap-1 underline" download><Download className="size-3.5" aria-hidden />Shirt list (CSV)</a>
+            <span className="text-xs text-black/50">Panels at about 100 dpi for a full-size adult shirt. Grade them to each size in your cutting software.</span></dd>
+        </dl>
+      </div>}
       {f.design && <div className="grid gap-4 sm:grid-cols-[repeat(2,minmax(0,12rem))_1fr]">
         <Jersey design={f.design} side="front" crest={crest} label="Front" className="aspect-[400/440] rounded-md border border-black/10 bg-white" />
         <Jersey design={f.design} side="back" name={f.lines.find((l) => l.name)?.name ?? null} number={f.lines.find((l) => l.number !== null)?.number ?? null} label="Back" className="aspect-[400/440] rounded-md border border-black/10 bg-white" />

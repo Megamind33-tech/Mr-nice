@@ -162,6 +162,13 @@
       "when": 1797055817249,
       "tag": "0022_kit",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797057215213,
+      "tag": "0023_kit_studio",
+      "breakpoints": true
     }
   ]
 }

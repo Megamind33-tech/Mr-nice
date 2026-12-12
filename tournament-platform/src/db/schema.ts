@@ -1151,6 +1151,11 @@ export const kitDesigns = pgTable("kit_designs", {
   collar: text("collar").notNull().default("crew"),
   sponsorText: text("sponsor_text"),
   showCrest: boolean("show_crest").notNull().default(true),
+  /** "classic" designs are drawn from the fields above; "studio" designs are a free-form design sheet (Fabric.js JSON). */
+  engine: text("engine").notNull().default("classic"),
+  studio: jsonb("studio"),
+  garment: text("garment"),
+  previewKey: text("preview_key"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [index("kit_designs_club_idx").on(t.clubId)]);

@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   partialPrefetching: true,
+  // Kit studio designs are saved through a server action as JSON (up to 2 MB).
+  experimental: { serverActions: { bodySizeLimit: "2mb" } },
   turbopack: {
     rules: {
       "*.css": {

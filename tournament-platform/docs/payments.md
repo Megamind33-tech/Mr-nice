@@ -74,3 +74,14 @@ Clubs design jerseys at `/dashboard/kit` and send print orders to a local print 
   They open for the club's owner or admins, or for the order's printer with its token.
 - **Printer emails:** the printer is emailed when an order is sent, accepted or cancelled, if `RESEND_API_KEY` and `EMAIL_FROM` are set.
 - **Fonts:** text in the files uses Arial Black. Printers usually set names and numbers in their own team font.
+
+### Kit studio (layer editor + 3D preview)
+
+New designs open in `/dashboard/kit/studio`. Everything used is open source and free:
+Fabric.js (MIT) for the layer editor, three.js (MIT) for the 3D preview, and OFL fonts via @fontsource.
+Garments (short/long sleeve, rugby, volleyball, vest, singlet, netball dress) are built in code — no bought 3D models.
+
+- Design on a 2048² sheet split into front, back and two sleeve panels; the same sheet textures the 3D garment.
+- Print files are made in the browser: one PNG per panel at ~100 dpi (front, sleeves, plus one back per shirt with name and number), zipped.
+- Size grading is left to the printer: panels are drawn for a medium and the printer scales per size.
+- Limits: the garments look less realistic than paid models, there are no shorts yet, and the print resolution suits heat-press and sublimation at shirt size, not large-format printing.
