@@ -182,3 +182,21 @@ class Restarts(unittest.TestCase):
         for t, p in path:
             ev += eng.step(t, p)
         self.assertNotIn("dangerous_attack", [e.kind for e in ev])
+
+    def _foul_run(self, players_near: bool, stop_after_s: float):
+        from rondo_box.vision.events import EventEngine
+        eng, ev = EventEngine(), []
+        path = ball_path([(75, 30, 0), (72, 31, 1)]) + ball_path([(72, 31, 1 + stop_after_s), (72, 31, 8)])
+        for t, p in path:
+            near = [(p[0] - 1.4, p[1] + 0.3), (p[0] + 1.2, p[1] - 0.6)] if players_near and t <= 1000 else []
+            ev += eng.step(t, p, near)
+        return [e for e in ev if e.kind == "foul"]
+
+    def test_foul_after_contest_then_stop(self):
+        fouls = self._foul_run(True, 0)
+        self.assertEqual(len(fouls), 1)
+        self.assertGreaterEqual(fouls[0].confidence, 0.65)
+        self.assertLessEqual(abs(fouls[0].t_ms - 1000), 200)
+
+    def test_no_foul_without_contest(self):
+        self.assertEqual(self._foul_run(False, 0), [])

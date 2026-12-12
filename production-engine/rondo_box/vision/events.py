@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from .geometry import GOAL_HALF_WIDTH, Pitch
 
 KINDS = ("dangerous_attack", "shot", "goal", "save", "near_miss", "corner", "foul")
-DEFAULT_THRESHOLDS = {"dangerous_attack": 0.6, "shot": 0.55, "goal": 0.5, "save": 0.5, "near_miss": 0.5, "corner": 0.6, "foul": 0.7}
+DEFAULT_THRESHOLDS = {"dangerous_attack": 0.6, "shot": 0.55, "goal": 0.5, "save": 0.5, "near_miss": 0.5, "corner": 0.6, "foul": 0.65}
 COOLDOWN_MS = {"dangerous_attack": 20_000, "shot": 3_000, "goal": 30_000, "save": 5_000, "near_miss": 5_000, "corner": 20_000, "foul": 15_000}
 
 
@@ -40,6 +40,7 @@ class EventEngine:
     went_out: dict | None = None      # ball crossed a goal line wide: a corner or goal kick may follow
     still_since: int | None = None
     contest_ms: int | None = None
+    contesters: int = 0
     vis: deque = field(default_factory=lambda: deque(maxlen=50))
 
     def _emit(self, out: list, kind: str, t: int, conf: float, why: str, pos=None):
@@ -142,8 +143,9 @@ class EventEngine:
             self.still_since = self.still_since or t
         else:
             self.still_since = None
-            if sum(1 for p in players if abs(p[0] - ball[0]) < 3 and abs(p[1] - ball[1]) < 3) >= 2:
-                self.contest_ms = t
+            near = sum(1 for p in players if abs(p[0] - ball[0]) < 3 and abs(p[1] - ball[1]) < 3)
+            if near >= 2:
+                self.contest_ms, self.contesters = t, near
         if self.still_since and t - self.still_since >= 1500:
             corner = min(self.pitch.corners, key=lambda c: (c[0] - ball[0]) ** 2 + (c[1] - ball[1]) ** 2)
             dist = ((corner[0] - ball[0]) ** 2 + (corner[1] - ball[1]) ** 2) ** 0.5
@@ -152,7 +154,9 @@ class EventEngine:
                 self.went_out = None
             elif (t - self.still_since >= 4000 and self.contest_ms and self.still_since - self.contest_ms < 3000
                   and self.pitch.inside(ball, -1) and dist > 5 and abs(ball[0] - self.pitch.length / 2) > 2):
-                self._emit(out, "foul", self.contest_ms, 0.55, "play stopped for 4 s right after players contested the ball", ball)
+                stop_s = (self.still_since - self.contest_ms) / 1000
+                conf = 0.6 + 0.05 * min(3, self.contesters - 2) + 0.15 * (1 - stop_s / 3)
+                self._emit(out, "foul", self.contest_ms, conf, f"{self.contesters} players contested the ball, then play stopped within {stop_s:.1f} s and stayed stopped for 4 s", ball)
                 self.contest_ms = None
         return out
 

@@ -90,7 +90,7 @@ export const replayQuerySchema = z.object({
 
 export const AI_KINDS = ["dangerous_attack", "shot", "goal", "save", "near_miss", "corner", "foul"] as const;
 export const AI_DEFAULT_THRESHOLDS: Record<(typeof AI_KINDS)[number], number> = {
-  dangerous_attack: 0.6, shot: 0.55, goal: 0.5, save: 0.5, near_miss: 0.5, corner: 0.6, foul: 0.7,
+  dangerous_attack: 0.6, shot: 0.55, goal: 0.5, save: 0.5, near_miss: 0.5, corner: 0.6, foul: 0.65,
 };
 export const suggestionsSchema = z.object({
   items: z.array(z.object({

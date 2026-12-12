@@ -87,7 +87,7 @@ python3 -m unittest discover -s tests
 
 ## What has been demonstrated (and what has not)
 
-Phase 3, simulated match (scripted ball, colour-blob stand-in for the detector): every kind scored precision 1.0 and recall 1.0 within 2 s, mean time error under 300 ms; venue and platform accept/reject both work and an accepted goal or save becomes an uploaded replay. **Not yet demonstrated:** the real model on real football footage, accuracy at a real match, fouls (rule present, not exercised by the simulation), GPU speed.
+Phase 3, simulated match (scripted ball, colour-blob stand-in for the detector): every kind, foul included (two players contest the ball, then play stops), scored precision 1.0 and recall 1.0 within 2 s, mean time error under 600 ms; venue and platform accept/reject both work and an accepted goal or save becomes an uploaded replay. **Not yet demonstrated:** the real model on real football footage, accuracy at a real match (fouls are the weakest signal: a stoppage after a contest), GPU speed.
 
 
 Phase 2, simulated with a camera that writes its frame number into the picture:

@@ -32,8 +32,10 @@ CAL_IMAGE = [to_pitch(VIEW, p) for p in CAL_PITCH]
 # (seconds, x, y): the ball's path through one loop.
 PATH = [(0, 60, 34), (6, 75, 30), (9, 90, 31), (9.7, 105.6, 34), (14, 105.6, 34), (14.01, 52.5, 34), (20, 60, 34), (24, 85, 36),
         (24.9, 105.8, 40), (26, 106.5, 41), (34, 104.6, 67.2), (40, 104.6, 67.2), (40.01, 95, 45), (43, 95, 40),
-        (43.7, 103, 35), (44.4, 97, 30), (50, 80, 32), (60, 60, 34)]
-TRUTH = [("dangerous_attack", 8.7), ("shot", 9.0), ("goal", 9.65), ("shot", 24.0), ("near_miss", 24.85), ("corner", 34.0), ("shot", 43.0), ("save", 43.8)]
+        (43.7, 103, 35), (44.4, 97, 30), (50, 75, 30), (51, 72, 31), (57, 72, 31), (60, 60, 34)]
+TRUTH = [("dangerous_attack", 8.7), ("shot", 9.0), ("goal", 9.65), ("shot", 24.0), ("near_miss", 24.85), ("corner", 34.0), ("shot", 43.0), ("save", 43.8), ("foul", 51.0)]
+# (from, to, offset from the ball in metres, colour): players near the ball. Two of them contest it before the foul.
+PLAYERS = [(48.5, 57, (-1.4, 0.3), (220, 30, 30)), (48.5, 57, (1.2, -0.6), (30, 30, 220))]
 
 
 def ball_at(t: float) -> tuple[float, float]:
@@ -57,6 +59,12 @@ def render(t: float, yy, xx) -> np.ndarray:
     bx, by = to_pitch(VIEW, ball_at(t))
     r = 4 + 4 * by / H
     f[(xx - bx) ** 2 + (yy - by) ** 2 <= r * r] = (255, 255, 255)
+    for t0, t1, (dx, dy), colour in PLAYERS:
+        if t0 <= t % LOOP <= t1:
+            x, y = ball_at(t)
+            px, py = to_pitch(VIEW, (x + dx, y + dy))  # the player's feet
+            h = 18 + 30 * py / H
+            f[int(py - h):int(py), int(px - h / 5):int(px + h / 5)] = colour
     return f
 
 
@@ -83,9 +91,14 @@ class BlobDetector:
     def detect(self, frame: np.ndarray) -> list[Detection]:
         mask = (frame[:, :, 0] > 235) & (frame[:, :, 1] > 235) & (frame[:, :, 2] > 235)
         ys, xs = np.nonzero(mask)
-        if len(xs) < 6:
-            return []
-        return [Detection("ball", (float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max())), 0.9)]
+        out = []
+        if len(xs) >= 6:
+            out.append(Detection("ball", (float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max())), 0.9))
+        for colour in {c for *_, c in PLAYERS}:
+            ys, xs = np.nonzero(np.all(np.abs(frame.astype(np.int16) - colour) < 60, axis=2))  # video compression shifts colours
+            if len(xs) >= 20:
+                out.append(Detection("person", (float(xs.min()), float(ys.min()), float(xs.max()) + 1, float(ys.max()) + 1), 0.9))
+        return out
 
 
 def main() -> None:
