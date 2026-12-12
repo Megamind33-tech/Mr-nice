@@ -89,7 +89,7 @@ await step("another club cannot check these tickets", async () => {
   await other.goto(`${B}/gate`); await settle(other);
   await other.locator("#gate-code").fill(codes[0]); await other.getByRole("button", { name: "Check", exact: true }).click();
   await other.locator("[role=status]").filter({ hasText: /Let in|Stop/ }).waitFor({ timeout: 10000 });
-  check("another club's gate refuses the ticket", (await other.locator("[role=status]").innerText()).includes("another club"));
+  check("another club's gate refuses the ticket", (await other.locator("[role=status]").innerText()).includes("someone else's event"));
 });
 
 await step("Player Pro is K60 a month in Zambia", async () => {

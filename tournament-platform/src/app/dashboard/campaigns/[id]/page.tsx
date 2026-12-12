@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
-import { askVerification, addMilestone, deliverMilestone, postCampaignUpdate, removeCampaignUpdate, removeMilestone, setCampaignOpen } from "@/app/actions/campaigns";
+import { askVerification, editCampaign, addMilestone, deliverMilestone, postCampaignUpdate, removeCampaignUpdate, removeMilestone, setCampaignOpen } from "@/app/actions/campaigns";
 import { ActButton, WsArea, WsField, WsForm } from "@/components/workspace/forms";
 import { ImagePicker } from "@/components/manager-bits";
 import { btnGhost, Empty, PageHead, Panel } from "@/components/workspace/ui";
@@ -42,6 +42,19 @@ export default async function Campaign({ params }: PageProps<"/dashboard/campaig
       <dl className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">{([["Raised", money(c.raisedCents, cur)], ["Goal", c.goalCents ? money(c.goalCents, cur) : "No goal"], ["Spent", money(c.spentCents, cur)], ["Not yet spent", money(left, cur)]] as const).map(([k, v]) => (
         <div key={k} className="rounded-lg border border-black/10 bg-white p-4"><dt className="text-xs text-black/55">{k}</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{v}</dd></div>))}</dl>
       <p className="-mt-3 mb-6 text-xs text-black/55">Raised counts donations you marked paid in Orders.</p>
+
+      <details className="mb-6 rounded-lg border border-black/10 bg-white">
+        <summary className="flex min-h-11 cursor-pointer items-center px-5 text-sm font-semibold">Edit campaign</summary>
+        <div className="border-t border-black/10 p-5">
+          {checks.some((v) => v.status === "verified") && <p className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">Changing the name, description, goal or kind sends this campaign back to the association to check again. The &ldquo;Verified by&rdquo; mark comes off until it does.</p>}
+          <WsForm action={editCampaign.bind(null, c.id)} submit="Save changes" saved="Saved.">
+            <WsField label="Name" name="title" required defaultValue={c.title} maxLength={100} />
+            <WsSelect label="What the money is for" name="category" required defaultValue={c.category} options={Object.entries(CAMPAIGN_CATEGORIES) as [string, string][]} />
+            <WsField label={`Goal (${cur}, optional)`} name="goal" inputMode="decimal" defaultValue={c.goalCents ? String(c.goalCents / 100) : ""} />
+            <WsArea label="Description" name="description" required rows={5} defaultValue={c.description} maxLength={3000} />
+          </WsForm>
+        </div>
+      </details>
 
       <Panel title="Association verification" className="mb-6">
         <p className="mb-3 text-sm text-black/65">An association your club belongs to can check this campaign and vouch for it. Donors see a &ldquo;Verified by&rdquo; mark on your support page.</p>

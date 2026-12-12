@@ -46,7 +46,11 @@ await step("an association approves the club as a member", async () => {
   await org.goto(`${B}${seasonHref}`); const a = formWith(org, "[name=competitionId]"); await a.locator("[name=maxTeams]").fill("8"); await press(org, a, "Add to season");
   await press(org, org.locator("main"), "Open registration"); await press(org, org.locator("main"), "Open registration");
   at = "club enters"; await club.goto(`${B}/dashboard/competitions`); const t = formWith(club, "[name=ageGroup]"); await t.locator("[name=name]").fill("First team"); await press(club, t, "Add team");
-  const card = club.getByText(`Cup ${tag}`, { exact: true }).locator('xpath=ancestor::*[.//button[normalize-space()="Enter team"]][1]'); await card.getByRole("button", { name: "Enter team" }).click(); await settle(club);
+  await club.goto(`${B}/dashboard/competitions`); await settle(club); await club.getByText(`Cup ${tag}`, { exact: true }).first().waitFor({ timeout: 15000 });
+  // Other open competitions may be listed too: take the smallest block holding both our cup's name and an Enter team button.
+  const card = club.locator("li, article, section, form, div").filter({ hasText: `Cup ${tag}` }).filter({ has: club.getByRole("button", { name: "Enter team" }) }).last();
+  const btn = card.getByRole("button", { name: "Enter team" });
+  await btn.first().click(); await settle(club);
   at = "approve club"; await org.goto(`${orgBase}/approvals`); await settle(org);
   await org.locator("#clubs").getByRole("button", { name: "Approve", exact: true }).click(); await settle(org);
   await org.goto(`${orgBase}/approvals`); await settle(org);
@@ -63,6 +67,27 @@ await step("club asks; the association verifies; donors see the mark", async () 
   await pub.goto(`${B}/clubs/${slug}/support`); await settle(pub); const after = await body(pub);
   check("the association sees the request; after verifying, the support page shows 'Verified by' (and not before)",
     q.includes(`Floodlights ${tag}`) && !before.includes("Verified by") && after.includes(`Verified by Assoc ${tag}`), after.slice(0, 200));
+  await pub.context().close();
+});
+
+await step("the mark links to the association's public page", async () => {
+  const pub = await phone(); await pub.goto(`${B}/clubs/${slug}/support`); await settle(pub);
+  await pub.getByRole("link", { name: `Assoc ${tag}` }).first().click(); await pub.waitForURL(/\/associations\//, { timeout: 15000 }); await settle(pub);
+  const t = await body(pub);
+  check("the association page lists its competition, the verified campaign and the member club", t.includes(`Cup ${tag}`) && t.includes(`Floodlights ${tag}`) && t.includes(`Verify FC ${tag}`), t.slice(0, 300));
+  await pub.context().close();
+});
+
+await step("editing the goal sends it back to the association; the mark comes off until it checks again", async () => {
+  await club.goto(campUrl); await settle(club);
+  await club.getByText("Edit campaign").click();
+  const f = formWith(club, "[name=description]"); await f.locator("[name=goal]").fill("9000"); await f.getByRole("button", { name: "Save changes" }).click();
+  await club.getByText("Waiting for the association").first().waitFor({ timeout: 15000 });
+  const pub = await phone(); await pub.goto(`${B}/clubs/${slug}/support`); await settle(pub); const off = !(await body(pub)).includes("Verified by");
+  await org.goto(`${orgBase}/approvals`); await settle(org); const back = (await body(org)).includes(`Floodlights ${tag}`) && (await body(org)).includes("9,000");
+  await org.locator("#campaigns").getByRole("button", { name: "Verify campaign" }).click(); await org.getByText(/Campaigns you verified/).first().waitFor({ timeout: 15000 });
+  await pub.goto(`${B}/clubs/${slug}/support`); await settle(pub); const on = (await body(pub)).includes("Verified by");
+  check("after an edit the mark is off and the association sees the new goal; verifying again puts it back", off && back && on, `off ${off}, back ${back}, on ${on}`);
   await pub.context().close();
 });
 

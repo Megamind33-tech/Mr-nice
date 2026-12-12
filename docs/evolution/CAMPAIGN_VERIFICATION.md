@@ -43,7 +43,27 @@ From master prompt section 7. An association can vouch for a member club's fundr
   5. After the association verifies, the "Verified by" mark shows.
   6. After a withdrawal with a reason, the mark is gone, the club sees the reason, and can ask again.
 
-## Not done
+## Editing a verified campaign
 
-- **Campaign edits.** Clubs can't edit a campaign's title, goal or description after creating it, so a verification can't go stale that way. If editing is added later, an edit should send the verification back to `requested`.
-- **Public association page.** The mark names the association but doesn't link to it, because there is no public association page yet.
+- **Editing:** clubs can now edit a campaign's name, kind, goal and description from "Edit campaign" on its dashboard page, using `editCampaign`.
+- **Back to the association:** any real change sends every verified or waiting verification back to `requested`, with the note "The club changed the campaign after it was checked."
+  - The "Verified by" mark comes off until the association checks again.
+  - The association sees the new version in its approvals.
+  - The dashboard warns the club before it saves.
+- **No change, no reset:** saving without changing anything resets nothing.
+
+## Public association page
+
+- **The page:** `/associations/[slug]` shows the association's kind and country, and a website link if it has one. It also lists:
+  - its published leagues and cups (not draft or cancelled), linking to each competition page;
+  - the open campaigns it has verified;
+  - its approved member clubs.
+- **What stays private:** nothing about its staff or members is shown.
+- **The link:** the "Verified by" mark on a club's support page now links to this page.
+
+## Browser test, extended
+
+`tests/e2e/campaign-verify.mjs` now also checks:
+1. The mark links to the association page, which lists the competition, the campaign and the club.
+2. Editing the goal takes the mark off, and the association sees the new goal.
+3. Verifying again puts the mark back.

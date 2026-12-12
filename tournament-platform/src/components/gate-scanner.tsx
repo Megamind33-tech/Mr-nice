@@ -4,16 +4,16 @@ import { Camera, CameraOff, CircleCheck, CircleX } from "lucide-react";
 import { checkTicket, type GateAnswer } from "@/app/actions/tickets";
 
 const WHY: Record<string, string> = {
-  unknown: "Not a ticket. Check the code and try again.", other_club: "This ticket is for another club's event.", void: "Cancelled ticket. Do not let it in.",
+  unknown: "Not a ticket. Check the code and try again.", other_club: "This ticket is for someone else's event.", void: "Cancelled ticket. Do not let it in.",
   used: "Already used.", ended: "This ticket's event is over.", bad_code: "That is not a ticket code. Codes look like TKT-ABCD-EFGH-JKMN.",
-  signed_out: "You were signed out. Sign in again.", not_staff: "Your account cannot check tickets for a club.", slow_down: "Too many checks at once. Wait a moment.",
+  signed_out: "You were signed out. Sign in again.", not_staff: "Your account cannot check tickets here.", slow_down: "Too many checks at once. Wait a moment.",
 };
 const time = (d?: Date | string | null) => d ? new Date(d).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
 
 type Detector = { detect: (s: CanvasImageSource) => Promise<{ rawValue: string }[]> };
 
 /** Scan with the phone camera where the browser can read QR codes, or type the code. Every check is decided on the server. */
-export function GateScanner() {
+export function GateScanner({ scope }: { scope?: string }) {
   const [answer, setAnswer] = useState<GateAnswer | null>(null);
   const [pending, start] = useTransition();
   const [camera, setCamera] = useState<"off" | "on" | "unsupported" | "denied">("off");
@@ -24,7 +24,7 @@ export function GateScanner() {
     const now = Date.now();
     if (raw === last.current.code && now - last.current.at < 4000) return; // the camera sees the same QR many times a second
     last.current = { code: raw, at: now };
-    start(async () => { const a = await checkTicket(raw); setAnswer(a); navigator.vibrate?.(a.ok ? 80 : [80, 60, 80]); });
+    start(async () => { const a = await checkTicket(raw, scope); setAnswer(a); navigator.vibrate?.(a.ok ? 80 : [80, 60, 80]); });
   };
 
   useEffect(() => {

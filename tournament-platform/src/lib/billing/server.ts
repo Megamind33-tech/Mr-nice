@@ -9,6 +9,7 @@ import { providerById, providersFor, type ActiveProvider } from "./providers";
 import { ABANDON_AFTER_MS, makeReference, nextCheckDue, paymentLines, PURPOSE_FEE, splitPayment, type Party, type Purpose } from "@/lib/payments/rules";
 import { feeRate } from "@/lib/sponsorship-data";
 import { giftRefundLines } from "@/lib/access-fund";
+import { makeTicketCode } from "@/lib/tickets";
 
 export type Subject = { type: "user" | "club" | "brand"; id: string; name: string };
 type Db = Awaited<ReturnType<typeof getDb>>;
@@ -317,11 +318,26 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
       [booking] = await tx.update(S.experienceBookings).set({ status: "paid", paymentId: pay.id })
         .where(and(eq(S.experienceBookings.id, pay.sourceId), eq(S.experienceBookings.status, "accepted"))).returning();
     }
+    let tickets = 0;
+    if (pay.sourceType === "org_ticket_order" && pay.sourceId) {
+      // Issue one ticket per seat, once. A late payment after the hold lapsed still gets its tickets: the money was taken.
+      const [o] = await tx.update(S.orgTicketOrders).set({ status: "paid", paymentId: pay.id })
+        .where(and(eq(S.orgTicketOrders.id, pay.sourceId), eq(S.orgTicketOrders.status, "pending"))).returning();
+      if (o) {
+        const [ev] = await tx.select({ org: S.orgTicketEvents.organizationId }).from(S.orgTicketEvents).where(eq(S.orgTicketEvents.id, o.eventId));
+        await tx.insert(S.tickets).values(Array.from({ length: o.quantity }, (_, i) => ({ orgOrderId: o.id, orgEventId: o.eventId, organizationId: ev.org, seq: i + 1, code: makeTicketCode() })));
+        tickets = o.quantity;
+      }
+    }
     await audit(actor, "payment.succeeded", `payment:${pay.id}`, { amount: v.amountMinor, currency: v.currency }, tx);
-    return { pay, sub, booking };
+    return { pay, sub, booking, tickets };
   });
   if (!result) return false;
   if (result.sub?.subjectType === "club") await syncClubPlan(result.sub.subjectId);
+  if (result.pay.sourceType === "org_ticket_order") {
+    await notifyUser(result.pay.userId, { kind: "billing", title: result.tickets ? `Your ${result.tickets === 1 ? "ticket is" : `${result.tickets} tickets are`} ready` : "Payment received", body: result.pay.description, href: "/me/tickets" });
+    return true;
+  }
   if (result.pay.purpose === "access_fund") {
     await notifyUser(result.pay.userId, { kind: "billing", title: "Thank you: your gift reached the Player Access Fund", body: `${formatMoney(result.pay.amountMinor, result.pay.currency)} will pay for plans for players who cannot afford them.`, href: `/billing/receipts/${result.pay.id}` });
     return true;
@@ -420,6 +436,10 @@ export async function decideRefund(adminId: string, refundId: string, approve: b
     await tx.insert(S.billingLedger).values((r.pay.purpose === "access_fund" ? giftRefundLines(amount) : ledgerLines("refund", amount)).map((l) => ({ ...l, entryId, paymentId: r.pay.id, currency: r.pay.currency, memo: `Refund ${r.pay.receiptNo ?? ""}` })));
     // A fully refunded booking is off: the player is told below and it no longer counts as booked.
     if (full && r.pay.sourceType === "experience_booking" && r.pay.sourceId) await tx.update(S.experienceBookings).set({ status: "cancelled" }).where(and(eq(S.experienceBookings.id, r.pay.sourceId), inArray(S.experienceBookings.status, ["paid", "accepted"])));
+    if (full && r.pay.sourceType === "org_ticket_order" && r.pay.sourceId) {
+      await tx.update(S.orgTicketOrders).set({ status: "refunded" }).where(eq(S.orgTicketOrders.id, r.pay.sourceId));
+      await tx.update(S.tickets).set({ status: "void" }).where(and(eq(S.tickets.orgOrderId, r.pay.sourceId), eq(S.tickets.status, "valid")));
+    }
     if (full && r.pay.subscriptionId) await tx.update(S.billingSubscriptions).set({ status: "expired", currentPeriodEnd: new Date() }).where(eq(S.billingSubscriptions.id, r.pay.subscriptionId));
     await audit(adminId, "refund.complete", `payment:${r.pay.id}`, { amount, full }, tx);
   });

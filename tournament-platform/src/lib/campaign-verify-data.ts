@@ -7,7 +7,7 @@ export async function verificationsFor(campaignIds: string[]) {
   if (!campaignIds.length) return [];
   const db = await getDb();
   return db.select({ id: S.campaignVerifications.id, campaignId: S.campaignVerifications.campaignId, status: S.campaignVerifications.status, note: S.campaignVerifications.note,
-    decidedAt: S.campaignVerifications.decidedAt, orgId: S.organizations.id, org: S.organizations.name })
+    decidedAt: S.campaignVerifications.decidedAt, orgId: S.organizations.id, org: S.organizations.name, orgSlug: S.organizations.slug })
     .from(S.campaignVerifications).innerJoin(S.organizations, eq(S.organizations.id, S.campaignVerifications.organizationId))
     .where(inArray(S.campaignVerifications.campaignId, campaignIds));
 }

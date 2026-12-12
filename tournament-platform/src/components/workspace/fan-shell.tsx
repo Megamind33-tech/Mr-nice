@@ -21,7 +21,8 @@ export function fanNav(unread: number): NavGroup[] {
     ] },
     { label: "Me", items: [
       { href: "/me/following", label: "Following", icon: "star" },
-      { href: "/me/orders", label: "Tickets and orders", icon: "ticket" },
+      { href: "/me/tickets", label: "My tickets", icon: "ticket" },
+      { href: "/me/orders", label: "Club tickets and orders", icon: "receipt" },
       { href: "/me/experiences", label: "Player bookings", icon: "star" },
       { href: "/me/listings", label: "My listings", icon: "store" },
       { href: "/me/quotes", label: "Quote requests", icon: "inbox" },

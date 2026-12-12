@@ -15,6 +15,7 @@ export function orgNav(org: Org, c: Awaited<ReturnType<typeof consoleCounts>>, c
       { href: `${o}/competitions`, label: "Leagues and cups", icon: "trophy" },
       { href: `${o}/results`, label: "Results", icon: "results", badge: can.results ? c.results : undefined },
       { href: `${o}/officials`, label: "Match officials", icon: "whistle" },
+      { href: `${o}/tickets`, label: "Tickets", icon: "ticket" },
       ...(can.officiate ? [{ href: "/officiate", label: "My games to officiate", icon: "radio" as const }] : []),
     ] },
     { label: "Sponsorship", items: [

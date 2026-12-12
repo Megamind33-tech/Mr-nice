@@ -5,6 +5,8 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/site-header";
+import { editionEvents } from "@/lib/tickets-data";
+import { formatMoney } from "@/lib/billing/rules";
 import { Field } from "@/components/form-bits";
 import { ActionForm } from "@/components/manager-bits";
 import { Select } from "@/components/org-forms";
@@ -32,7 +34,7 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const d = await getEditionDetail(id);
   if (!d || d.e.status === "draft") notFound();
-  const editor = await orgFor(d.o.slug, "confirm_results");
+  const [editor, ticketed] = await Promise.all([orgFor(d.o.slug, "confirm_results"), editionEvents(id)]);
   const rules = d.e.rules as CompetitionRules;
   const name = new Map(d.entries.map((x) => [x.entry.teamId, x.club === x.team ? x.club : `${x.club} ${x.team}`]));
   const byTeam = new Map(d.entries.map((x) => [x.entry.teamId, x]));
@@ -91,6 +93,14 @@ async function Body({ params }: { params: Promise<{ id: string }> }) {
                 className={`block rounded px-3 py-1.5 font-medium ${r === now ? "bg-[#14160f] text-white" : done(r) ? "text-black/45 hover:bg-black/5" : "text-black/75 hover:bg-black/5"}`}>{roundName(r)}</a></li>))}
           </ol>
         </nav>)}
+
+      {ticketed.length > 0 && <section aria-labelledby="tix-h" className="mx-auto max-w-6xl px-5 pt-8">
+        <h2 id="tix-h" className="mb-3 text-lg font-semibold">Tickets</h2>
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{ticketed.map((t) => (
+          <li key={t.id}><Link href={`/tickets/${t.id}`} className="flex min-h-11 items-center gap-3 rounded-lg border border-black/10 px-4 py-3 text-sm hover:border-black/40">
+            <span className="min-w-0 flex-1"><span className="block font-semibold">{t.title}</span><span className="text-black/60">{t.startsAt.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {t.venue}</span></span>
+            <span className="font-semibold tabular-nums">{formatMoney(t.priceMinor, t.currency)}</span></Link></li>))}</ul>
+      </section>}
 
       <div className={`mx-auto max-w-6xl px-5 py-10 ${knockout ? "" : "grid gap-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"}`}>
         <section className="min-w-0" aria-labelledby="fx-h">

@@ -31,7 +31,7 @@ The club owner, club admins, and staff with the new **Gate** role (added in Staf
 
 ## Not done yet
 
-- Tickets for association, competition and tournament events (only club events sell tickets today).
+- Tickets for association, competition and tournament events: done, see ORG_EVENT_TICKETS.md.
 - Online payment for tickets through GSN. This waits for a live payment provider, as with all payments.
 - Offline scanning with no signal at the ground. Every check needs the server today.
 - Anyone holding the order page link can see its tickets, like the order itself. Tickets are not tied to a signed-in account.

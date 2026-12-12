@@ -261,9 +261,14 @@ export const ticketEvents = pgTable("ticket_events", {
  */
 export const tickets = pgTable("tickets", {
   id: uuid("id").primaryKey().defaultRandom(),
-  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  /** A club ticket order. Null for an association event's ticket, which has orgOrderId instead. */
+  orderId: uuid("order_id").references(() => orders.id, { onDelete: "cascade" }),
   eventId: uuid("event_id").references(() => ticketEvents.id, { onDelete: "set null" }),
-  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").references(() => clubs.id, { onDelete: "cascade" }),
+  /** Association and tournament events: the order, the event and the organization whose gate checks it. */
+  orgOrderId: uuid("org_order_id").references((): AnyPgColumn => orgTicketOrders.id, { onDelete: "cascade" }),
+  orgEventId: uuid("org_event_id").references((): AnyPgColumn => orgTicketEvents.id, { onDelete: "set null" }),
+  organizationId: uuid("organization_id").references((): AnyPgColumn => organizations.id, { onDelete: "cascade" }),
   seq: integer("seq").notNull(),
   code: text("code").notNull().unique(),
   status: text("status").notNull().default("valid"),
@@ -273,6 +278,8 @@ export const tickets = pgTable("tickets", {
 }, (t) => [
   check("tickets_status_chk", sql`${t.status} in ('valid','used','void')`),
   unique("tickets_order_seq_uq").on(t.orderId, t.seq),
+  unique("tickets_org_order_seq_uq").on(t.orgOrderId, t.seq),
+  check("tickets_owner_chk", sql`(${t.orderId} is not null and ${t.clubId} is not null) or (${t.orgOrderId} is not null and ${t.organizationId} is not null)`),
   index("tickets_event_idx").on(t.eventId),
 ]);
 
@@ -1828,4 +1835,47 @@ export const campaignVerifications = pgTable("campaign_verifications", {
   unique("campaign_verifications_uq").on(t.campaignId, t.organizationId),
   index("campaign_verifications_org_idx").on(t.organizationId, t.status),
   check("campaign_verifications_status_chk", sql`${t.status} in ('requested','verified','declined','revoked')`),
+]);
+
+/**
+ * Ticketed events run by an association or tournament organiser (a match day, a final, a tournament weekend).
+ * Sold online through GSN's payment service; tickets are issued only when the provider confirms payment.
+ */
+export const orgTicketEvents = pgTable("org_ticket_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  /** The league or cup edition it belongs to, if any: shown on that competition's page. */
+  competitionSeasonId: uuid("competition_season_id").references(() => competitionSeasons.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  venue: text("venue").notNull(),
+  startsAt: timestamp("starts_at").notNull(),
+  priceMinor: integer("price_minor").notNull(),
+  currency: text("currency").notNull().default("ZMW"),
+  capacity: integer("capacity").notNull(),
+  onSale: boolean("on_sale").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("org_ticket_events_price_chk", sql`${t.priceMinor} > 0`),
+  check("org_ticket_events_capacity_chk", sql`${t.capacity} between 1 and 200000`),
+  index("org_ticket_events_org_idx").on(t.organizationId, t.startsAt),
+  index("org_ticket_events_edition_idx").on(t.competitionSeasonId),
+]);
+
+/** A fan's purchase of seats. pending holds the seats while the payment is open; paid issues the tickets. */
+export const orgTicketOrders = pgTable("org_ticket_orders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").notNull().references(() => orgTicketEvents.id, { onDelete: "restrict" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  quantity: integer("quantity").notNull(),
+  amountMinor: integer("amount_minor").notNull(),
+  currency: text("currency").notNull(),
+  paymentId: uuid("payment_id").references(() => billingPayments.id, { onDelete: "set null" }),
+  /** pending | paid | refunded */
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("org_ticket_orders_qty_chk", sql`${t.quantity} between 1 and 10`),
+  check("org_ticket_orders_status_chk", sql`${t.status} in ('pending','paid','refunded')`),
+  index("org_ticket_orders_event_idx").on(t.eventId, t.status),
+  index("org_ticket_orders_user_idx").on(t.userId),
 ]);

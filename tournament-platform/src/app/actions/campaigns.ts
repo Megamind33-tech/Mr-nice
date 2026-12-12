@@ -128,3 +128,28 @@ export async function decideVerification(slug: string, id: string, to: "verified
   revalidatePath(`/org/${slug}/approvals`); refresh(v.clubSlug, v.v.campaignId);
   return {};
 }
+
+/* ----------------------------------------------------------------------------------- editing */
+const editSchema = z.object({
+  title: z.string().trim().min(3, "Name the campaign.").max(100), description: z.string().trim().min(20, "Explain what the money is for.").max(3000),
+  goal: z.string().trim().regex(/^(\d{1,7}(\.\d{1,2})?)?$/, "Goal must be a number."), category: z.enum(["general", "infrastructure", "equipment", "travel", "development", "medical"]),
+});
+
+/**
+ * The club edits a campaign. Changing what an association checked (title, description, goal or category) sends
+ * every verification back to waiting, so a "Verified by" mark never covers words or numbers nobody checked.
+ */
+export async function editCampaign(campaignId: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const m = await mine(campaignId); if (!m) return { error: "That campaign is not yours." };
+  const d = editSchema.safeParse(vals(fd)); if (!d.success) return { error: d.error.issues[0].message };
+  const goalCents = d.data.goal ? toCents(d.data.goal) : null;
+  const changed = d.data.title !== m.c.title || d.data.description !== m.c.description || goalCents !== m.c.goalCents || d.data.category !== m.c.category;
+  if (!changed) return {};
+  const db = await getDb();
+  await db.update(S.campaigns).set({ title: d.data.title, description: d.data.description, goalCents, category: d.data.category }).where(eq(S.campaigns.id, campaignId));
+  const reset = await db.update(S.campaignVerifications).set({ status: "requested", note: "The club changed the campaign after it was checked.", decidedBy: null, decidedAt: null, createdAt: new Date() })
+    .where(and(eq(S.campaignVerifications.campaignId, campaignId), inArray(S.campaignVerifications.status, ["verified", "requested"]))).returning({ id: S.campaignVerifications.id });
+  await db.insert(S.auditLog).values({ actorId: m.user.id, action: "campaign.edit", target: `campaign:${campaignId}`, data: JSON.stringify({ reverify: reset.length }) });
+  refresh(m.club.slug, campaignId);
+  return {};
+}
