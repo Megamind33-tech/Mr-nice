@@ -25,7 +25,7 @@ export function Panel({ title, action, children, className = "", pad = true }: {
   );
 }
 
-export function Stat({ label, value, hint, icon: Icon }: { label: string; value: React.ReactNode; hint?: string; icon?: LucideIcon }) {
+export function Stat({ label, value, hint, icon: Icon }: { label: string; value: React.ReactNode; hint?: React.ReactNode; icon?: LucideIcon }) {
   return (
     <div className="rounded-lg border border-black/10 bg-white p-4">
       <div className="flex items-center justify-between text-xs font-medium text-black/55">{label}{Icon && <Icon className="size-4 text-black/35" />}</div>
@@ -75,4 +75,24 @@ export function Avatar({ name, src, round }: { name: string; src?: string | null
     // eslint-disable-next-line @next/next/no-img-element -- small user-uploaded avatars served from /media
     ? <img src={src} alt="" className={`size-9 shrink-0 object-cover ${shape}`} />
     : <span aria-hidden className={`flex size-9 shrink-0 items-center justify-center bg-[#e8ebdf] text-xs font-bold text-black/60 ${shape}`}>{initials}</span>;
+}
+
+/** Shown while a workspace loads: the frame's outline, so the page does not flash empty. */
+export function ShellSkeleton() {
+  return (
+    <div className="min-h-screen bg-[#f5f6f1]" aria-busy="true" aria-label="Loading">
+      <div className="fixed inset-y-0 left-0 hidden w-64 bg-[#0e100c] lg:block">
+        <div className="m-4 h-6 w-24 rounded bg-white/10" /><div className="mx-3 mt-4 h-12 rounded-md bg-white/[0.06]" />
+        <div className="mx-3 mt-6 grid gap-3">{Array.from({ length: 8 }, (_, i) => <div key={i} className="h-5 rounded bg-white/[0.05]" style={{ width: `${55 + ((i * 37) % 35)}%` }} />)}</div>
+      </div>
+      <div className="lg:pl-64">
+        <div className="h-14 border-b border-black/10 bg-white" />
+        <div className="animate-pulse px-4 py-8 md:px-8">
+          <div className="h-7 w-64 rounded bg-black/[0.07]" /><div className="mt-2 h-4 w-96 max-w-full rounded bg-black/[0.05]" />
+          <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <div key={i} className="h-24 rounded-lg border border-black/5 bg-white" />)}</div>
+          <div className="mt-6 h-72 rounded-lg border border-black/5 bg-white" />
+        </div>
+      </div>
+    </div>
+  );
 }

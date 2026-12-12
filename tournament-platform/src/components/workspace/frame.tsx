@@ -3,13 +3,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  Bell, Briefcase, Building2, ChevronsUpDown, Compass, FileSignature, Home, Inbox, LayoutDashboard, LogOut, Menu, Settings,
-  Shield, Star, User, Users, X,
+  Bell, Briefcase, Building2, CalendarDays, ChevronsUpDown, Clapperboard, Compass, ExternalLink, FileSignature, Globe, HandCoins, Handshake, Heart, Home, Inbox, LayoutDashboard,
+  LogOut, Mail, Menu, MessageSquare, Newspaper, Radio, Receipt, Settings, Shield, ShoppingBag, Star, Ticket, Trophy, User, Users, Wallet, X,
 } from "lucide-react";
 
-const ICONS = { home: Home, dashboard: LayoutDashboard, compass: Compass, star: Star, offers: FileSignature, inbox: Inbox, settings: Settings, users: Users, building: Building2, briefcase: Briefcase, shield: Shield, user: User };
+const ICONS = { trophy: Trophy, calendar: CalendarDays, video: Clapperboard, news: Newspaper, shop: ShoppingBag, ticket: Ticket, heart: Heart, receipt: Receipt, wallet: Wallet, handshake: Handshake, coins: HandCoins, mail: Mail, globe: Globe, radio: Radio, message: MessageSquare, external: ExternalLink, home: Home, dashboard: LayoutDashboard, compass: Compass, star: Star, offers: FileSignature, inbox: Inbox, settings: Settings, users: Users, building: Building2, briefcase: Briefcase, shield: Shield, user: User };
 export type IconName = keyof typeof ICONS;
-export type NavItem = { href: string; label: string; icon: IconName; badge?: number; exact?: boolean };
+export type NavItem = { href: string; label: string; icon: IconName; badge?: number; exact?: boolean; newTab?: boolean };
 export type NavGroup = { label?: string; items: NavItem[] };
 type Space = { kind: string; name: string; href: string; sub: string };
 
@@ -65,7 +65,7 @@ export function Frame({ logo, current, spaces, nav, email, unread, logout, child
           <div key={gi} className="mb-4">
             {g.label && <p className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/35">{g.label}</p>}
             <ul className="grid gap-0.5">{g.items.map((i) => { const I = ICONS[i.icon]; const on = active(i); return (
-              <li key={i.href}><Link href={i.href} aria-current={on ? "page" : undefined}
+              <li key={i.href}><Link href={i.href} target={i.newTab ? "_blank" : undefined} aria-current={on ? "page" : undefined}
                 className={`relative flex items-center gap-2.5 rounded-md px-2 py-2 text-sm ${on ? "bg-white/10 font-semibold text-white" : "text-white/65 hover:bg-white/5 hover:text-white"}`}>
                 {on && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded bg-[#c9f53b]" />}
                 <I className={`size-4 shrink-0 ${on ? "text-[#c9f53b]" : ""}`} /><span className="flex-1">{i.label}</span>
@@ -97,7 +97,7 @@ export function Frame({ logo, current, spaces, nav, email, unread, logout, child
             <Bell className="size-5" />{unread > 0 && <span className="absolute right-1 top-1 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] font-bold leading-4 text-white">{unread > 99 ? "99+" : unread}</span>}
           </Link>
         </header>
-        <main id="main" className="px-4 py-6 md:px-8 md:py-8">{children}</main>
+        <main id="main" className="ws px-4 py-6 md:px-8 md:py-8">{children}</main>
       </div>
     </div>
   );

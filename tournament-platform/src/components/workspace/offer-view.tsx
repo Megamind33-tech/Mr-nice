@@ -22,7 +22,7 @@ export async function OfferView({ ctx }: { ctx: Ctx }) {
   const days = Math.round((Date.parse(o.endsOn) - Date.parse(o.startsOn)) / 864e5) + 1;
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-      <div className="grid content-start gap-6">
+      <div className="grid min-w-0 content-start gap-6">
         <Panel>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div><OfferPill status={o.status} /><p className="mt-2 text-3xl font-bold tabular-nums tracking-tight">{money(o.amountCents, o.currency)}</p>
@@ -46,7 +46,7 @@ export async function OfferView({ ctx }: { ctx: Ctx }) {
           </WsForm>
         </Panel>
       </div>
-      <div className="grid content-start gap-6">
+      <div className="grid min-w-0 content-start gap-6">
         <Panel title="From">
           <p className="font-semibold">{offer.brandName}</p><p className="text-sm text-black/55">{offer.brandIndustry}</p>
           <a href={`mailto:${offer.brandEmail}`} className="mt-2 block truncate text-sm underline">{offer.brandEmail}</a>

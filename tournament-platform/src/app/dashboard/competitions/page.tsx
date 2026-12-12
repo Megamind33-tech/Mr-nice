@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Suspense } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { SiteHeader } from "@/components/site-header";
+import { PageHead } from "@/components/workspace/ui";
 import { Field } from "@/components/form-bits";
 import { ActionForm } from "@/components/manager-bits";
 import { Select } from "@/components/org-forms";
@@ -18,15 +17,8 @@ import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = { title: `Leagues and competitions | ${BRAND.name}` };
 
-export default function ClubCompetitionsPage() {
-  return (
-    <div className="min-h-screen bg-white text-black"><SiteHeader />
-      <Suspense fallback={<p className="mx-auto max-w-6xl px-5 py-16 text-black/60">Loading your club...</p>}><Body /></Suspense>
-    </div>
-  );
-}
-
-async function Body() {
+export default async function ClubCompetitionsPage() {
+  await connection();
   const user = await getUser();
   if (!user) redirect("/login");
   const club = await getClubByOwner(user.id);
@@ -36,19 +28,17 @@ async function Body() {
   const entered = new Set(entries.filter((x) => x.entry.status !== "withdrawn").map((x) => `${x.entry.competitionSeasonId}:${x.entry.teamId}`));
 
   return (
-    <main className="mx-auto max-w-6xl px-5 py-12">
-      <Link href="/dashboard" className="text-sm text-black/60 hover:text-black hover:underline">{club.name}</Link>
-      <h1 className="mk-h text-5xl md:text-6xl">Leagues and competitions</h1>
-      <p className="mt-3 max-w-2xl text-black/70">Add your teams, then enter them into leagues and cups run by associations and organisers. Your first entry also asks to join that organisation for the season.</p>
+    <>
+      <PageHead title="Leagues and cups" sub="Add your teams, then enter them into leagues and cups run by associations and organisers. Your first entry also asks to join that organisation for the season." />
 
-      <div className="mt-10 grid gap-8 lg:grid-cols-2">
-        <section className="border border-black/10 bg-[#f4f5ef] p-6">
-          <h2 className="mk-h text-3xl">Your teams</h2>
+      <div className="grid gap-6 xl:grid-cols-2">
+        <section className="rounded-lg border border-black/10 bg-white p-4">
+          <h2 className="text-sm font-semibold">Your teams</h2>
           {teams.length ? (
             <ul className="mt-3 divide-y divide-black/10">{teams.map(({ t, sport }) => (
               <li key={t.id} className="py-3"><b>{t.name}</b><p className="text-sm text-black/60">{sport} · {GENDER[t.gender]} · {t.ageGroup === "open" ? "Open age" : t.ageGroup}</p></li>))}</ul>
           ) : <p className="mt-3 border border-dashed border-black/20 p-6 text-center text-black/60">No teams yet. Add one below to enter competitions.</p>}
-          <h3 className="mk-h mt-6 text-2xl">Add a team</h3>
+          <h3 className="mt-5 text-sm font-semibold">Add a team</h3>
           <ActionForm action={createTeam} submit="Add team" className="mt-3 grid gap-4">
             <Field label="Team name" name="name" placeholder="Women U17" required />
             <div className="grid gap-4 sm:grid-cols-3">
@@ -59,8 +49,8 @@ async function Body() {
           </ActionForm>
         </section>
 
-        <section className="border border-black/10 bg-[#f4f5ef] p-6">
-          <h2 className="mk-h text-3xl">Your entries</h2>
+        <section className="rounded-lg border border-black/10 bg-white p-4">
+          <h2 className="text-sm font-semibold">Your entries</h2>
           {entries.length ? (
             <ul className="mt-3 divide-y divide-black/10">{entries.map((x) => (
               <li key={x.entry.id} className="grid gap-1 py-3">
@@ -72,8 +62,8 @@ async function Body() {
         </section>
       </div>
 
-      <section className="mt-8 border border-black/10 bg-[#f4f5ef] p-6">
-        <h2 className="mk-h text-3xl">Player registrations</h2>
+      <section className="mt-6 rounded-lg border border-black/10 bg-white p-4">
+        <h2 className="text-sm font-semibold">Player registrations</h2>
         <p className="mt-1 text-sm text-black/60">Register players with each organisation you play in this season. The organisation approves them and gives a registration number. A player too old for a team&apos;s age group is refused.</p>
         <div className="mt-4 grid gap-8 lg:grid-cols-2">
           {usable.length && teams.length && squad.length ? (
@@ -95,14 +85,14 @@ async function Body() {
       </section>
 
       <section className="mt-8">
-        <h2 className="mk-h text-3xl">Open for entries</h2>
+        <h2 className="text-sm font-semibold">Open for entries</h2>
         {open.length ? (
           <ul className="mt-4 grid gap-5 md:grid-cols-2 lg:grid-cols-3">{open.map(({ e, c, s, o, sport }) => {
             const fit = teams.filter(({ t }) => !entered.has(`${e.id}:${t.id}`) && !teamFitsCompetition({ sportId: t.sportId, gender: t.gender as "men", ageGroup: t.ageGroup }, { sportId: c.sportId, gender: c.gender as "men", ageGroup: c.ageGroup }));
             return (
-              <li key={e.id} className="flex flex-col border border-black/10 bg-[#f4f5ef] p-6">
+              <li key={e.id} className="flex flex-col rounded-lg border border-black/10 bg-white p-4">
                 <p className="text-sm text-black/60">{o.name} · {s.name}</p>
-                <h3 className="mk-h mt-1 text-2xl">{c.name}</h3>
+                <h3 className="mt-1 text-base font-semibold">{c.name}</h3>
                 <p className="mt-1 text-sm text-black/60">{sport} · {FORMAT[c.format]} · {GENDER[c.gender]} · {c.ageGroup === "open" ? "Open age" : c.ageGroup}{e.maxTeams ? ` · up to ${e.maxTeams} teams` : ""} · {e.entryFeeCents ? `${money(e.entryFeeCents, e.currency)} entry` : "Free entry"}</p>
                 <div className="mt-4">{fit.length ? (
                   <ActionForm action={enterCompetition.bind(null, e.id)} submit="Enter team" className="grid gap-3">
@@ -113,6 +103,6 @@ async function Body() {
           })}</ul>
         ) : <p className="mt-4 border border-dashed border-black/20 p-10 text-center text-black/60">No competitions are taking entries right now.</p>}
       </section>
-    </main>
+    </>
   );
 }

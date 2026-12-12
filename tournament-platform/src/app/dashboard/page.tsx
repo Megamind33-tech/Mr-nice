@@ -1,160 +1,87 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { ExternalLink, EyeOff } from "lucide-react";
-import { SiteHeader } from "@/components/site-header";
-import { AddPlayerForm, ClubSettingsForm } from "@/components/club-forms";
+import { AlertTriangle, ChevronRight, Eye, Film, Heart, Users } from "lucide-react";
 import { getUser } from "@/lib/auth";
-import { PostResultForm } from "@/components/post-result-form";
-import { getInbox, getAwaitingConfirmation, getClubByOwner, getClubMatches, getClubNames, getSquad, listClubs } from "@/lib/data";
-import { deleteMatch, resendDisputed } from "@/app/actions/match";
-import { toggleOpenToOffers } from "@/app/actions/market";
-import { removePlayer } from "@/app/actions/club";
-import { setPlayerTeam } from "@/app/actions/site";
-import { PlayerPhotoButton } from "@/components/player-photo";
-import { ageOn } from "@/lib/slug";
+import { clubForUser, studioCounts } from "@/lib/club-studio";
+import { getClubMatches, getClubNames } from "@/lib/data";
+import { getOrders, money } from "@/lib/site-data";
+import { compact } from "@/lib/sponsor";
+import { btnGhost, btnLime, Empty, PageHead, Panel, Stat } from "@/components/workspace/ui";
 import { BRAND } from "@/lib/brand";
-import { getMyOrgs } from "@/lib/org-data";
-import { ClaimLinkButton } from "@/components/org-forms";
-import { createClaimLink } from "@/app/actions/player";
 
-export const metadata: Metadata = { title: `Dashboard | ${BRAND.name}` };
+export const metadata: Metadata = { title: `Club studio | ${BRAND.name}` };
 
-export default function DashboardPage() {
-  return (
-    <div className="min-h-screen bg-white text-black">
-      <SiteHeader />
-      <Suspense fallback={<p className="mx-auto max-w-6xl px-5 py-16 text-black/60">Loading your club...</p>}>
-        <Dashboard />
-      </Suspense>
-    </div>
-  );
-}
-
-async function Dashboard() {
+export default async function StudioOverview() {
+  await connection();
   const user = await getUser();
-  if (!user) redirect("/login");
-  const club = await getClubByOwner(user.id);
-  if (!club) redirect((await getMyOrgs(user.id)).length ? "/org" : "/me"); // organiser, player and fan accounts have no club
-  const squad = await getSquad(club.id);
-  const [allClubs, matches, awaiting] = await Promise.all([listClubs(200), getClubMatches(club.id), getAwaitingConfirmation(club.id)]);
-  const opponents = allClubs.filter((c) => c.id !== club.id).map((c) => ({ id: c.id, name: c.name }));
-  const inbox = await getInbox(club.id);
-  const names = await getClubNames([...new Set([...matches.flatMap((m) => [m.clubId, m.opponentClubId]), ...awaiting.map((m) => m.clubId)].filter(Boolean) as string[])]);
-
+  const ctx = user && await clubForUser(user.id);
+  if (!ctx) redirect("/login");
+  const { club } = ctx;
+  const [c, matches, orders] = await Promise.all([studioCounts(club.id), getClubMatches(club.id, 6), getOrders(club.id, 6)]);
+  const names = await getClubNames([...new Set(matches.flatMap((m) => [m.clubId, m.opponentClubId]).filter(Boolean) as string[])]);
+  const todo = [
+    c.awaiting && { n: c.awaiting, text: `result${c.awaiting > 1 ? "s" : ""} posted by opponents to confirm`, href: "/dashboard/results" },
+    c.disputed && { n: c.disputed, text: `disputed result${c.disputed > 1 ? "s" : ""} to settle`, href: "/dashboard/results" },
+    c.orders && { n: c.orders, text: `order${c.orders > 1 ? "s" : ""} waiting for payment or delivery`, href: "/dashboard/site/orders" },
+    c.offers && { n: c.offers, text: `sponsorship offer${c.offers > 1 ? "s" : ""} to answer`, href: "/offers" },
+    c.enquiries && { n: c.enquiries, text: `transfer enquir${c.enquiries > 1 ? "ies" : "y"} this month`, href: "/dashboard/enquiries" },
+    c.needConsent && { n: c.needConsent, text: `under-18 player${c.needConsent > 1 ? "s" : ""} hidden until a guardian consents`, href: "/dashboard/squad" },
+  ].filter(Boolean) as { n: number; text: string; href: string }[];
   return (
-    <main className="mx-auto max-w-6xl px-5 py-12">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="mk-h text-lg text-black">Team HQ</p>
-          <h1 className="mk-h text-5xl md:text-6xl">{club.name}</h1>
-        </div>
-        <div className="flex flex-wrap gap-3">
-        <Link href="/dashboard/site" className="mk-h bg-[#c9f53b] px-5 py-2.5 text-lg text-black hover:bg-black hover:text-white">Website, shop and tickets</Link>
-        <Link href="/dashboard/competitions" className="mk-h border border-black/50 px-5 py-2.5 text-lg hover:border-black hover:text-black">Leagues and competitions</Link>
-        <Link href={`/clubs/${club.slug}`} className="mk-h inline-flex items-center gap-2 border border-black/50 px-5 py-2.5 text-lg hover:border-black hover:text-black">
-          View my website <ExternalLink className="size-4" />
-        </Link>
-        </div>
+    <>
+      <PageHead title={club.name} sub={<>Club studio · your website is at <Link href={`/clubs/${club.slug}`} className="underline">/clubs/{club.slug}</Link></>}
+        actions={<><Link href="/dashboard/squad" className={btnGhost}>Add a player</Link><Link href="/dashboard/results#post" className={btnLime}>Post a result</Link></>} />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Followers" value={compact(c.followers)} icon={Heart} hint="Fans following the club" />
+        <Stat label="Match video views" value={compact(c.videoViews)} icon={Eye} />
+        <Stat label="Clip views" value={compact(c.clipViews)} icon={Film} hint="In the feed" />
+        <Stat label="Squad" value={c.squad} icon={Users} hint={c.upcomingTickets ? `${c.upcomingTickets} ticketed event${c.upcomingTickets > 1 ? "s" : ""} coming up` : "players registered"} />
       </div>
-      <p className="mt-3 text-sm text-black/60">Your free website address: <b className="text-black">/clubs/{club.slug}</b> (becomes {club.slug}.{BRAND.domain} when the domain is connected)</p>
-
-      <div className="mt-10 grid gap-8 lg:grid-cols-2">
-        <section className="border border-black/10 bg-[#f4f5ef] p-6">
-          <h2 className="mk-h text-3xl">Website</h2>
-          <div className="mt-5"><ClubSettingsForm club={club} /></div>
-        </section>
-        <section className="border border-black/10 bg-[#f4f5ef] p-6">
-          <h2 className="mk-h text-3xl">Add a player</h2>
-          <div className="mt-5"><AddPlayerForm /></div>
-        </section>
-      </div>
-
-      {inbox.length > 0 && (
-        <section className="mt-8 border border-black/50 bg-black/5 p-6">
-          <h2 className="mk-h text-3xl">Offers and enquiries ({inbox.length})</h2>
-          <ul className="mt-3 divide-y divide-black/10">
-            {inbox.map((i) => (
-              <li key={i.id} className="py-4">
-                <div className="flex flex-wrap items-baseline gap-2"><b>{i.fromName}</b><span className="text-sm text-black/60">asked about {i.playerName}</span></div>
-                <p className="mt-2 whitespace-pre-line text-black/85">{i.message}</p>
-                <p className="mt-2 text-sm text-black/60">Reply to <a className="font-semibold text-black underline" href={`mailto:${i.fromEmail}`}>{i.fromEmail}</a> · <Link className="underline" href={`/clubs/${i.fromSlug}`}>View their club</Link></p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {awaiting.length > 0 && (
-        <section className="mt-8 border border-black/30 bg-[#c9f53b]/30 p-6">
-          <h2 className="mk-h text-3xl">Results waiting for your confirmation ({awaiting.length})</h2>
-          <ul className="mt-3 divide-y divide-black/10">
-            {awaiting.map((m) => (
-              <li key={m.id} className="flex flex-wrap items-center gap-3 py-3">
-                <span className="flex-1">{names.get(m.clubId)?.name} {m.goalsFor} - {m.goalsAgainst} {club.name}</span>
-                <Link href={`/matches/${m.id}`} className="mk-h border border-black/50 px-4 py-2 text-base hover:border-black hover:text-black">Review</Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section id="results" className="mt-8 border border-black/10 bg-[#f4f5ef] p-6">
-        <h2 className="mk-h text-3xl">Post a result</h2>
-        <p className="mt-1 text-sm text-black/60">Results with video evidence earn a verified badge and build player rankings.</p>
-        <div className="mt-5 max-w-2xl"><PostResultForm opponents={opponents} squad={squad.map((p) => ({ id: p.id, name: p.name, shirtNumber: p.shirtNumber }))} /></div>
-      </section>
-
-      <section className="mt-8 border border-black/10 bg-[#f4f5ef] p-6">
-        <h2 className="mk-h text-3xl">Results ({matches.length})</h2>
-        {matches.length === 0 ? <p className="mt-4 text-black/60">No results yet. Post your first match above.</p> : (
-          <ul className="mt-4 divide-y divide-black/10">
-            {matches.map((m) => {
+      <div className="mt-6 grid gap-6 xl:grid-cols-[1.3fr_1fr]">
+        <div className="grid min-w-0 content-start gap-6">
+          <Panel title="Needs your attention" pad={false}>
+            {todo.length ? <ul className="divide-y divide-black/5">{todo.map((t) => (
+              <li key={t.text}><Link href={t.href} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-black/[0.02]">
+                <span className="flex size-7 items-center justify-center rounded-full bg-amber-100 text-xs font-bold tabular-nums text-amber-900">{t.n}</span>
+                <span className="flex-1">{t.text}</span><ChevronRight className="size-4 text-black/30" /></Link></li>))}</ul>
+              : <p className="px-4 py-6 text-center text-sm text-black/55">All caught up.</p>}
+          </Panel>
+          <Panel title="Latest results" pad={false} action={<Link href="/dashboard/results" className="text-sm text-black/60 hover:text-black hover:underline">All results</Link>}>
+            {matches.length ? <ul className="divide-y divide-black/5">{matches.map((m) => {
               const mine = m.clubId === club.id;
               const opp = mine ? (m.opponentClubId ? names.get(m.opponentClubId)?.name : null) ?? m.opponentName : names.get(m.clubId)?.name;
               const [a, b] = mine ? [m.goalsFor, m.goalsAgainst] : [m.goalsAgainst, m.goalsFor];
+              const res = a > b ? ["W", "bg-emerald-600"] : a < b ? ["L", "bg-red-600"] : ["D", "bg-black/40"];
               return (
-                <li key={m.id} className="flex flex-wrap items-center gap-4 py-3">
-                  <span className="mk-h w-20 text-3xl text-black">{a}-{b}</span>
-                  <div className="min-w-0 flex-1"><div className="font-bold">vs {opp}</div><div className="text-sm text-black/60">{m.playedOn} · {m.status === "confirmed" ? "Confirmed" : m.status === "disputed" ? "Disputed" : "Awaiting verification"}</div></div>
-                  <Link href={`/matches/${m.id}`} className="text-sm underline hover:text-black">Open</Link>
-                  {mine && m.status === "disputed" && <form action={resendDisputed.bind(null, m.id)}><button title="Use after you have agreed the score with the other club" className="text-sm text-black underline">Send back for confirmation</button></form>}
-                  {mine && <form action={deleteMatch.bind(null, m.id)}><button className="text-sm text-black/55 underline hover:text-red-600">Delete</button></form>}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      <section className="mt-8 border border-black/10 bg-[#f4f5ef] p-6">
-        <h2 className="mk-h text-3xl">Squad ({squad.length})</h2>
-        {squad.length === 0 ? (
-          <p className="mt-4 text-black/60">No players yet. Add your first player above.</p>
-        ) : (
-          <ul className="mt-4 divide-y divide-black/10">
-            {squad.map((p) => {
-              const age = ageOn(p.dateOfBirth);
-              const hidden = age < 18 && !p.guardianConsent;
-              return (
-                <li key={p.id} className="flex flex-wrap items-center gap-4 py-3">
-                  <PlayerPhotoButton playerId={p.id} current={p.photoKey} name={p.name} /><span className="mk-h w-10 text-3xl text-black">{p.shirtNumber ?? "-"}</span>
-                  <div className="min-w-0 flex-1">
-                    <div className="font-bold">{p.name}</div>
-                    <div className="text-sm text-black/60">{p.position} · Age {age}</div>
-                  </div>
-                  {hidden && <span className="flex items-center gap-1 bg-black/5 px-3 py-1 text-xs font-semibold text-red-600"><EyeOff className="size-3" />Hidden: guardian consent needed</span>}
-                  <form action={setPlayerTeam.bind(null, p.id, p.team === "first" ? "women" : p.team === "women" ? "academy" : "first")}><button title="Change team" className="mk-h border border-black/25 px-3 py-1 text-sm uppercase text-black/70 hover:border-black">{p.team === "first" ? "Men" : p.team === "women" ? "Women" : "Academy"}</button></form>
-                  <form action={toggleOpenToOffers.bind(null, p.id, !p.openToOffers)}><button className={p.openToOffers ? "mk-h bg-[#c9f53b] px-3 py-1 text-sm text-black" : "mk-h border border-black/40 px-3 py-1 text-sm text-black/70 hover:border-black hover:text-black"}>{p.openToOffers ? "Open to offers" : "List in market"}</button></form>
-                  {p.userId ? <span className="text-sm font-semibold text-black/60">Runs own channel</span> : <ClaimLinkButton act={createClaimLink.bind(null, p.id)} name={p.name} />}
-                  <form action={removePlayer.bind(null, p.id)}><button className="text-sm text-black/55 underline hover:text-red-600">Remove</button></form>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-    </main>
+                <li key={m.id}><Link href={`/matches/${m.id}`} className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-black/[0.02]">
+                  <span className={`flex size-6 items-center justify-center rounded text-[11px] font-bold text-white ${res[1]}`}>{res[0]}</span>
+                  <span className="w-12 font-semibold tabular-nums">{a}-{b}</span><span className="min-w-0 flex-1 truncate">vs {opp}</span>
+                  <span className="text-xs text-black/50">{m.playedOn}</span>
+                  {m.status !== "confirmed" && <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${m.status === "disputed" ? "bg-red-100 text-red-800" : "bg-black/5 text-black/60"}`}>{m.status === "disputed" ? "Disputed" : "Unverified"}</span>}
+                </Link></li>);
+            })}</ul> : <div className="p-4"><Empty title="No results yet" body="Post your first match. Results with video earn a verified badge and build player rankings." action={<Link href="/dashboard/results#post" className={btnLime}>Post a result</Link>} /></div>}
+          </Panel>
+        </div>
+        <div className="grid min-w-0 content-start gap-6">
+          <Panel title="Recent orders" pad={false} action={<Link href="/dashboard/site/orders" className="text-sm text-black/60 hover:text-black hover:underline">All orders</Link>}>
+            {orders.length ? <ul className="divide-y divide-black/5">{orders.map((o) => (
+              <li key={o.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                <span className="min-w-0 flex-1"><span className="block truncate font-medium">{o.itemName}{o.quantity > 1 ? ` × ${o.quantity}` : ""}</span><span className="block truncate text-xs text-black/55">{o.buyerName} · {o.kind}</span></span>
+                <span className="tabular-nums">{money(o.amountCents, o.currency)}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${o.status === "requested" ? "bg-amber-100 text-amber-900" : o.status === "cancelled" ? "bg-black/5 text-black/55" : "bg-emerald-100 text-emerald-900"}`}>{o.status === "requested" ? "New" : o.status[0].toUpperCase() + o.status.slice(1)}</span>
+              </li>))}</ul> : <p className="px-4 py-6 text-center text-sm text-black/55">No orders yet. Add products or tickets to start selling.</p>}
+          </Panel>
+          <Panel title="Grow the club">
+            <ul className="grid gap-2 text-sm">
+              {[["/dashboard/videos", "Upload match video and cut clips for the feed"], ["/dashboard/site/shop", "Sell shirts and merchandise"], ["/dashboard/site/tickets", "Sell tickets for your next match"], ["/dashboard/squad", "Invite players to run their own channels"], ["/dashboard/staff", "Add staff to help run the club"]].map(([h, t]) => (
+                <li key={h}><Link href={h} className="flex items-center justify-between gap-2 rounded-md px-2 py-1.5 hover:bg-black/[0.03]">{t}<ChevronRight className="size-4 text-black/30" /></Link></li>))}
+            </ul>
+            {c.needConsent > 0 && <p className="mt-3 flex gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900"><AlertTriangle className="size-4 shrink-0" />Under-18 players stay hidden from the public until a guardian consents.</p>}
+          </Panel>
+        </div>
+      </div>
+    </>
   );
 }

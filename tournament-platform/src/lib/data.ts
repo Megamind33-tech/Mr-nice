@@ -1,14 +1,14 @@
 import "server-only";
+import { clubForUser } from "@/lib/club-studio";
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { ageOn } from "@/lib/slug";
 
 const { clubs, players } = schema;
 
-export async function getClubByOwner(ownerId: string) {
-  const db = await getDb();
-  const [club] = await db.select().from(clubs).where(eq(clubs.ownerId, ownerId));
-  return club ?? null;
+/** The club this user runs: the one they own or, failing that, one where they are a staff admin. */
+export async function getClubByOwner(userId: string) {
+  return (await clubForUser(userId))?.club ?? null;
 }
 
 export async function getClubBySlug(slug: string) {

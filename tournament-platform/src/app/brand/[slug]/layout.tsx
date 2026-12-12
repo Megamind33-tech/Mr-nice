@@ -1,11 +1,12 @@
 import { Suspense } from "react";
+import { ShellSkeleton } from "@/components/workspace/ui";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { WorkspaceShell } from "@/components/workspace/shell";
 import { brandFor, brandStats } from "@/lib/brand-data";
 
 export default function BrandLayout({ children, params }: LayoutProps<"/brand/[slug]">) {
-  return <Suspense fallback={<div className="min-h-screen bg-[#f5f6f1]" />}><Shell params={params}>{children}</Shell></Suspense>;
+  return <Suspense fallback={<ShellSkeleton />}><Shell params={params}>{children}</Shell></Suspense>;
 }
 
 async function Shell({ params, children }: { params: Promise<{ slug: string }>; children: React.ReactNode }) {

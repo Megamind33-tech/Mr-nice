@@ -42,7 +42,7 @@ export default async function BrandOverview({ params }: PageProps<"/brand/[slug]
               </Link></li>))}</ul>
           ) : <div className="p-4"><Empty title="No offers yet" body="Find a club or player that fits your brand, then send them an offer. They accept or decline here." action={<Link href={`${b}/clubs`} className={btnLime}><FileSignature className="size-4" />Start with clubs</Link>} /></div>}
         </Panel>
-        <div className="grid content-start gap-6">
+        <div className="grid min-w-0 content-start gap-6">
           <Panel title="Clubs with the most followers" pad={false} action={<Link href={`${b}/clubs`} className="text-sm text-black/60 hover:text-black hover:underline">Browse</Link>}>
             <Ranked rows={clubs.map((c) => ({ id: c.id, name: c.name, sub: [c.city, c.country].filter(Boolean).join(", ") || "Club", img: c.logoKey, followers: c.followers, views: c.views, href: `${b}/offers/new?club=${c.id}` }))} />
           </Panel>

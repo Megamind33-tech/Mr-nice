@@ -1,0 +1,46 @@
+import { studioCounts } from "@/lib/club-studio";
+import type { NavGroup } from "./frame";
+import { WorkspaceShell } from "./shell";
+
+type Club = { id: string; name: string; slug: string };
+
+export function clubNav(club: Club, c: Awaited<ReturnType<typeof studioCounts>>): NavGroup[] {
+  const d = "/dashboard", s = "/dashboard/site";
+  return [
+    { items: [{ href: d, label: "Overview", icon: "dashboard", exact: true }] },
+    { label: "Team", items: [
+      { href: `${d}/squad`, label: "Squad", icon: "users", badge: c.needConsent },
+      { href: `${d}/results`, label: "Results", icon: "trophy", badge: c.awaiting + c.disputed },
+      { href: `${d}/competitions`, label: "Leagues and cups", icon: "calendar" },
+      { href: `${s}/live`, label: "Match day live", icon: "radio" },
+    ] },
+    { label: "Media", items: [
+      { href: `${d}/videos`, label: "Videos and clips", icon: "video" },
+      { href: `${s}/news`, label: "News", icon: "news" },
+    ] },
+    { label: "Money", items: [
+      { href: `${s}/orders`, label: "Orders", icon: "receipt", badge: c.orders },
+      { href: `${s}/shop`, label: "Shop", icon: "shop" },
+      { href: `${s}/tickets`, label: "Tickets", icon: "ticket" },
+      { href: `${s}/giving`, label: "Donations", icon: "heart" },
+      { href: `${d}/earnings`, label: "Earnings", icon: "wallet" },
+    ] },
+    { label: "Partners", items: [
+      { href: "/offers", label: "Sponsorship offers", icon: "handshake", badge: c.offers },
+      { href: `${s}/sponsors`, label: "Sponsor logos", icon: "coins" },
+      { href: `${d}/enquiries`, label: "Transfer enquiries", icon: "message", badge: c.enquiries },
+    ] },
+    { label: "Club", items: [
+      { href: `${s}/branding`, label: "Website and branding", icon: "globe" },
+      { href: `${s}/domain`, label: "Domain", icon: "external" },
+      { href: `${s}/newsletter`, label: "Newsletter", icon: "mail" },
+      { href: `${d}/staff`, label: "Staff", icon: "shield" },
+      { href: `/clubs/${club.slug}`, label: "View my website", icon: "external", newTab: true },
+    ] },
+  ];
+}
+
+export async function ClubShell({ club, children }: { club: Club; children: React.ReactNode }) {
+  const counts = await studioCounts(club.id);
+  return <WorkspaceShell current={{ kind: "club", name: club.name, href: "/dashboard", sub: "Club" }} nav={clubNav(club, counts)}>{children}</WorkspaceShell>;
+}
