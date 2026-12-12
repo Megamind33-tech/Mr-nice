@@ -80,9 +80,10 @@ await step("webhook with a bad signature is refused", async () => {
 await step("declined payment: shown as failed, no plan, no money", async () => {
   const r2 = await startClubCheckout();
   await club.getByRole("button", { name: "Decline the payment" }).click(); await club.waitForURL(/\/billing\/return\//, { timeout: 15000 }); await settle(club);
+  await club.getByText("Payment not completed").first().waitFor({ timeout: 15000 });
   const t = await text(club);
   const replay = await hook(JSON.stringify({ id: `evt_${r2}_failed`, ref: r2, status: "failed" }));
-  check("declined payment: shown as failed, no plan, no money", t.includes("Payment not completed") && t.includes("Declined in test mode") && replay.result === "duplicate event ignored", replay.result);
+  check("declined payment: shown as failed, no plan, no money", t.includes("Payment not completed") && t.includes("Declined in test mode") && replay.result === "duplicate event ignored", `${replay.result}; page: ${t.replace(/\s+/g, " ").slice(0, 300)}`);
 });
 
 await step("unknown payment reference in a signed webhook does nothing", async () => {
