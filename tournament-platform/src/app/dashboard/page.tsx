@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { BedDouble, Bus, ChevronRight, GraduationCap, Handshake, HeartHandshake, Radio, Shirt, Ticket, Trophy, UserSearch, Utensils, Warehouse } from "lucide-react";
+import { BedDouble, Bus, ChevronRight, GraduationCap, Handshake, HeartHandshake, Radio, Shirt, Ticket, ClipboardList, Trophy, UserSearch } from "lucide-react";
 import { getUser } from "@/lib/auth";
 import { clubEarnings, clubForUser, studioCounts } from "@/lib/club-studio";
 import { clubCompetitions, officialRecord, opportunityCounts } from "@/lib/club-desk";
@@ -38,6 +38,7 @@ export default async function StudioOverview() {
     c.transfers && { n: c.transfers, text: `transfer offer${c.transfers > 1 ? "s" : ""} waiting for you`, href: "/dashboard/transfers" },
     c.enquiries && { n: c.enquiries, text: `transfer enquir${c.enquiries > 1 ? "ies" : "y"} this month`, href: "/dashboard/enquiries" },
     c.agentRequests && { n: c.agentRequests, text: `agent request${c.agentRequests > 1 ? "s" : ""} for your players`, href: "/dashboard/agents" },
+    c.quotes && { n: c.quotes, text: `supplier price${c.quotes > 1 ? "s" : ""} to review`, href: "/dashboard/needs" },
     c.kitReady && { n: c.kitReady, text: `jersey order${c.kitReady > 1 ? "s" : ""} with news from the printer`, href: "/dashboard/kit" },
     c.needConsent && { n: c.needConsent, text: `under-18 player${c.needConsent > 1 ? "s" : ""} hidden until a guardian consents`, href: "/dashboard/squad" },
   ].filter(Boolean) as { n: number; text: string; href: string }[];
@@ -110,11 +111,10 @@ export default async function StudioOverview() {
           { title: "Player recruitment", icon: UserSearch, href: "/transfers", count: opp.players, unit: "open to offers", body: "Players at other clubs who are open to a move." },
           { title: "Coaches and staff", icon: GraduationCap, href: "/market?tab=services", count: opp.coaches, unit: "listings", body: "Coaching, fitness, physio and analysis services." },
           { title: "Tournaments", icon: Trophy, href: "/events", count: opp.tournaments, unit: "open", body: "Tournaments and league registrations accepting clubs." },
-          { title: "Transport", icon: Bus, href: "/market?tab=services", count: opp.travel, unit: "listings", body: "Team travel services listed in the marketplace." },
+          { title: "Transport", icon: Bus, href: "/market?tab=services&category=travel", count: opp.travel, unit: "listings", body: "Team travel services listed in the marketplace." },
+          { title: "Your needs", icon: ClipboardList, href: "/dashboard/needs", count: opp.needs, unit: "open", hot: c.quotes > 0, body: c.quotes ? `${c.quotes} supplier price${c.quotes === 1 ? "" : "s"} waiting for you.` : "Post what the club needs and ask suppliers for prices." },
           { title: "Funding and donations", icon: HeartHandshake, href: "/dashboard/site/giving", body: "Collect donations from fans on your club site." },
-          { title: "Accommodation", icon: BedDouble, soon: true, body: "Team accommodation is not listed on GSN yet." },
-          { title: "Food and catering", icon: Utensils, soon: true, body: "Catering providers are not listed on GSN yet." },
-          { title: "Training facilities", icon: Warehouse, soon: true, body: "Pitch and gym hire is not listed on GSN yet." },
+          { title: "Accommodation, catering and venues", icon: BedDouble, href: "/market?tab=services", count: opp.hosting, unit: "listings", body: "Team accommodation, catering, pitch hire and medical cover." },
         ]} />
       </section>
     </div>

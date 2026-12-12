@@ -4,6 +4,12 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { sendMarketEnquiry } from "@/app/actions/talent";
+import { requestQuoteForListing } from "@/app/actions/supply";
+import { AskQuoteForm } from "@/components/workspace/supply-forms";
+import { clubForUser } from "@/lib/club-studio";
+import { askedSupplier, openNeeds } from "@/lib/supply-data";
+import { discountedMinor } from "@/lib/supply";
+import { formatMoney } from "@/lib/billing/rules";
 import { SiteHeader } from "@/components/site-header";
 import { ReportButton } from "@/components/report-button";
 import { EnquiryForm } from "@/components/workspace/talent-forms";
@@ -25,6 +31,10 @@ async function Body({ params }: { params: PageProps<"/market/[id]">["params"] })
   const user = await getUser();
   const mine = Boolean(user && l && l.sellerId === user.id);
   if (!l || (!mine && (l.hidden || l.status === "paused"))) notFound();
+  const ctx = user && !mine ? await clubForUser(user.id) : null;
+  const club = ctx && !ctx.club.suspended && ctx.club.ownerId !== l.sellerId ? ctx.club : null;
+  const [needs, asked] = club ? await Promise.all([openNeeds(club.id), askedSupplier(club.id, l.sellerId)]) : [[], []];
+  const askable = needs.filter((n) => !asked.some((a) => a.needId === n.id));
   const cats: Record<string, string> = l.kind === "service" ? SERVICE_CATEGORIES : GEAR_CATEGORIES;
   return (
       <main className="mx-auto grid max-w-5xl gap-8 px-5 py-10 lg:grid-cols-[1.5fr_1fr]">
@@ -33,6 +43,7 @@ async function Body({ params }: { params: PageProps<"/market/[id]">["params"] })
           <p className="mt-4 text-xs uppercase tracking-wide text-black/50">{cats[l.category] ?? l.category}{l.condition ? ` · ${CONDITIONS[l.condition as keyof typeof CONDITIONS]}` : ""}{l.size ? ` · size ${l.size}` : ""}</p>
           <h1 className="mk-h mt-1 text-5xl">{l.title}</h1>
           <p className="mt-2 text-2xl font-semibold">{listingPrice(l)}</p>
+          {l.clubDiscountPct ? <p className="mt-1 text-sm"><b>{l.clubDiscountPct}% off for clubs on GSN</b>{l.priceMinor ? ` (${formatMoney(discountedMinor(l.priceMinor, l.clubDiscountPct), l.currency)})` : ""}. Agreed with the seller.</p> : null}
           {l.status === "sold" && <p className="mt-2 inline-block rounded bg-black px-2 py-1 text-sm text-white">Sold</p>}
           <p className="mt-1 text-sm text-black/60">{[l.city, l.country].filter(Boolean).join(", ")} · listed {l.createdAt.toISOString().slice(0, 10)}</p>
           <p className="mt-6 whitespace-pre-line">{l.description}</p>
@@ -42,7 +53,10 @@ async function Body({ params }: { params: PageProps<"/market/[id]">["params"] })
           {mine ? <p className="text-sm">This is your listing. <Link href="/me/listings" className="underline">Manage it and read messages</Link>.</p>
             : l.status !== "active" ? <p className="text-black/60">This listing is no longer available.</p>
             : !user ? <p className="text-black/70"><Link href={`/login?next=/market/${l.id}`} className="font-semibold underline">Sign in</Link> to message the seller.</p>
-            : <><h2 className="mk-h text-2xl">Message the seller</h2><div className="mt-3"><EnquiryForm action={sendMarketEnquiry.bind(null, l.id)} /></div></>}
+            : <><h2 className="mk-h text-2xl">Message the seller</h2><div className="mt-3"><EnquiryForm action={sendMarketEnquiry.bind(null, l.id)} /></div>
+              {club && <div className="mt-6 border-t border-black/10 pt-5"><h2 className="mk-h text-2xl">Ask for a quote</h2>
+                {askable.length ? <><p className="mb-3 text-sm text-black/65">For {club.name}. The price comes back to your needs page.</p><AskQuoteForm action={requestQuoteForListing.bind(null, l.id)} needs={askable} /></>
+                  : <p className="mt-2 text-sm text-black/65">{needs.length ? "You already asked this seller for each open need." : "Post a need first, then ask this seller for a price."} <Link href="/dashboard/needs" className="underline">Your needs</Link></p>}</div>}</>}
         </aside>
       </main>
   );

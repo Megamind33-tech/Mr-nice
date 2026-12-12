@@ -215,7 +215,8 @@ export const transferTermsSchema = z.object({
 
 export const SERVICE_CATEGORIES = {
   coaching: "Coaching", goalkeeping: "Goalkeeper coaching", fitness: "Fitness and conditioning", physio: "Physio and recovery",
-  analysis: "Video and match analysis", video: "Filming and photography", printing: "Kit printing", refereeing: "Refereeing", travel: "Team travel", other: "Other",
+  analysis: "Video and match analysis", video: "Filming and photography", printing: "Kit printing", refereeing: "Refereeing", travel: "Team travel and transport",
+  accommodation: "Accommodation", catering: "Catering", medical: "Medical cover", facilities: "Pitches and facilities", other: "Other",
 } as const;
 export const GEAR_CATEGORIES = { boots: "Boots", shirts: "Shirts and kits", training: "Training wear", goalkeeper: "Goalkeeper gear", balls: "Balls", equipment: "Training equipment", other: "Other" } as const;
 export const CONDITIONS = { new: "New with tags", like_new: "Like new", good: "Good", fair: "Fair" } as const;
@@ -234,6 +235,7 @@ export const listingSchema = z.object({
   city: z.string().trim().max(60),
   country: z.string().trim().max(60),
   contactEmail: z.string().trim().email("Enter an email address buyers can reach you at."),
+  clubDiscount: z.string().trim().max(3).optional().default(""),
   adult: z.literal("on", { message: "Confirm you are 18 or over. Under-18s cannot sell on the marketplace." }),
 }).superRefine((d, ctx) => {
   const cats = d.kind === "service" ? SERVICE_CATEGORIES : GEAR_CATEGORIES;
@@ -241,4 +243,5 @@ export const listingSchema = z.object({
   if (d.kind === "gear" && !(d.condition in CONDITIONS)) ctx.addIssue({ code: "custom", message: "Choose the condition." });
   if (d.kind === "gear" && !["fixed", "ask"].includes(d.priceUnit)) ctx.addIssue({ code: "custom", message: "Gear is sold at a fixed price or price on request." });
   if (d.priceUnit !== "ask" && !d.price) ctx.addIssue({ code: "custom", message: "Enter a price, or choose price on request." });
+  if (d.clubDiscount && !/^([1-9]|[1-4]\d|50)$/.test(d.clubDiscount)) ctx.addIssue({ code: "custom", message: "A club discount is a whole number from 1 to 50, or leave it empty." });
 });

@@ -225,6 +225,13 @@
       "when": 1797092491815,
       "tag": "0031_payment_service",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797098642888,
+      "tag": "0032_supplier_discovery",
+      "breakpoints": true
     }
   ]
 }

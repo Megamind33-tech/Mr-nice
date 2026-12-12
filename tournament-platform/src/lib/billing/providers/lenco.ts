@@ -10,13 +10,17 @@ import type { AdapterDef, PaymentProvider } from "./types";
  *  - webhooks: header X-Lenco-Signature = HMAC-SHA512 of the event payload, keyed with webhook_hash_key, which is the
  *    SHA-256 hex of the API token; events look like { event: "transaction.successful", data: { ... } }.
  *
- * NOT available in any public page that loaded: the collection (checkout or mobile money) API, its base URL, its
- * status endpoint and refunds. The user referred to the product as "Broadway by Lenco"; its documentation was behind
- * pages that refused access (lenco.co, docs.lenco.co). So startCheckout, verify and refund refuse, the connection
- * check fails with a clear message, and the provider cannot be switched on. When Lenco shares the collection API
- * docs, those three functions are the only code to fill in; the key already stored keeps working.
+ *  - live base URL https://api.lenco.co/access/v1 and GET /transaction-by-reference/:clientReference, which answers
+ *    401 for a refused token and 400 "Transaction was not found" for an unknown reference (used by the connection check).
+ *
+ * The full API reference (lenco-api.readme.io/llms.txt, read again 2026-12-12 from the link the user sent) covers
+ * accounts, transfers, virtual accounts, bill payments and POS. It does NOT document starting a card or mobile-money
+ * collection, a hosted checkout, refunds, a sandbox URL, or the currency of a transaction. So startCheckout, verify
+ * and refund still refuse and the provider cannot be switched on: verify needs a payment GSN started and a currency to
+ * compare, and neither exists yet. When Lenco shares its collection API, those three functions are the code to fill in.
  */
-const NOT_YET = "Lenco's collection API is not connected yet: its documentation has not been provided. The API key is stored and will be used once it is.";
+const NOT_YET = "Lenco's public API has no card or mobile-money collection endpoint yet, so GSN cannot start a Lenco payment. The token is stored and will be used once Lenco provides one.";
+const BASE = "https://api.lenco.co/access/v1/";
 
 export const lenco: AdapterDef = {
   id: "lenco",
@@ -25,8 +29,8 @@ export const lenco: AdapterDef = {
   credentials: [{ key: "apiToken", label: "API token", hint: "Issued by Lenco support. The webhook key is derived from it." }],
   supports: { currencies: ["ZMW"], countries: ["ZM"], methods: ["mobile_money", "card"] },
   unconfirmed: [
-    "Collection (checkout or mobile money) API: endpoint, request and response not documented publicly; waiting for Lenco's docs.",
-    "Payment status and refund endpoints for collections: not documented publicly.",
+    "Collection (card or mobile money) and hosted checkout: not in Lenco's API reference; ask Lenco support for it.",
+    "Refunds and a sandbox base URL: not in Lenco's API reference.",
   ],
 
   build(creds, mode, allowed): PaymentProvider {
@@ -51,6 +55,11 @@ export const lenco: AdapterDef = {
 
   async check(creds) {
     if (!creds.apiToken) return { ok: false, message: "Enter the API token." };
-    return { ok: false, message: `Token stored. ${NOT_YET}` };
+    try { // an unknown reference: 401 means the token is refused, 400 "not found" means Lenco accepted it
+      const r = await fetch(`${BASE}transaction-by-reference/GSN-CONNECTION-CHECK`, { headers: { Authorization: `Bearer ${creds.apiToken}` }, signal: AbortSignal.timeout(10_000) });
+      if (r.status === 401 || r.status === 403) return { ok: false, message: "Lenco refused this token." };
+      if (r.status === 400 || r.status === 404 || r.ok) return { ok: false, message: `Lenco accepted the token. ${NOT_YET}` };
+      return { ok: false, message: `Lenco answered ${r.status}. Try again later.` };
+    } catch { return { ok: false, message: "Could not reach Lenco. Try again later." }; }
   },
 };

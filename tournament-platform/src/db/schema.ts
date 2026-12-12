@@ -1547,14 +1547,61 @@ export const marketListings = pgTable("market_listings", {
   contactEmail: text("contact_email").notNull(),
   status: text("status").notNull().default("active"), // active | paused | sold
   hidden: boolean("hidden").notNull().default(false),
+  /** Percentage off for clubs on GSN, 1-50, or none. Shown on the listing; the seller honours it off-platform. */
+  clubDiscountPct: integer("club_discount_pct"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
+  check("market_listings_discount_chk", sql`${t.clubDiscountPct} is null or ${t.clubDiscountPct} between 1 and 50`),
   index("market_listings_kind_idx").on(t.kind, t.status),
   check("market_listings_kind_chk", sql`${t.kind} in ('service','gear')`),
   check("market_listings_unit_chk", sql`${t.priceUnit} in ('fixed','hour','session','day','month','ask')`),
   check("market_listings_status_chk", sql`${t.status} in ('active','paused','sold')`),
   check("market_listings_price_chk", sql`(${t.priceUnit} = 'ask' and ${t.priceMinor} is null) or (${t.priceUnit} <> 'ask' and ${t.priceMinor} > 0)`),
   check("market_listings_condition_chk", sql`${t.condition} is null or ${t.condition} in ('new','like_new','good','fair')`),
+]);
+
+/** Something a club needs from suppliers: kit, transport, accommodation, coaching... Suppliers answer with quotes. */
+export const clubNeeds = pgTable("club_needs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  detail: text("detail").notNull(),
+  budgetMinor: bigint("budget_minor", { mode: "number" }),
+  currency: text("currency").notNull(),
+  neededBy: date("needed_by"),
+  city: text("city"),
+  country: text("country"),
+  status: text("status").notNull().default("open"), // open | filled | closed
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("club_needs_club_idx").on(t.clubId, t.status),
+  check("club_needs_status_chk", sql`${t.status} in ('open','filled','closed')`),
+  check("club_needs_budget_chk", sql`${t.budgetMinor} is null or ${t.budgetMinor} > 0`),
+]);
+
+/** A club asking one supplier for a price against a need, and the supplier's answer. One row per need and supplier. */
+export const quoteRequests = pgTable("quote_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  needId: uuid("need_id").notNull().references(() => clubNeeds.id, { onDelete: "cascade" }),
+  supplierId: uuid("supplier_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  listingId: uuid("listing_id").references(() => marketListings.id, { onDelete: "set null" }),
+  message: text("message"),
+  status: text("status").notNull().default("sent"), // sent | quoted | declined | accepted | rejected | withdrawn
+  priceMinor: bigint("price_minor", { mode: "number" }),
+  currency: text("currency"),
+  note: text("note"),
+  validUntil: date("valid_until"),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  respondedAt: timestamp("responded_at"),
+  decidedAt: timestamp("decided_at"),
+}, (t) => [
+  uniqueIndex("quote_requests_need_supplier_uq").on(t.needId, t.supplierId),
+  index("quote_requests_supplier_idx").on(t.supplierId, t.status),
+  check("quote_requests_status_chk", sql`${t.status} in ('sent','quoted','declined','accepted','rejected','withdrawn')`),
+  check("quote_requests_price_chk", sql`(${t.status} in ('quoted','accepted','rejected') and ${t.priceMinor} > 0) or (${t.status} not in ('quoted','accepted','rejected'))`),
 ]);
 
 /** A buyer's message to a seller about a listing. The seller replies by email. */

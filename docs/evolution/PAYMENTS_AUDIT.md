@@ -120,3 +120,18 @@ It had three limits:
 | **Taking real money** | **Not ready.** It needs a verified provider: Flutterwave onboarding and a sandbox run (section 4). Until then production has no live provider, and checkout says payments are not open yet |
 
 **Overall:** the infrastructure is ready for production. Real payments become possible the day a Flutterwave sandbox payment succeeds and live keys are entered. That takes no code changes, unless the sandbox shows that one of the two unconfirmed Flutterwave details differs, in which case only `flutterwave.ts` changes.
+
+## Update: Lenco API reference (link supplied by the user, read 2026-12-12)
+
+`lenco-api.readme.io` documents:
+- authentication (`Authorization: Bearer <token>`);
+- the live base URL `https://api.lenco.co/access/v1`;
+- `GET /transaction-by-reference/:reference` (statuses pending | successful | failed | declined);
+- webhooks (`X-Lenco-Signature`, HMAC-SHA512 keyed by the SHA-256 hex of the token, matching the existing adapter);
+- accounts, transfers, virtual accounts, bill payments and POS.
+
+It does **not** document starting a card or mobile-money collection, a hosted checkout, refunds, a sandbox URL, or a transaction's currency.
+
+Change made: the Lenco connection check now calls Lenco. A refused token gets "Lenco refused this token". An accepted token gets "Lenco accepted the token", with a note that collections are not available yet. A made-up token was tested and returned 401.
+
+Lenco still cannot be switched on: GSN has no documented way to start a Lenco payment. **Ask Lenco support for their collections (mobile money and card) API and a sandbox.** That gives the three functions left to write.

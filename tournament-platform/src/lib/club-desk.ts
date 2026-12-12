@@ -43,7 +43,9 @@ export async function opportunityCounts(clubId: string) {
       (select count(*)::int from kit_printers p where p.active) as printers,
       (select count(*)::int from market_listings l where l.status = 'active' and not l.hidden and l.category = 'travel') as travel,
       (select count(*)::int from market_listings l where l.status = 'active' and not l.hidden and l.category in ('coaching','goalkeeping','fitness','physio','analysis')) as coaches,
+      (select count(*)::int from market_listings l where l.status = 'active' and not l.hidden and l.category in ('accommodation','catering','facilities','medical')) as hosting,
+      (select count(*)::int from club_needs n where n.club_id = ${clubId} and n.status = 'open') as needs,
       (select count(*)::int from players p join clubs c on c.id = p.club_id where p.open_to_offers and not p.hidden and not c.suspended and p.club_id <> ${clubId}) as players,
       (select count(*)::int from tournaments t where t.status = 'open') + (select count(*)::int from competition_seasons cs where cs.status = 'registration') as tournaments`);
-  return rows<{ offers: number; brands: number; kit: number; printers: number; travel: number; coaches: number; players: number; tournaments: number }>(res)[0];
+  return rows<{ offers: number; brands: number; kit: number; printers: number; travel: number; coaches: number; hosting: number; needs: number; players: number; tournaments: number }>(res)[0];
 }

@@ -197,6 +197,7 @@ export function ListingForm({ action, email, currency }: { action: Act; email: s
         <WsField label="Country" name="country" />
         <WsField label="Contact email" name="contactEmail" type="email" required defaultValue={email} />
       </div>
+      <WsField label="Discount for clubs (%)" name="clubDiscount" inputMode="numeric" maxLength={2} className="sm:max-w-56" hint="Optional, 1 to 50. Shown to clubs on GSN; you honour it when you agree the price." />
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="adult" className="mt-1" required /><span>I am 18 or over. Payment and delivery are agreed directly with the buyer; the platform does not take payments for listings.</span></label>
     </WsForm>
   );

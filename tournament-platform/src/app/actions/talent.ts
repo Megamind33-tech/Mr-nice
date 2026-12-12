@@ -531,6 +531,7 @@ export async function createListing(_p: FormState, fd: FormData): Promise<FormSt
   const [l] = await (await getDb()).insert(S.marketListings).values({
     kind: d.kind, sellerId: user.id, title: d.title, description: d.description, category: d.category, priceMinor: price, currency: d.currency, priceUnit: d.priceUnit,
     condition: d.kind === "gear" ? d.condition : null, size: d.size || null, city: d.city || null, country: d.country || null, contactEmail: d.contactEmail,
+    clubDiscountPct: d.clubDiscount ? Number(d.clubDiscount) : null,
   }).returning({ id: S.marketListings.id });
   revalidatePath("/market");
   redirect(`/market/${l.id}`);
