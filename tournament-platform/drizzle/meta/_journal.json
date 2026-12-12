@@ -169,6 +169,13 @@
       "when": 1797057215213,
       "tag": "0023_kit_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797073399509,
+      "tag": "0024_talent",
+      "breakpoints": true
     }
   ]
 }

@@ -196,6 +196,10 @@ export const matchPlayers = pgTable(
     playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
     goals: integer("goals").notNull().default(0),
     assists: integer("assists").notNull().default(0),
+    /** Minutes on the pitch, when the club recorded them. */
+    minutes: integer("minutes"),
+    /** Coach's match rating in tenths (10 = 1.0 ... 100 = 10.0), when the club recorded one. */
+    rating: integer("rating"),
   },
   (t) => [primaryKey({ columns: [t.matchId, t.playerId] })],
 );
@@ -1220,3 +1224,226 @@ export const kitOrderEvents = pgTable("kit_order_events", {
   note: text("note"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("kit_events_order_idx").on(t.orderId)]);
+
+/* ============================================================================ Agents, scouts, transfers, marketplace, growth
+ * Money is an integer in minor units with an ISO currency, and is never paid on the platform here: transfer fees and
+ * marketplace prices are agreed on the platform and settled between the parties. Minors: tests and coach reports are
+ * never public, and a transfer of a player under 18 cannot complete without recorded guardian consent.
+ */
+
+/** An agency of licensed player agents (intermediaries), a scouting outfit, or both. */
+export const agencies = pgTable("agencies", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  kind: text("kind").notNull(), // agent | scout | both
+  /** Intermediary / agent licence number and the body that issued it (FIFA, national association). */
+  licenceNumber: text("licence_number"),
+  licenceAuthority: text("licence_authority"),
+  /** Set by a platform admin after checking the licence. Only verified agencies can represent players. */
+  verifiedAt: timestamp("verified_at"),
+  country: text("country"),
+  about: text("about"),
+  contactEmail: text("contact_email").notNull(),
+  suspended: boolean("suspended").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [check("agencies_kind_chk", sql`${t.kind} in ('agent','scout','both')`)]);
+
+export const agencyMembers = pgTable("agency_members", {
+  agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  role: text("role").notNull(), // admin | member
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.agencyId, t.userId] }), index("agency_members_user_idx").on(t.userId), check("agency_members_role_chk", sql`${t.role} in ('admin','member')`)]);
+
+/**
+ * An agency representing a player. requested → active (the player agreed; for a minor the club also recorded a
+ * guardian's consent) | declined; active → ended. At most one active representation per player.
+ */
+export const representations = pgTable("representations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("requested"),
+  message: text("message"),
+  endsOn: date("ends_on"),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  playerConsentAt: timestamp("player_consent_at"),
+  guardianName: text("guardian_name"),
+  guardianConsentAt: timestamp("guardian_consent_at"),
+  guardianRecordedBy: uuid("guardian_recorded_by").references(() => users.id, { onDelete: "set null" }),
+  endedAt: timestamp("ended_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("representations_one_active_idx").on(t.playerId).where(sql`${t.status} = 'active'`),
+  index("representations_agency_idx").on(t.agencyId),
+  check("representations_status_chk", sql`${t.status} in ('requested','active','declined','ended')`),
+]);
+
+/** A scout's report on a player. Private to the agency unless shared with the player's club. */
+export const scoutReports = pgTable("scout_reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+  watchedOn: date("watched_on").notNull(),
+  context: text("context").notNull(), // e.g. "League match v Eagles FC (home)"
+  technical: integer("technical").notNull(),
+  tactical: integer("tactical").notNull(),
+  physical: integer("physical").notNull(),
+  mental: integer("mental").notNull(),
+  potential: text("potential").notNull(), // local | national | continental | international
+  recommendation: text("recommendation").notNull(), // pass | monitor | trial | sign
+  strengths: text("strengths").notNull(),
+  weaknesses: text("weaknesses").notNull(),
+  summary: text("summary").notNull(),
+  sharedWithClub: boolean("shared_with_club").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("scout_reports_player_idx").on(t.playerId),
+  index("scout_reports_agency_idx").on(t.agencyId),
+  check("scout_reports_scores_chk", sql`${t.technical} between 1 and 10 and ${t.tactical} between 1 and 10 and ${t.physical} between 1 and 10 and ${t.mental} between 1 and 10`),
+  check("scout_reports_potential_chk", sql`${t.potential} in ('local','national','continental','international')`),
+  check("scout_reports_rec_chk", sql`${t.recommendation} in ('pass','monitor','trial','sign')`),
+]);
+
+/** Players an agency is following, with a stage in its own pipeline. */
+export const agencyShortlist = pgTable("agency_shortlist", {
+  agencyId: uuid("agency_id").notNull().references(() => agencies.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  stage: text("stage").notNull().default("watch"), // watch | scouted | contacted | trial
+  note: text("note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.agencyId, t.playerId] }), check("agency_shortlist_stage_chk", sql`${t.stage} in ('watch','scouted','contacted','trial')`)]);
+
+/**
+ * A transfer offer from a buying club to the player's club. The two clubs take turns (turn) to accept, counter or
+ * decline; once agreed the player consents (and, for a minor, the selling club records a guardian's consent), then
+ * the buying club completes it and the player moves. Fees are agreed here and paid between the clubs.
+ */
+export const transferOffers = pgTable("transfer_offers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  sellerClubId: uuid("seller_club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  buyerClubId: uuid("buyer_club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  /** The player's agency at the time, so it can follow the deal. */
+  agencyId: uuid("agency_id").references(() => agencies.id, { onDelete: "set null" }),
+  kind: text("kind").notNull(), // permanent | loan | free
+  feeMinor: bigint("fee_minor", { mode: "number" }).notNull().default(0),
+  currency: text("currency").notNull(),
+  loanEndsOn: date("loan_ends_on"),
+  sellOnPercent: integer("sell_on_percent").notNull().default(0),
+  terms: text("terms"),
+  status: text("status").notNull().default("negotiating"), // negotiating | agreed | completed | declined | withdrawn | player_declined
+  turn: text("turn").notNull().default("seller"), // seller | buyer: whose move it is while negotiating
+  playerConsentAt: timestamp("player_consent_at"),
+  playerConsentBy: uuid("player_consent_by").references(() => users.id, { onDelete: "set null" }),
+  guardianName: text("guardian_name"),
+  guardianConsentAt: timestamp("guardian_consent_at"),
+  guardianRecordedBy: uuid("guardian_recorded_by").references(() => users.id, { onDelete: "set null" }),
+  expiresAt: timestamp("expires_at").notNull(),
+  completedAt: timestamp("completed_at"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  index("transfer_offers_player_idx").on(t.playerId),
+  index("transfer_offers_seller_idx").on(t.sellerClubId),
+  index("transfer_offers_buyer_idx").on(t.buyerClubId),
+  /** One open offer per buying club and player. */
+  uniqueIndex("transfer_offers_one_open_idx").on(t.playerId, t.buyerClubId).where(sql`${t.status} in ('negotiating','agreed')`),
+  check("transfer_offers_kind_chk", sql`${t.kind} in ('permanent','loan','free')`),
+  check("transfer_offers_status_chk", sql`${t.status} in ('negotiating','agreed','completed','declined','withdrawn','player_declined')`),
+  check("transfer_offers_turn_chk", sql`${t.turn} in ('seller','buyer')`),
+  check("transfer_offers_fee_chk", sql`${t.feeMinor} >= 0 and (${t.kind} <> 'free' or ${t.feeMinor} = 0)`),
+  check("transfer_offers_sellon_chk", sql`${t.sellOnPercent} between 0 and 50`),
+  check("transfer_offers_clubs_chk", sql`${t.sellerClubId} <> ${t.buyerClubId}`),
+]);
+
+/** Every move on a transfer offer, with the terms at that moment: the negotiation history. */
+export const transferEvents = pgTable("transfer_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  offerId: uuid("offer_id").notNull().references(() => transferOffers.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  side: text("side").notNull(), // buyer | seller | player | agency
+  action: text("action").notNull(), // offer | counter | accept | decline | withdraw | consent | refuse | guardian | complete | note
+  feeMinor: bigint("fee_minor", { mode: "number" }),
+  note: text("note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("transfer_events_offer_idx").on(t.offerId)]);
+
+/** A marketplace listing: a service (coaching, physio, video, printing ...) or second-hand gear. */
+export const marketListings = pgTable("market_listings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull(), // service | gear
+  sellerId: uuid("seller_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  category: text("category").notNull(),
+  priceMinor: bigint("price_minor", { mode: "number" }),
+  currency: text("currency").notNull(),
+  priceUnit: text("price_unit").notNull(), // fixed | hour | session | day | month | ask
+  condition: text("condition"), // gear: new | like_new | good | fair
+  size: text("size"),
+  city: text("city"),
+  country: text("country"),
+  imageKey: text("image_key"),
+  contactEmail: text("contact_email").notNull(),
+  status: text("status").notNull().default("active"), // active | paused | sold
+  hidden: boolean("hidden").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("market_listings_kind_idx").on(t.kind, t.status),
+  check("market_listings_kind_chk", sql`${t.kind} in ('service','gear')`),
+  check("market_listings_unit_chk", sql`${t.priceUnit} in ('fixed','hour','session','day','month','ask')`),
+  check("market_listings_status_chk", sql`${t.status} in ('active','paused','sold')`),
+  check("market_listings_price_chk", sql`(${t.priceUnit} = 'ask' and ${t.priceMinor} is null) or (${t.priceUnit} <> 'ask' and ${t.priceMinor} > 0)`),
+  check("market_listings_condition_chk", sql`${t.condition} is null or ${t.condition} in ('new','like_new','good','fair')`),
+]);
+
+/** A buyer's message to a seller about a listing. The seller replies by email. */
+export const marketEnquiries = pgTable("market_enquiries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  listingId: uuid("listing_id").notNull().references(() => marketListings.id, { onDelete: "cascade" }),
+  fromUserId: uuid("from_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  message: text("message").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("market_enquiries_listing_idx").on(t.listingId)]);
+
+/** A dated physical test result, entered by the player's club. value is in the test's unit (see PHYSICAL_TESTS). */
+export const playerTests = pgTable("player_tests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  test: text("test").notNull(),
+  value: real("value").notNull(),
+  testedOn: date("tested_on").notNull(),
+  recordedBy: uuid("recorded_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("player_tests_player_idx").on(t.playerId, t.test, t.testedOn), check("player_tests_value_chk", sql`${t.value} > 0`)]);
+
+/** A coach's development report: four areas scored 1-10, with strengths and targets. Shared with the player. */
+export const playerAssessments = pgTable("player_assessments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  coachId: uuid("coach_id").references(() => users.id, { onDelete: "set null" }),
+  assessedOn: date("assessed_on").notNull(),
+  technical: integer("technical").notNull(),
+  tactical: integer("tactical").notNull(),
+  physical: integer("physical").notNull(),
+  mental: integer("mental").notNull(),
+  strengths: text("strengths").notNull(),
+  targets: text("targets").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("player_assessments_player_idx").on(t.playerId, t.assessedOn),
+  check("player_assessments_scores_chk", sql`${t.technical} between 1 and 10 and ${t.tactical} between 1 and 10 and ${t.physical} between 1 and 10 and ${t.mental} between 1 and 10`),
+]);
+
+/** Clip plays per day, so a player's audience growth can be charted (clips.views is the running total). */
+export const clipViewDays = pgTable("clip_view_days", {
+  clipId: uuid("clip_id").notNull().references(() => clips.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+  views: integer("views").notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.clipId, t.day] })]);

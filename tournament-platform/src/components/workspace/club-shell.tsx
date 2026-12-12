@@ -10,6 +10,7 @@ export function clubNav(club: Club, c: Awaited<ReturnType<typeof studioCounts>>)
     { items: [{ href: d, label: "Overview", icon: "dashboard", exact: true }] },
     { label: "Team", items: [
       { href: `${d}/squad`, label: "Squad", icon: "users", badge: c.needConsent },
+      { href: `${d}/development`, label: "Player development", icon: "growth" },
       { href: `${d}/results`, label: "Results", icon: "trophy", badge: c.awaiting + c.disputed },
       { href: `${d}/competitions`, label: "Leagues and cups", icon: "calendar" },
       { href: `${s}/live`, label: "Match day live", icon: "radio" },
@@ -29,7 +30,9 @@ export function clubNav(club: Club, c: Awaited<ReturnType<typeof studioCounts>>)
     { label: "Partners", items: [
       { href: "/offers", label: "Sponsorship offers", icon: "handshake", badge: c.offers },
       { href: `${s}/sponsors`, label: "Sponsor logos", icon: "coins" },
+      { href: `${d}/transfers`, label: "Transfers", icon: "transfer", badge: c.transfers },
       { href: `${d}/enquiries`, label: "Transfer enquiries", icon: "message", badge: c.enquiries },
+      { href: `${d}/agents`, label: "Agents and scouts", icon: "scout", badge: c.agentRequests },
     ] },
     { label: "Club", items: [
       { href: `${s}/branding`, label: "Website and branding", icon: "globe" },

@@ -16,12 +16,13 @@ export async function brandFor(slug: string) {
   return { user, brand: row.brand, role: row.role as "admin" | "manager" };
 }
 
-export type Workspace = { kind: "brand" | "org" | "club" | "player" | "fan"; name: string; href: string; sub: string };
+export type Workspace = { kind: "agency" | "brand" | "org" | "club" | "player" | "fan"; name: string; href: string; sub: string };
 
 /** Every place the user can work from, for the workspace switcher. Fan home is always there. */
 export async function myWorkspaces(userId: string): Promise<Workspace[]> {
   const db = await getDb();
-  const [brands, orgs, owned, staffed, player] = await Promise.all([
+  const [agencies, brands, orgs, owned, staffed, player] = await Promise.all([
+    db.select({ name: S.agencies.name, slug: S.agencies.slug, kind: S.agencies.kind }).from(S.agencies).innerJoin(S.agencyMembers, eq(S.agencyMembers.agencyId, S.agencies.id)).where(eq(S.agencyMembers.userId, userId)),
     db.select({ name: S.brands.name, slug: S.brands.slug }).from(S.brands).innerJoin(S.brandMembers, eq(S.brandMembers.brandId, S.brands.id)).where(eq(S.brandMembers.userId, userId)),
     db.selectDistinct({ name: S.organizations.name, slug: S.organizations.slug }).from(S.organizations).innerJoin(S.organizationMembers, eq(S.organizationMembers.organizationId, S.organizations.id)).where(eq(S.organizationMembers.userId, userId)),
     db.select({ name: S.clubs.name, slug: S.clubs.slug }).from(S.clubs).where(eq(S.clubs.ownerId, userId)),
@@ -30,6 +31,7 @@ export async function myWorkspaces(userId: string): Promise<Workspace[]> {
   ]);
   const clubs = [...new Map([...owned, ...staffed].map((c) => [c.slug, c])).values()];
   return [
+    ...agencies.map((a) => ({ kind: "agency" as const, name: a.name, href: `/agency/${a.slug}`, sub: a.kind === "scout" ? "Scouting" : a.kind === "agent" ? "Agent" : "Agent and scout" })),
     ...brands.map((b) => ({ kind: "brand" as const, name: b.name, href: `/brand/${b.slug}`, sub: "Sponsor" })),
     ...orgs.map((o) => ({ kind: "org" as const, name: o.name, href: `/org/${o.slug}`, sub: "Association" })),
     ...clubs.map((c) => ({ kind: "club" as const, name: c.name, href: "/dashboard", sub: "Club" })),

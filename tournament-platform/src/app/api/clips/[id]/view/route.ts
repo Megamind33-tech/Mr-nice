@@ -19,5 +19,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/clips/[id]/view
     views: sql`${S.clips.views} + 1`, watchMs: sql`${S.clips.watchMs} + ${Math.round(ms)}`,
     completions: sql`${S.clips.completions} + ${body.completed === true ? 1 : 0}`,
   }).where(eq(S.clips.id, id));
+  // per-day plays, for players' audience growth charts
+  await db.insert(S.clipViewDays).values({ clipId: id, day: new Date().toISOString().slice(0, 10), views: 1 })
+    .onConflictDoUpdate({ target: [S.clipViewDays.clipId, S.clipViewDays.day], set: { views: sql`${S.clipViewDays.views} + 1` } });
   return Response.json({ ok: true, counted: true });
 }

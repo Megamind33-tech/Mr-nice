@@ -5,16 +5,16 @@ import { useEffect, useState } from "react";
 import {
   Bell, Briefcase, Building2, CalendarDays, ChevronsUpDown, Clapperboard, Compass, ExternalLink, FileSignature, Globe, HandCoins, Handshake, Heart, Home, Inbox, LayoutDashboard,
   LogOut, Mail, Menu, MessageSquare, Newspaper, Radio, Receipt, Settings, Shield, ShoppingBag, Star, Ticket, Trophy, User, Users, Wallet, X,
-  ClipboardCheck, ListChecks, IdCard, Layers, Shirt,
+  ClipboardCheck, ListChecks, IdCard, Layers, Shirt, Search, TrendingUp, ArrowLeftRight, ClipboardList, Store, Binoculars,
 } from "lucide-react";
 
-const ICONS = { trophy: Trophy, calendar: CalendarDays, video: Clapperboard, news: Newspaper, shop: ShoppingBag, ticket: Ticket, heart: Heart, receipt: Receipt, wallet: Wallet, handshake: Handshake, coins: HandCoins, mail: Mail, globe: Globe, radio: Radio, message: MessageSquare, external: ExternalLink, home: Home, dashboard: LayoutDashboard, compass: Compass, star: Star, offers: FileSignature, inbox: Inbox, settings: Settings, users: Users, building: Building2, briefcase: Briefcase, shield: Shield, user: User, approvals: ClipboardCheck, results: ListChecks, idcard: IdCard, layers: Layers, shirt: Shirt };
+const ICONS = { trophy: Trophy, calendar: CalendarDays, video: Clapperboard, news: Newspaper, shop: ShoppingBag, ticket: Ticket, heart: Heart, receipt: Receipt, wallet: Wallet, handshake: Handshake, coins: HandCoins, mail: Mail, globe: Globe, radio: Radio, message: MessageSquare, external: ExternalLink, home: Home, dashboard: LayoutDashboard, compass: Compass, star: Star, offers: FileSignature, inbox: Inbox, settings: Settings, users: Users, building: Building2, briefcase: Briefcase, shield: Shield, user: User, approvals: ClipboardCheck, results: ListChecks, idcard: IdCard, layers: Layers, shirt: Shirt, search: Search, growth: TrendingUp, transfer: ArrowLeftRight, report: ClipboardList, store: Store, scout: Binoculars };
 export type IconName = keyof typeof ICONS;
 export type NavItem = { href: string; label: string; icon: IconName; badge?: number; exact?: boolean; newTab?: boolean };
 export type NavGroup = { label?: string; items: NavItem[] };
 type Space = { kind: string; name: string; href: string; sub: string };
 
-const KIND_ICON: Record<string, IconName> = { brand: "briefcase", org: "shield", club: "building", player: "user", fan: "home" };
+const KIND_ICON: Record<string, IconName> = { agency: "scout", brand: "briefcase", org: "shield", club: "building", player: "user", fan: "home" };
 
 export function Frame({ logo, current, spaces, nav, email, unread, logout, children }: {
   logo: React.ReactNode; current: Space; spaces: Space[]; nav: NavGroup[]; email: string; unread: number; logout: () => Promise<void>; children: React.ReactNode;

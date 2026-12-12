@@ -18,6 +18,8 @@ import { money } from "@/lib/site-data";
 import { ageOn } from "@/lib/slug";
 import { inkOn } from "@/lib/color";
 import { BRAND } from "@/lib/brand";
+import { SeasonTable } from "@/components/growth";
+import { playerAgency } from "@/lib/talent-data";
 import { SOCIAL_SITES, type SocialSite } from "@/lib/player-rules";
 
 type Props = { params: Promise<{ id: string }> };
@@ -40,6 +42,7 @@ async function Profile({ params }: Props) {
   if (!p) notFound();
   const user = await getUser();
   const [clips, me, x, shorts] = await Promise.all([getPlayerClips(p.id), user ? getClubByOwner(user.id) : null, getChannelExtras(p.id, p.clubId, user?.id ?? null), getPlayerFeedClips(p.id, user?.id ?? null, 24)]);
+  const agency = await playerAgency(p.id);
   const pin = shorts.findIndex((c) => c.id === x.pinnedClipId);
   if (pin > 0) shorts.unshift(...shorts.splice(pin, 1));
   shorts.splice(12);
@@ -59,6 +62,7 @@ async function Profile({ params }: Props) {
             {x.bio && <p className="mt-3 max-w-xl text-white/85">{x.bio}</p>}
             <div className="mt-4 flex flex-wrap items-center gap-3"><FollowPlayerButton playerId={p.id} following={x.following} count={x.followers} signedIn={Boolean(user)} />
               {links.map((k) => <a key={k} href={x.social[k]} target="_blank" rel="noopener noreferrer nofollow" className="rounded-full border border-white/30 px-3 py-1 text-sm text-white hover:bg-white hover:text-black">{SOCIAL_SITES[k][0]}</a>)}
+              {agency && <span className="rounded-full border border-white/30 px-3 py-1 text-sm text-white/85">Represented by {agency.name}{agency.verified ? " (licence verified)" : ""}</span>}
               {x.claimed && <span className="flex items-center gap-1 text-sm text-white/80"><BadgeCheck className="size-4" />Run by {p.name.split(" ")[0]}</span>}</div>
           </div>
           <div className="grid grid-cols-4 gap-6 text-center">
@@ -106,6 +110,8 @@ async function Profile({ params }: Props) {
             </section>)}
         </div>)}
 
+      <section aria-label="Season stats" className="mx-auto max-w-6xl px-5 pt-12"><h2 className="mk-h mb-4 text-4xl">Season by season</h2><SeasonTable playerId={p.id} /></section>
+
       <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 lg:grid-cols-[1.4fr_1fr]">
         <section>
           <h2 className="mk-h flex items-center gap-2 text-4xl"><BadgeCheck className="size-7 text-black" />Verified clips</h2>
@@ -137,7 +143,7 @@ async function Profile({ params }: Props) {
             {!p.openToOffers ? <p className="text-black/60">{p.clubName} has not opened this player to offers.</p>
               : !user ? <p className="text-black/70"><Link href="/login" className="font-semibold text-black underline">Sign in</Link> with your club account to contact {p.clubName}. <Link href="/register" className="underline">Register free</Link> if you do not have one.</p>
               : me?.id === p.clubId ? <p className="text-black/60">This is your player.</p>
-              : <InquiryForm playerId={p.id} clubName={p.clubName} />}
+              : <><InquiryForm playerId={p.id} clubName={p.clubName} /><Link href={`/transfers/offers/new?player=${p.id}`} className="mk-h mt-4 inline-block bg-[#c9f53b] px-4 py-1.5 text-lg text-black">Make a transfer offer</Link></>}
           </div>
           <ReportButton type="player" id={p.id} className="mt-6 text-black/55" />
         </aside>

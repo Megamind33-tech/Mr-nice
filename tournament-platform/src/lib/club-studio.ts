@@ -39,6 +39,8 @@ export async function studioCounts(clubId: string) {
     needConsent: sql<number>`(select count(*)::int from players p where p.club_id = ${clubId} and not p.guardian_consent and p.date_of_birth > current_date - interval '18 years')`,
     upcomingTickets: sql<number>`(select count(*)::int from ticket_events t where t.club_id = ${clubId} and t.starts_at > now())`,
     kitReady: sql<number>`(select count(*)::int from kit_orders k where k.club_id = ${clubId} and k.status in ('quoted','ready','declined'))`,
+    transfers: sql<number>`(select count(*)::int from transfer_offers t where t.expires_at > now() and ((t.status = 'negotiating' and ((t.turn = 'seller' and t.seller_club_id = ${clubId}) or (t.turn = 'buyer' and t.buyer_club_id = ${clubId}))) or (t.status = 'agreed' and t.seller_club_id = ${clubId} and t.player_consent_at is null and exists (select 1 from players p where p.id = t.player_id and p.user_id is null)) or (t.status = 'agreed' and t.buyer_club_id = ${clubId} and t.player_consent_at is not null)))`,
+    agentRequests: sql<number>`(select count(*)::int from representations r join players p on p.id = r.player_id where p.club_id = ${clubId} and r.status = 'requested' and (p.user_id is null or (r.player_consent_at is not null and p.date_of_birth > current_date - interval '18 years')))`,
   }).from(sql`(select 1) as one`);
   return r;
 }

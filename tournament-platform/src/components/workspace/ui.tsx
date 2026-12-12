@@ -111,3 +111,34 @@ export function Bars({ data, label, height = 120 }: { data: { label: string; val
     </div>
   );
 }
+
+/**
+ * One measure over time as a line: 2px line, 8px markers with a hover title, a recessive baseline and the first,
+ * best and latest values labelled. lowerIsBetter flips which value counts as best (sprint times).
+ */
+export function Trend({ points, label, unit = "", lowerIsBetter, height = 140 }: { points: { x: string; y: number }[]; label: string; unit?: string; lowerIsBetter?: boolean; height?: number }) {
+  if (!points.length) return null;
+  const W = 560, H = height, P = 28;
+  const ys = points.map((p) => p.y), lo = Math.min(...ys), hi = Math.max(...ys), pad = (hi - lo || Math.abs(hi) * 0.1 || 1) * 0.15;
+  const y0 = lo - pad, y1 = hi + pad;
+  const sx = (i: number) => (points.length === 1 ? W / 2 : P + (i / (points.length - 1)) * (W - 2 * P));
+  const sy = (v: number) => H - 20 - ((v - y0) / (y1 - y0)) * (H - 40);
+  const best = ys.indexOf(lowerIsBetter ? lo : hi), last = ys.length - 1;
+  const fmt = (v: number) => `${Number(v.toFixed(2))}${unit ? ` ${unit}` : ""}`;
+  const labelled = new Set([0, best, last]);
+  return (
+    <figure className="min-w-0">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${label}: ${points.map((p) => `${p.x} ${fmt(p.y)}`).join(", ")}`}>
+        <line x1={P} x2={W - P} y1={H - 20} y2={H - 20} stroke="currentColor" strokeOpacity={0.12} />
+        {points.length > 1 && <polyline fill="none" stroke="#14160f" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" points={points.map((p, i) => `${sx(i)},${sy(p.y)}`).join(" ")} />}
+        {points.map((p, i) => (
+          <g key={i}>
+            <circle cx={sx(i)} cy={sy(p.y)} r={12} fill="transparent"><title>{`${p.x}: ${fmt(p.y)}`}</title></circle>
+            <circle cx={sx(i)} cy={sy(p.y)} r={4} fill={i === best ? "#c9f53b" : "#14160f"} stroke="#fff" strokeWidth={2} pointerEvents="none" />
+            {labelled.has(i) && <text x={sx(i)} y={sy(p.y) - 10} textAnchor="middle" fontSize={11} fill="currentColor" fillOpacity={0.7}>{fmt(p.y)}</text>}
+            {(i === 0 || i === last) && <text x={sx(i)} y={H - 5} textAnchor={i === 0 && points.length > 1 ? "start" : i === last && points.length > 1 ? "end" : "middle"} fontSize={10} fill="currentColor" fillOpacity={0.5}>{p.x}</text>}
+          </g>))}
+      </svg>
+    </figure>
+  );
+}
