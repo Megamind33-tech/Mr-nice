@@ -16,9 +16,9 @@ export function PageHead({ title, sub, actions, crumbs }: { title: string; sub?:
   );
 }
 
-export function Panel({ title, action, children, className = "", pad = true }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; pad?: boolean }) {
+export function Panel({ id, title, action, children, className = "", pad = true }: { id?: string; title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; pad?: boolean }) {
   return (
-    <section className={`rounded-lg border border-black/10 bg-white ${className}`}>
+    <section id={id} className={`rounded-lg border border-black/10 bg-white ${className}`}>
       {title && <div className="flex items-center justify-between gap-3 border-b border-black/10 px-4 py-3"><h2 className="text-sm font-semibold">{title}</h2>{action}</div>}
       <div className={pad ? "p-4" : ""}>{children}</div>
     </section>

@@ -82,7 +82,7 @@ export async function createSeason(slug: string, _p: FormState, fd: FormData): P
   const [dup] = await db.select({ id: S.seasons.id }).from(S.seasons).where(and(eq(S.seasons.organizationId, ctx.org.id), eq(S.seasons.name, parsed.data.name)));
   if (dup) return { error: "A season with this name already exists.", values: rawValues(fd) };
   await db.insert(S.seasons).values({ organizationId: ctx.org.id, ...parsed.data });
-  revalidatePath(`/org/${slug}`);
+  revalidatePath(`/org/${slug}`); revalidatePath(`/org/${slug}`, "layout");
   return { values: { saved: String(Date.now()) } };
 }
 
@@ -93,7 +93,7 @@ export async function setSeasonStatus(slug: string, seasonId: string, to: Status
   const [s] = await db.select().from(S.seasons).where(and(eq(S.seasons.id, seasonId), eq(S.seasons.organizationId, ctx.org.id)));
   if (!s || !canTransition("season", s.status as StatusOf<"season">, to)) return;
   await db.update(S.seasons).set({ status: to }).where(eq(S.seasons.id, s.id));
-  revalidatePath(`/org/${slug}`); revalidatePath(`/org/${slug}/seasons/${s.id}`);
+  revalidatePath(`/org/${slug}`); revalidatePath(`/org/${slug}`, "layout"); revalidatePath(`/org/${slug}/seasons/${s.id}`);
 }
 
 const compSchema = z.object({
@@ -114,7 +114,7 @@ export async function createCompetition(slug: string, _p: FormState, fd: FormDat
   try {
     await (await getDb()).insert(S.competitions).values({ organizationId: ctx.org.id, name: d.name, slug: slugify(d.name) || "competition", sportId: d.sportId, format: d.format, gender: d.gender, ageGroup: d.ageGroup, tier: d.tier ? Number(d.tier) : null });
   } catch { return { error: "A competition with this name already exists.", values: rawValues(fd) }; }
-  revalidatePath(`/org/${slug}`);
+  revalidatePath(`/org/${slug}`); revalidatePath(`/org/${slug}`, "layout");
   return { values: { saved: String(Date.now()) } };
 }
 
@@ -141,6 +141,6 @@ export async function addEdition(slug: string, seasonId: string, _p: FormState, 
   try {
     await db.insert(S.competitionSeasons).values({ competitionId: comp.c.id, seasonId: season.id, rules: defaultRules(comp.profile as SportProfile), maxTeams: d.maxTeams ? Number(d.maxTeams) : null, entryFeeCents: d.fee ? toCents(d.fee) : 0, currency: d.currency });
   } catch { return { error: "This competition is already in the season.", values: rawValues(fd) }; }
-  revalidatePath(`/org/${slug}/seasons/${season.id}`);
+  revalidatePath(`/org/${slug}/seasons/${season.id}`); revalidatePath(`/org/${slug}`, "layout");
   return { values: { saved: String(Date.now()) } };
 }

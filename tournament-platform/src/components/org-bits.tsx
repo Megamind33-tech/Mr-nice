@@ -1,4 +1,4 @@
-const LABELS: Record<string, string> = {
+export const LABELS: Record<string, string> = {
   planning: "Planning", registration: "Registration open", active: "In play", completed: "Finished", archived: "Archived",
   draft: "Draft", scheduled: "Fixtures out", in_progress: "In progress", cancelled: "Cancelled",
   pending: "Waiting", approved: "Approved", rejected: "Rejected", suspended: "Suspended", accepted: "Accepted", withdrawn: "Withdrawn",

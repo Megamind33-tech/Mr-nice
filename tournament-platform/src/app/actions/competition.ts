@@ -56,7 +56,7 @@ export async function decideRegistration(slug: string, regId: string, to: Status
         : to === "ended" ? { status: to, endedAt: new Date() } : { status: to },
     ).where(eq(S.playerRegistrations.id, r.id));
   } catch { return; /* already approved elsewhere this season: the unique index refuses a second */ }
-  revalidatePath(`/org/${slug}/seasons/${r.seasonId}`);
+  revalidatePath(`/org/${slug}/seasons/${r.seasonId}`); revalidatePath(`/org/${slug}`, "layout");
 }
 
 /* ----------------------------------------------------------------------------- Edition status, fixtures and results */
@@ -101,7 +101,7 @@ export async function changeEdition(slug: string, editionId: string, to: StatusO
     }
     await db.update(S.competitionSeasons).set({ status: to }).where(eq(S.competitionSeasons.id, editionId));
   }
-  revalidatePath(`/org/${slug}/seasons/${x.e.seasonId}`); revalidatePath(`/competitions/${editionId}`);
+  revalidatePath(`/org/${slug}/seasons/${x.e.seasonId}`); revalidatePath(`/org/${slug}`, "layout"); revalidatePath(`/competitions/${editionId}`);
   return ok();
 }
 
@@ -143,7 +143,7 @@ export async function recordResult(slug: string, fixtureId: string, _p: FormStat
     }
     if (x.e.status === "scheduled") await tx.update(S.competitionSeasons).set({ status: "in_progress" }).where(eq(S.competitionSeasons.id, x.e.id));
   });
-  revalidatePath(`/competitions/${x.e.id}`); revalidatePath(`/org/${slug}/seasons/${x.e.seasonId}`);
+  revalidatePath(`/competitions/${x.e.id}`); revalidatePath(`/org/${slug}/seasons/${x.e.seasonId}`); revalidatePath(`/org/${slug}`, "layout");
   return ok();
 }
 
@@ -173,7 +173,7 @@ export async function updateRules(slug: string, editionId: string, _p: FormState
   const problems = validateRules(rules);
   if (problems.length) return { error: problems[0], values: rawValues(fd) };
   await x.db.update(S.competitionSeasons).set({ rules }).where(eq(S.competitionSeasons.id, editionId));
-  revalidatePath(`/org/${slug}/seasons/${x.e.seasonId}`); revalidatePath(`/competitions/${editionId}`);
+  revalidatePath(`/org/${slug}/seasons/${x.e.seasonId}`); revalidatePath(`/org/${slug}`, "layout"); revalidatePath(`/competitions/${editionId}`);
   return ok();
 }
 
@@ -197,7 +197,7 @@ export async function inviteMember(slug: string, _p: FormState, fd: FormData): P
   await db.insert(S.organizationInvites).values({ id: sha(token), organizationId: ctx.org.id, email: parsed.data.email, role: parsed.data.role, invitedBy: ctx.user.id, expiresAt: new Date(Date.now() + 14 * 864e5) });
   await sendEmail(parsed.data.email, `You're invited to help run ${ctx.org.name}`,
     `${ctx.user.email} invited you to join ${ctx.org.name} as ${parsed.data.role.replace("_", " ")}.\n\nAccept within 14 days: ${appUrl()}/invite/${token}\n\nSign in or create an account with this email address (${parsed.data.email}) to accept.`);
-  revalidatePath(`/org/${slug}/members`);
+  revalidatePath(`/org/${slug}/members`); revalidatePath(`/org/${slug}`, "layout");
   return ok();
 }
 
@@ -220,7 +220,7 @@ export async function revokeInvite(slug: string, inviteId: string) {
   const ctx = await orgFor(slug, "manage_members");
   if (!ctx) return;
   await (await getDb()).delete(S.organizationInvites).where(and(eq(S.organizationInvites.id, inviteId), eq(S.organizationInvites.organizationId, ctx.org.id)));
-  revalidatePath(`/org/${slug}/members`);
+  revalidatePath(`/org/${slug}/members`); revalidatePath(`/org/${slug}`, "layout");
 }
 
 /** Removes one role from a member. The last admin cannot be removed. */
@@ -234,5 +234,5 @@ export async function removeMember(slug: string, userId: string, role: string) {
     if (n <= 1) return;
   }
   await db.delete(S.organizationMembers).where(and(eq(S.organizationMembers.organizationId, ctx.org.id), eq(S.organizationMembers.userId, userId), eq(S.organizationMembers.role, role)));
-  revalidatePath(`/org/${slug}/members`);
+  revalidatePath(`/org/${slug}/members`); revalidatePath(`/org/${slug}`, "layout");
 }

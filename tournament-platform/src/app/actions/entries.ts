@@ -81,7 +81,7 @@ export async function decideAffiliation(slug: string, affiliationId: string, to:
   const [a] = await db.select().from(S.clubAffiliations).where(and(eq(S.clubAffiliations.id, affiliationId), eq(S.clubAffiliations.organizationId, ctx.org.id)));
   if (!a || !canTransition("affiliation", a.status as StatusOf<"affiliation">, to)) return;
   await db.update(S.clubAffiliations).set({ status: to, decidedBy: ctx.user.id, decidedAt: new Date() }).where(eq(S.clubAffiliations.id, a.id));
-  revalidatePath(`/org/${slug}/seasons/${a.seasonId}`);
+  revalidatePath(`/org/${slug}/seasons/${a.seasonId}`); revalidatePath(`/org/${slug}`, "layout");
 }
 
 /** Accepts or rejects an entry. Accepting needs an approved club and a free place. */
@@ -106,6 +106,6 @@ export async function decideEntry(slug: string, entryId: string, to: StatusOf<"e
     }
   }
   await db.update(S.competitionEntries).set({ status: to }).where(eq(S.competitionEntries.id, entryId));
-  revalidatePath(`/org/${slug}/seasons/${row.e.seasonId}`);
+  revalidatePath(`/org/${slug}/seasons/${row.e.seasonId}`); revalidatePath(`/org/${slug}`, "layout");
 }
 

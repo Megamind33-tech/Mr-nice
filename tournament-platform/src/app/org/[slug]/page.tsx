@@ -1,85 +1,73 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
-import { SiteHeader } from "@/components/site-header";
-import { Field } from "@/components/form-bits";
-import { ActionForm } from "@/components/manager-bits";
-import { Select } from "@/components/org-forms";
-import { AGE_GROUPS, FORMAT, GENDER, StatusButtons, StatusPill } from "@/components/org-bits";
-import { createCompetition, createSeason, setSeasonStatus } from "@/app/actions/org";
-import { getCompetitions, getSeasons, getSports, orgFor, ORG_KINDS } from "@/lib/org-data";
-import { nextStatuses, type StatusOf } from "@/lib/governance";
+import { ArrowRight, Building2, CalendarCheck, Goal, IdCard } from "lucide-react";
+import { btnGhost, btnLime, Empty, PageHead, Panel, Stat } from "@/components/workspace/ui";
+import { StatusTag } from "@/components/workspace/org-ui";
+import { FORMAT } from "@/components/org-bits";
+import { orgFor } from "@/lib/org-data";
+import { consoleCounts, currentSeason, seasonEditions, seasonStats, upcomingFixtures } from "@/lib/org-console";
 import { BRAND } from "@/lib/brand";
 
-export const metadata: Metadata = { title: `Organiser HQ | ${BRAND.name}` };
+export const metadata: Metadata = { title: `Association console | ${BRAND.name}` };
+const when = (d: Date | null) => d ? d.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Date to be set";
 
-export default function OrgPage({ params }: PageProps<"/org/[slug]">) {
-  return (
-    <div className="min-h-screen bg-white text-black"><SiteHeader />
-      <Suspense fallback={<p className="mx-auto max-w-6xl px-5 py-16 text-black/60">Loading your organisation...</p>}><Org params={params} /></Suspense>
-    </div>
-  );
-}
-
-async function Org({ params }: { params: Promise<{ slug: string }> }) {
-  await connection(); // private, live data: always render per request
+export default async function Overview({ params }: PageProps<"/org/[slug]">) {
+  await connection();
   const { slug } = await params;
   const ctx = await orgFor(slug, "view");
   if (!ctx) notFound();
-  const { org, can } = ctx;
-  const [seasons, comps, sports] = await Promise.all([getSeasons(org.id), getCompetitions(org.id), getSports()]);
-  const year = new Date().getFullYear();
+  const { org, can } = ctx, o = `/org/${slug}`;
+  const [season, counts, upcoming] = await Promise.all([currentSeason(org.id), consoleCounts(org.id), upcomingFixtures(org.id)]);
+  const [stats, eds] = season ? await Promise.all([seasonStats(org.id, season.id), seasonEditions(org.id, season.id)]) : [null, []];
+  const todo: [number, string, string][] = ([
+    [counts.clubs, `club${counts.clubs === 1 ? "" : "s"} asking to join`, `${o}/approvals#clubs`],
+    [counts.entries, `competition entr${counts.entries === 1 ? "y" : "ies"} to decide`, `${o}/approvals#entries`],
+    [counts.players, `player registration${counts.players === 1 ? "" : "s"} to check`, `${o}/approvals#players`],
+    [can("confirm_results") ? counts.results : 0, `result${counts.results === 1 ? "" : "s"} to make official`, `${o}/results`],
+  ] as [number, string, string][]).filter(([n]) => n > 0);
 
   return (
-    <main className="mx-auto max-w-6xl px-5 py-12">
-      <p className="mk-h text-lg text-black">Organiser HQ · {ORG_KINDS[org.kind as keyof typeof ORG_KINDS] ?? org.kind}</p>
-      <div className="flex flex-wrap items-end justify-between gap-4"><h1 className="mk-h text-5xl md:text-6xl">{org.name}</h1>
-        <Link href={`/org/${slug}/members`} className="mk-h border border-black/50 px-5 py-2.5 text-lg hover:border-black hover:text-black">Members</Link>
-        <Link href={`/org/${slug}/production`} className="mk-h border border-black/50 px-5 py-2.5 text-lg hover:border-black hover:text-black">Match recording</Link></div>
-
-      <div className="mt-10 grid gap-8 lg:grid-cols-2">
-        <section className="border border-black/10 bg-[#f4f5ef] p-6">
-          <h2 className="mk-h text-3xl">Seasons</h2>
-          {seasons.length ? (
-            <ul className="mt-3 divide-y divide-black/10">{seasons.map((s) => (
-              <li key={s.id} className="grid gap-2 py-4">
-                <div className="flex flex-wrap items-center justify-between gap-2"><Link href={`/org/${slug}/seasons/${s.id}`} className="mk-h text-2xl hover:underline">{s.name}</Link><StatusPill status={s.status} /></div>
-                <p className="text-sm text-black/60">{s.startsOn} to {s.endsOn} · ages on {s.ageCutoffOn}</p>
-                {can("manage_seasons") && <StatusButtons next={nextStatuses("season", s.status as StatusOf<"season">)} act={(to) => setSeasonStatus.bind(null, slug, s.id, to as StatusOf<"season">)} />}
-              </li>))}</ul>
-          ) : <p className="mt-3 border border-dashed border-black/20 p-6 text-center text-black/60">No seasons yet. Add your first season below.</p>}
-          {can("manage_seasons") && <>
-            <h3 className="mk-h mt-6 text-2xl">Add a season</h3>
-            <ActionForm action={createSeason.bind(null, slug)} submit="Add season" className="mt-3 grid gap-4">
-              <Field label="Name" name="name" placeholder={`${year}/${String(year + 1).slice(2)}`} required />
-              <div className="grid gap-4 sm:grid-cols-2"><Field label="Starts" name="startsOn" type="date" required /><Field label="Ends" name="endsOn" type="date" required /></div>
-              <Field label="Age cutoff date" name="ageCutoffOn" type="date" required defaultValue={`${year}-01-01`} hint="Age groups such as U17 are measured on this date." />
-            </ActionForm></>}
-        </section>
-
-        <section className="border border-black/10 bg-[#f4f5ef] p-6">
-          <h2 className="mk-h text-3xl">Competitions</h2>
-          {comps.length ? (
-            <ul className="mt-3 divide-y divide-black/10">{comps.map(({ c, sport }) => (
-              <li key={c.id} className="py-4"><b>{c.name}</b>
-                <p className="text-sm text-black/60">{sport} · {FORMAT[c.format]} · {GENDER[c.gender]} · {c.ageGroup === "open" ? "Open age" : c.ageGroup}{c.tier ? ` · Division ${c.tier}` : ""}</p></li>))}</ul>
-          ) : <p className="mt-3 border border-dashed border-black/20 p-6 text-center text-black/60">No competitions yet. Add your leagues and cups below, then add them to a season.</p>}
-          {can("manage_competitions") && <>
-            <h3 className="mk-h mt-6 text-2xl">Add a competition</h3>
-            <ActionForm action={createCompetition.bind(null, slug)} submit="Add competition" className="mt-3 grid gap-4">
-              <Field label="Name" name="name" placeholder="Super League" required />
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Select label="Sport" name="sportId" required defaultValue={org.sportId ?? sports[0]?.id} options={sports.map((s) => [s.id, s.name])} />
-                <Select label="Format" name="format" required defaultValue="league" options={Object.entries(FORMAT)} />
-                <Select label="Who plays" name="gender" required defaultValue="men" options={Object.entries(GENDER)} />
-                <Select label="Age group" name="ageGroup" required defaultValue="open" options={AGE_GROUPS} />
-              </div>
-              <Field label="Division" name="tier" type="number" min="1" max="20" hint="1 for the top division. Leave empty for a cup." />
-            </ActionForm></>}
-        </section>
-      </div>
-    </main>
+    <>
+      <PageHead title={org.name} sub={season ? <span className="inline-flex flex-wrap items-center gap-2">Season {season.name} <StatusTag status={season.status} /> {season.startsOn} to {season.endsOn}</span> : "Set up your first season to start."}
+        actions={<>{season && <Link href={`${o}/seasons/${season.id}`} className={btnGhost}>Open season</Link>}<Link href={`${o}/approvals`} className={btnLime}>Approvals{counts.approvals ? ` (${counts.approvals})` : ""}</Link></>} />
+      {!season ? (
+        <Panel><Empty title="No seasons yet" body="A season holds your leagues and cups for one year: clubs join it, players are registered for it and fixtures are played in it." action={<Link href={`${o}/seasons`} className={btnLime}>Create a season</Link>} /></Panel>
+      ) : <>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat label="Member clubs" value={stats!.clubs} icon={Building2} hint={`approved for ${season.name}`} />
+          <Stat label="Registered players" value={stats!.players} icon={IdCard} hint={counts.players ? `${counts.players} waiting` : "none waiting"} />
+          <Stat label="Matches played" value={`${stats!.played}${stats!.total ? ` / ${stats!.total}` : ""}`} icon={CalendarCheck} hint={`in ${stats!.competitions} competition${stats!.competitions === 1 ? "" : "s"}`} />
+          <Stat label="Goals" value={stats!.goals} icon={Goal} hint={stats!.played ? `${(stats!.goals / stats!.played).toFixed(1)} a game` : "no results yet"} />
+        </div>
+        <div className="mt-6 grid gap-6 xl:grid-cols-[1.3fr_1fr]">
+          <div className="grid min-w-0 content-start gap-6">
+            <Panel title="Competitions this season" pad={false} action={<Link href={`${o}/seasons/${season.id}`} className="text-sm text-black/60 hover:text-black hover:underline">Manage</Link>}>
+              {eds.length ? <ul className="divide-y divide-black/5">{eds.map((e) => (
+                <li key={e.id} className="grid gap-2 px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-center">
+                  <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><Link href={`/competitions/${e.id}`} className="font-semibold hover:underline">{e.name}</Link><StatusTag status={e.status} /></div>
+                    <p className="text-xs text-black/55">{FORMAT[e.format]} · {e.teams}{e.maxTeams ? ` of ${e.maxTeams}` : ""} teams</p></div>
+                  <div className="flex items-center gap-2 text-xs text-black/60 sm:w-48">
+                    <div className="h-1.5 flex-1 rounded-full bg-black/5" role="img" aria-label={`${e.played} of ${e.total} matches played`}><div className="h-full rounded-full bg-[#14160f]" style={{ width: `${e.total ? (e.played / e.total) * 100 : 0}%` }} /></div>
+                    <span className="tabular-nums">{e.played}/{e.total}</span></div>
+                </li>))}</ul>
+                : <div className="p-4"><Empty title="No competitions in this season" body="Add your leagues and cups to the season, then open registration so clubs can enter." action={<Link href={`${o}/seasons/${season.id}`} className={btnGhost}>Add competitions</Link>} /></div>}
+            </Panel>
+            <Panel title="Coming up" pad={false}>
+              {upcoming.length ? <ul className="divide-y divide-black/5">{upcoming.map((f) => (
+                <li key={f.id}><Link href={`/competitions/${f.editionId}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2.5 text-sm hover:bg-black/[0.02]">
+                  <span className="w-36 text-xs text-black/55">{when(f.kickoffAt)}</span><span className="min-w-0 flex-1 font-medium">{f.home} v {f.away}</span><span className="text-xs text-black/50">{f.competition}{f.venue ? ` · ${f.venue}` : ""}</span></Link></li>))}</ul>
+                : <p className="px-4 py-6 text-center text-sm text-black/55">No dated fixtures ahead. Fixtures appear here once registration closes and kick-off times are set.</p>}
+            </Panel>
+          </div>
+          <Panel title="Needs your attention" pad={false} className="min-w-0 self-start">
+            {todo.length ? <ul className="divide-y divide-black/5">{todo.map(([n, t, href]) => (
+              <li key={href}><Link href={href} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-black/[0.02]"><span className="flex size-7 items-center justify-center rounded-full bg-amber-100 text-xs font-bold tabular-nums text-amber-900">{n}</span><span className="flex-1">{t}</span><ArrowRight className="size-4 text-black/40" /></Link></li>))}</ul>
+              : <p className="px-4 py-6 text-center text-sm text-black/55">All caught up. Nothing is waiting for a decision.</p>}
+          </Panel>
+        </div>
+      </>}
+    </>
   );
 }
