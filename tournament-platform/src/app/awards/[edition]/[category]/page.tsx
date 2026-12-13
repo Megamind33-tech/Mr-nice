@@ -63,7 +63,7 @@ async function View({ params }: { params: Promise<{ edition: string; category: s
 
           {(e.stage === "voting" || e.stage === "counting") && <>
             <h2 id="main" className="text-4xl" style={head}>{e.stage === "voting" ? (mine ? "Your vote is in" : "The finalists") : "Voting has closed"}</h2>
-            <p className="mt-2 max-w-xl" style={{ color: AW.mist }}>{e.stage === "voting" ? `One vote per account, and it can't be changed. Accounts can vote ${minAccountHours()} hours after they are created.` : "The fan votes are being combined with the jury's score."} {part.votes[c.id] ?? 0} votes cast.</p>
+            <p className="mt-2 max-w-xl" style={{ color: AW.mist }}>{e.stage === "voting" ? `One vote per account, and it can't be changed.${minAccountHours() > 0 ? ` Accounts can vote ${minAccountHours()} hours after they are created.` : ""}` : "The fan votes are being combined with the jury's score."} {part.votes[c.id] ?? 0} votes cast.</p>
             <div className="mt-8">{e.stage === "voting" && !user ? signIn : e.stage === "voting" && !mine ? (
               <AwForm action={castVote.bind(null, c.id)} submit="Cast my vote" pending="Voting..." saved="Your vote is in.">
                 <fieldset className="grid gap-3 sm:grid-cols-2"><legend className="sr-only">Finalists</legend>{fin.map((f) => (

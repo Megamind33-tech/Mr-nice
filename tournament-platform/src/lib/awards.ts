@@ -60,6 +60,6 @@ export function scoreFinalists<T extends { id: string; juryPoints: number }>(fin
 
 /** Accounts must be this old to vote, so a burst of new sign-ups can't swing a category. */
 export const minAccountHours = () => {
-  const n = Number(process.env.AWARDS_MIN_ACCOUNT_HOURS ?? "24");
-  return Number.isFinite(n) && n >= 0 ? n : 24;
+  const n = Number(process.env.AWARDS_MIN_ACCOUNT_HOURS ?? "0");
+  return Number.isFinite(n) && n >= 0 ? n : 0;
 };

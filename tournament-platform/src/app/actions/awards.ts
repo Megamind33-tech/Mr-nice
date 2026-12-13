@@ -51,7 +51,7 @@ export async function castVote(categoryId: string, _p: FormState, fd: FormData):
   const db = await getDb();
   const [u] = await db.select({ createdAt: S.users.createdAt }).from(S.users).where(eq(S.users.id, user.id));
   const hours = minAccountHours();
-  if (u && Date.now() - u.createdAt.getTime() < hours * 36e5) return { error: `Accounts can vote ${hours} hours after they are created. This stops a rush of new accounts deciding an award. Come back tomorrow.` };
+  if (hours > 0 && u && Date.now() - u.createdAt.getTime() < hours * 36e5) return { error: `Accounts can vote ${hours} hours after they are created. This stops a rush of new accounts deciding an award. Come back tomorrow.` };
   const [f] = await db.select().from(S.awardFinalists).where(and(eq(S.awardFinalists.id, str(fd, "finalist")), eq(S.awardFinalists.categoryId, categoryId)));
   if (!f) return { error: "Choose one of the finalists." };
   if (f.link?.startsWith("/players/")) {
