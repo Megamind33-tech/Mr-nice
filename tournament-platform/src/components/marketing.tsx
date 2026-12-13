@@ -23,11 +23,11 @@ export function MkLogo({ className }: { className?: string }) {
 type Item = { t: string; d: string; href: string };
 const MENUS: { label: string; items: Item[] }[] = [
   { label: "Products", items: [
-    { t: "Club websites", d: "A free site for every club", href: "/#websites" },
-    { t: "Shop, tickets and donations", d: "Sell kits, matchdays and support", href: "/#sell" },
+    { t: "Club websites", d: "A free site for every club", href: "/#clubs" },
+    { t: "Shop, tickets and donations", d: "Sell kits, matchdays and support", href: "/#clubs" },
     { t: "Live matches", d: "Stream to YouTube and Facebook", href: "/live" },
     { t: "Player market", d: "Video-backed player profiles", href: "/players" },
-    { t: "Team HQ", d: "Squad, training and nutrition", href: "/#teamhq" },
+    { t: "Team HQ", d: "Squad, training and nutrition", href: "/#clubs" },
     { t: "Transfer market", d: "Offers, counter-offers and player consent", href: "/transfers" },
     { t: "Marketplace", d: "Merch, services and second-hand gear", href: "/market" },
     { t: "Agents and scouts", d: "Licensed agents and scouting reports", href: "/agencies/register" },
@@ -47,10 +47,11 @@ const MENUS: { label: string; items: Item[] }[] = [
     { t: "All clubs", d: "Every registered club", href: "/clubs" },
     { t: "Top players", d: "Ranked by verified results", href: "/players" },
     { t: "Live now", d: "Matches being played", href: "/live" },
+    { t: "GSN Awards", d: "Nominate and vote for the year's best", href: "/awards" },
   ] },
   { label: "Company", items: [
-    { t: "Pricing", d: "Free to start, Premium to grow", href: "/#pricing" },
-    { t: "Partners and sponsors", d: "Put your brand beside the clubs", href: "/#partners" },
+    { t: "Pricing", d: "Free to start, Premium to grow", href: "/pricing" },
+    { t: "Partners and sponsors", d: "Put your brand beside the clubs", href: "/brands/register" },
   ] },
 ];
 
@@ -58,7 +59,7 @@ const CTA = "inline-flex items-center gap-2 rounded-xl bg-[#c9f53b] px-4 py-2.5 
 function Guest() {
   return (
     <>
-      <Link href="/register" className={CTA}>Register free <ArrowRight className="size-4" /></Link>
+      <Link href="/#join" className={CTA}>Join free <ArrowRight className="size-4" /></Link>
       <Link href="/login" aria-label="Sign in" className="flex size-10 items-center justify-center rounded-full bg-white text-black hover:bg-[#c9f53b]"><User className="size-5" /></Link>
     </>
   );
@@ -142,10 +143,10 @@ export function BtnPair({ a = "Find out more", ah = "/register", b = "Register f
 }
 
 const COLS: [string, [string, string][]][] = [
-  ["Products", [["Club websites", "/#websites"], ["Shop and tickets", "/#sell"], ["Live matches", "/live"], ["Player market", "/players"], ["Transfer market", "/transfers"], ["Marketplace", "/market"], ["Team HQ", "/#teamhq"]]],
+  ["Products", [["Club websites", "/#clubs"], ["Shop and tickets", "/#clubs"], ["Live matches", "/live"], ["Player market", "/players"], ["Transfer market", "/transfers"], ["Marketplace", "/market"], ["Team HQ", "/#clubs"]]],
   ["Competitions", [["Events", "/events"], ["Tournaments", "/tournaments"], ["Match library", "/matches"], ["Club ratings", "/clubs"], ["Run a tournament", "/tournaments/new"]]],
   ["Community", [["Videos", "/videos"], ["All clubs", "/clubs"], ["Top players", "/players"], ["Live now", "/live"]]],
-  ["Company", [["Pricing", "/#pricing"], ["Partners", "/#partners"], ["Register free", "/register"], ["Sign in", "/login"]]],
+  ["Company", [["Pricing", "/pricing"], ["Partners", "/brands/register"], ["GSN Awards", "/awards"], ["Join free", "/#join"], ["Sign in", "/login"]]],
 ];
 
 export function MkFooter() {

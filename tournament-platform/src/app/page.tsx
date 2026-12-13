@@ -2,217 +2,214 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Play, BadgeCheck, ShieldCheck, Check, Ticket, Shirt, HeartHandshake, Radio } from "lucide-react";
+import { ArrowRight, Award, BadgeCheck, Building2, Coins, Heart, Megaphone, Radio, ShieldCheck, Trophy, UserRound, Users } from "lucide-react";
+import { sql } from "drizzle-orm";
+import { getDb, schema as S } from "@/db";
 import { BRAND } from "@/lib/brand";
 import { PlayerTile } from "@/components/player-tile";
 import { getLeaderboard } from "@/lib/data";
-import { MkHeader, MkFooter, Feature, BtnPair } from "@/components/marketing";
+import { getLiveFeed } from "@/lib/site-data";
+import { currentEdition } from "@/lib/awards-server";
+import { STAGE_LABEL } from "@/lib/awards";
+import { MkHeader, MkFooter } from "@/components/marketing";
 
-import dust from "../../public/img/dust-pitch.jpg";
-import training from "../../public/img/training.jpg";
 import team from "../../public/img/team.jpg";
 import girl from "../../public/img/girl-ball.jpg";
 import womens from "../../public/img/womens-match.jpg";
-import ghana from "../../public/img/player-ghana.jpg";
-
 import fans from "../../public/img/crowd-10463656.jpg";
+import dust from "../../public/img/dust-pitch.jpg";
 
 const Mk = ({ children }: { children: React.ReactNode }) => <span className="mk-mark">{children}</span>;
 
-function Section({ id, title, sub, children, image, alt, flip }: { id: string; title: React.ReactNode; sub: string; children: React.ReactNode; image: typeof team; alt: string; flip?: boolean }) {
-  return (
-    <section id={id} className="mx-auto grid max-w-[90rem] items-center gap-10 px-5 py-20 lg:grid-cols-2 lg:gap-16">
-      <div className={flip ? "lg:order-2" : ""}>
-        <h2 className="mk-h text-5xl md:text-6xl">{title}</h2>
-        <p className="mt-6 max-w-md text-xl text-black/50">{sub}</p>
-        <div className="mt-10 max-w-xl">{children}</div>
-      </div>
-      <div className={`relative aspect-[4/3] overflow-hidden rounded-[2rem] ${flip ? "lg:order-1" : ""}`}>
-        <Image src={image} alt={alt} fill sizes="(min-width:1024px) 45vw, 100vw" className="object-cover object-[50%_40%]" />
-      </div>
-    </section>
-  );
-}
-
-function MarketPreview() {
-  const pos = ["MID", "FWD", "WNG", "DEF"]; const imgs = [ghana, girl, dust, training];
-  return (
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-      {imgs.map((im, k) => (
-        <div key={k} className="overflow-hidden rounded-2xl bg-[#17171a]">
-          <div className="relative h-64">
-            <Image src={im} alt="Stock photo showing the layout of a market player card" fill sizes="(min-width:1024px) 300px, 50vw" className="object-cover" />
-            <span className="absolute inset-0 m-auto flex size-14 items-center justify-center rounded-full bg-[#c9f53b] text-black"><Play className="size-6 translate-x-0.5 fill-current" /></span>
-            <span className="absolute left-3 top-3 flex items-center gap-1 rounded-full bg-[#c9f53b] px-2.5 py-1 text-xs font-semibold text-black"><BadgeCheck className="size-3.5" />Video verified</span>
-          </div>
-          <div className="p-4"><div className="text-lg font-semibold">Player name</div><div className="text-sm text-white/55">Club name · Position {pos[k]}</div></div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-async function TopPlayers() {
-  await connection(); // live data: render per request, not at build time
-  const top = (await getLeaderboard({ limit: 4 })).filter((p) => p.points > 0);
-  if (top.length === 0) return <><MarketPreview /><p className="mt-4 text-xs text-white/45">Layout preview. Real players appear here as clubs post verified results.</p></>;
-  return <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{top.map((p, i) => <PlayerTile key={p.id} p={p} rank={i + 1} />)}</div>;
-}
-
-const tilt = (d: number) => ({ transform: `rotate(${d}deg)` });
+/**
+ * The home page has one job: turn a visitor into a member of the network. Everyone picks the door that fits them
+ * and joins free in one step. Every number shown is live; nothing is a placeholder.
+ */
+const DOORS = [
+  { who: "I'm a fan", get: "Join your club's Stand, vote in the GSN Awards, watch clips and back players.", href: "/signup?next=/me", cta: "Join as a fan", icon: Heart },
+  { who: "I play", get: "Claim your profile, build a channel with video proof and get seen by clubs.", href: "/signup?next=/player", cta: "Join as a player", icon: UserRound },
+  { who: "I run a club", get: "A free website with a shop, tickets, memberships and payouts. Live today.", href: "/register", cta: "Register your club", icon: Building2 },
+  { who: "I organise competitions", get: "Seasons, leagues, cups, fixtures and official results for your association.", href: "/organisers/register", cta: "Register as an organiser", icon: Trophy },
+  { who: "I'm a brand", get: "Sponsor clubs, players and competitions, with proof of what your money did.", href: "/brands/register", cta: "Register your brand", icon: Megaphone },
+] as const;
 
 export default function Home() {
   return (
     <main className="mk bg-white text-black">
       <MkHeader />
 
-      {/* HERO */}
-      <section className="relative isolate overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 -z-10">
-          <div className="absolute left-[12%] top-0 h-full w-px bg-black/10" />
-          <div className="absolute left-0 right-0 top-[18%] h-px bg-black/10" />
-          <div className="absolute left-0 right-0 bottom-[22%] h-px bg-black/10" />
-          <div className="absolute -right-40 top-10 size-[44rem] rounded-full border border-black/10" />
-          <div className="absolute -left-32 bottom-0 size-[36rem] rounded-full border border-black/10" />
-        </div>
-        {/* floating cards */}
-        <div style={tilt(-5)} className="absolute left-6 top-16 hidden w-52 rounded-2xl bg-black p-4 text-white shadow-xl xl:block">
-          <div className="text-sm font-semibold">Club ratings</div>
-          <div className="mt-3 flex h-20 items-end gap-1.5">{[30, 45, 38, 60, 52, 78, 90].map((h, i) => <i key={i} style={{ height: `${h}%` }} className={`w-4 rounded-sm ${i % 2 ? "bg-purple-400" : "bg-[#c9f53b]"}`} />)}</div>
-          <div className="mt-2 text-[10px] text-white/50">Illustration</div>
-        </div>
-        <div style={tilt(4)} className="absolute right-8 top-10 hidden w-60 rounded-2xl border border-black/5 bg-white p-4 shadow-xl xl:block">
-          <div className="text-sm font-bold">Your Club FC</div>
-          <div className="mt-1 text-[11px] text-black/50">Next match · Saturday</div>
-          <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]"><div><b className="block">Opponent</b>To be announced</div><div><b className="block">Tickets</b>On sale</div></div>
-          <div className="mt-3 rounded-lg bg-black px-3 py-2 text-center text-[11px] font-semibold text-white">Buy tickets</div>
-        </div>
-        <div style={tilt(-3)} className="absolute bottom-24 left-10 hidden w-56 rounded-2xl bg-[#f4f5ef] p-4 shadow-lg xl:block">
-          <div className="text-sm font-semibold">Club shop</div>
-          {["Home shirt", "Away shirt", "Training top"].map((n) => <div key={n} className="mt-2 flex justify-between text-xs"><span>{n}</span><span className="text-black/45">Price</span></div>)}
-        </div>
-        <div style={tilt(4)} className="absolute bottom-20 right-10 hidden w-64 rounded-2xl bg-[#f4f5ef] p-4 shadow-lg xl:block">
-          <div className="flex flex-wrap gap-2">{["Tickets", "Shop", "Donations", "YouTube live", "Facebook live", "Newsletter"].map((c) => <span key={c} className="rounded-full bg-white px-3 py-1 text-xs font-medium shadow-sm">{c}</span>)}</div>
-        </div>
-
-        <div className="mx-auto max-w-4xl px-5 pb-24 pt-24 text-center">
-          <h1 className="mk-h text-5xl sm:text-7xl md:text-[5.5rem]">Football clubs,<br />run like the <Mk>pros</Mk></h1>
-          <p className="mx-auto mt-8 max-w-2xl text-lg text-black/55">Every club gets a free website with a shop, tickets and donations. Stream matches to YouTube and Facebook, put your best players in front of buyers with video proof, and play your way up through tournaments. Anywhere in the world.</p>
-          <div className="mt-12 flex items-center justify-center gap-10 text-center">
-            {[["Free", "website per club"], ["2 platforms", "YouTube + Facebook live"], ["Any club", "anywhere"]].map(([a, b]) => <div key={a}><div className="text-2xl font-bold">{a}</div><div className="text-sm text-black/50">{b}</div></div>)}
+      {/* HERO: the network, and the five doors into it */}
+      <section id="join" className="mx-auto max-w-[90rem] scroll-mt-20 px-5 pb-16 pt-14 md:pt-20">
+        <div className="grid items-end gap-8 lg:grid-cols-[1.2fr_1fr]">
+          <div>
+            <h1 className="mk-h text-5xl sm:text-7xl md:text-[5.5rem]">Football&apos;s home, for <Mk>everyone</Mk> in it</h1>
+            <p className="mt-6 max-w-2xl text-lg text-black/60 md:text-xl">{BRAND.name} connects fans, players, clubs, organisers and brands in one network. Fans keep their clubs alive, players get seen, clubs get paid. Joining is free, with no card needed.</p>
           </div>
-          <Link href="/register" className="mt-12 inline-flex items-center gap-3 rounded-xl bg-[#c9f53b] px-8 py-4 text-lg font-medium hover:bg-black hover:text-white">Register your club free <ArrowRight className="size-5" /></Link>
+          <Suspense fallback={<div className="h-24" />}><Pulse /></Suspense>
         </div>
+
+        <h2 className="sr-only">Choose how you join</h2>
+        <ul className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {DOORS.map((d, i) => { const Icon = d.icon; return (
+            <li key={d.who}>
+              <Link href={d.href} className={`group flex h-full flex-col rounded-[1.5rem] p-6 transition focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black ${i === 0 ? "bg-black text-white" : "bg-[#f4f5ef] hover:bg-[#ebeee2]"}`}>
+                <Icon className={`size-7 ${i === 0 ? "text-[#c9f53b]" : ""}`} aria-hidden />
+                <span className="mk-h mt-6 text-3xl">{d.who}</span>
+                <span className={`mt-3 flex-1 text-[15px] ${i === 0 ? "text-white/70" : "text-black/60"}`}>{d.get}</span>
+                <span className={`mt-6 inline-flex items-center gap-2 font-semibold ${i === 0 ? "text-[#c9f53b]" : ""}`}>{d.cta}<ArrowRight className="size-4 transition group-hover:translate-x-1" aria-hidden /></span>
+              </Link></li>); })}
+        </ul>
+        <p className="mt-4 text-sm text-black/50">Already a member? <Link href="/login" className="font-semibold text-black underline">Sign in</Link></p>
       </section>
 
-      {/* BLACK PANEL */}
-      <section className="px-4"><div className="mx-auto grid max-w-[90rem] gap-10 rounded-[2rem] bg-black p-8 text-white md:p-14 lg:grid-cols-2">
-        <h2 className="mk-h text-5xl md:text-6xl">The home of <span className="mk-lime">every club</span>, big or small</h2>
-        <div><h3 className="text-xl font-semibold">Grow faster with a smarter football platform</h3>
-          <p className="mt-5 max-w-lg text-white/65">Stop juggling WhatsApp groups, spreadsheets and paper. Your website, matchday income, player profiles, live streams and competitions live in one free account, and you pay only when you want a premium extra or enter a tournament.</p></div>
-      </div></section>
+      <Suspense fallback={null}><AwardsBand /></Suspense>
+      <Suspense fallback={null}><LiveNow /></Suspense>
 
-      <Section id="websites" title={<>A free <Mk>club website</Mk></>} sub="Register and your club is live. Choose a template, add your colours, news and squad." image={team} alt="A football team in striped shirts posing on a pitch">
-        <div className="grid grid-cols-2 gap-3">
-          <Feature icon={[0, 1, 2, 4, 6, 7, 8]}>A professional site on {BRAND.domain} the moment you register. No developer needed.</Feature>
-          <Feature icon={[1, 3, 4, 5, 7]}>Four designer templates, from stadium black to clean editorial, each in your club colours.</Feature>
-          <Feature icon={[0, 2, 4, 6, 8]}>Free advertising: every club site carries a small &ldquo;Powered by {BRAND.name}&rdquo; badge.</Feature>
-          <Feature icon={[0, 1, 2, 5, 8]}>Go Premium for your own domain, no branding and advanced tools.</Feature>
+      {/* FANS: the reason to join first */}
+      <section id="fans" className="px-4"><div className="mx-auto grid max-w-[90rem] gap-10 rounded-[2rem] bg-black p-8 text-white md:p-14 lg:grid-cols-2">
+        <div>
+          <h2 className="mk-h text-5xl md:text-6xl">Fans at the <span className="mk-lime">top</span> of the game</h2>
+          <p className="mt-6 max-w-lg text-lg text-white/65">Clubs survive when their fans stand behind them. On {BRAND.name} you don&apos;t just watch: you belong, you decide and you see where your money goes.</p>
+          <Link href="/signup?next=/me" className="mt-10 inline-flex items-center gap-3 rounded-xl bg-[#c9f53b] px-7 py-4 text-lg font-medium text-black hover:bg-white">Join as a fan, free <ArrowRight className="size-5" aria-hidden /></Link>
         </div>
-        <BtnPair a="See clubs" ah="/clubs" />
-      </Section>
-
-      <Section id="sell" flip title={<>Sell <Mk>kits, tickets</Mk> and take donations</>} sub="Your club earns on and off the pitch, straight from your own website." image={womens} alt="A women's football match in progress">
-        <div className="grid grid-cols-2 gap-3">
-          <Feature icon={[0, 3, 4, 5, 6, 8]}><Shirt className="mb-2 size-5" />Jerseys and merchandise with sizes and stock, ordered right from your shop.</Feature>
-          <Feature icon={[1, 4, 7, 3, 5]}><Ticket className="mb-2 size-5" />Matchday tickets with capacity limits so you never oversell.</Feature>
-          <Feature icon={[0, 4, 8, 2, 6]}><HeartHandshake className="mb-2 size-5" />Donation campaigns with a public total of what has been raised.</Feature>
-          <Feature icon={[3, 4, 5]}>Orders arrive as requests with your payment instructions. Online card payments come once a provider is connected.</Feature>
-        </div>
-        <BtnPair />
-      </Section>
-
-      {/* MARKET */}
-      <section id="market" className="px-4 py-10"><div className="mx-auto max-w-[90rem] rounded-[2rem] bg-black p-8 text-white md:p-14">
-        <div className="mb-10 grid items-end gap-6 lg:grid-cols-2">
-          <h2 className="mk-h text-5xl md:text-6xl">The <span className="mk-lime">player market</span> with video proof</h2>
-          <p className="text-lg text-white/60">Post results with match footage. Confirmed results build ratings, the best players rise to the top, and clubs that want to sign can watch the proof first.</p>
-        </div>
-        <Suspense fallback={<MarketPreview />}><TopPlayers /></Suspense>
-        <div className="mt-8 flex items-start gap-3 rounded-2xl bg-white/5 p-5 text-sm text-white/70"><ShieldCheck className="mt-0.5 size-5 shrink-0 text-[#c9f53b]" /><p><b className="text-white">Built for trust.</b> Footage is moderated and can be reported. Under-18 players need verified age and guardian consent before any video or listing goes public.</p></div>
-        <div className="mt-8 flex flex-wrap gap-3"><Link href="/players" className="rounded-xl bg-[#c9f53b] px-6 py-3 font-medium text-black">Explore the market</Link><Link href="/register" className="rounded-xl border border-white/30 px-6 py-3">List your players</Link></div>
-      </div></section>
-
-      <Section id="live" title={<>Go <Mk>live</Mk> to YouTube and Facebook</>} sub="Reach far more people than the touchline. Matchday, shown everywhere." image={fans} alt="A crowd of football fans watching a match from the stands">
-        <div className="grid grid-cols-2 gap-3">
-          <Feature icon={[1, 4, 7, 3, 5]}><Radio className="mb-2 size-5" />Add a live match, paste your YouTube or Facebook live link, and it plays on your site.</Feature>
-          <Feature icon={[0, 4, 8, 2, 6]}>Update the score during play. Watchers see it refresh without reloading.</Feature>
-          <Feature icon={[0, 1, 2, 3, 5]}>Every live match is listed on the platform live page for extra reach.</Feature>
-          <Feature icon={[2, 4, 6]}>Finished matches become results that feed your club rating.</Feature>
-        </div>
-        <BtnPair a="Watch live" ah="/live" />
-      </Section>
-
-      <Section id="tournaments" flip title={<>Tournaments <Mk>from local to international</Mk></>} sub="Registration is free. You pay a small entry fee only for the events you choose to play." image={dust} alt="Boys playing football on a dusty pitch">
-        <div className="grid grid-cols-2 gap-3">
-          <Feature icon={[0, 1, 2, 4, 7]}>Knockout cups with byes, and leagues with automatic fixtures and tables.</Feature>
-          <Feature icon={[0, 3, 6, 7, 8]}>Clubs enter, organisers confirm payment, and brackets build themselves.</Feature>
-          <Feature icon={[2, 4, 6, 0, 8]}>Club ratings move with every confirmed result, so strength is earned.</Feature>
-          <Feature icon={[1, 4, 7]}>Local cups, national finals, regional cups and international finals.</Feature>
-        </div>
-        <BtnPair a="Browse tournaments" ah="/tournaments" b="Run one" bh="/tournaments/new" />
-      </Section>
-
-      <Section id="teamhq" title={<>Team HQ for <Mk>coaches</Mk></>} sub="Squad, results, training and nutrition. Built for a coach with a phone and no assistant." image={training} alt="Players training on a pitch">
-        <div className="grid grid-cols-2 gap-3">
-          <Feature icon={[0, 1, 2, 3, 5, 6, 8]}>Squad and player profiles with photos, positions and shirt numbers.</Feature>
-          <Feature icon={[1, 4, 7, 0, 2]}>First team, women and academy sections in one account.</Feature>
-          <Feature icon={[0, 4, 8]}>Post results, confirm or dispute them, and keep records straight.</Feature>
-          <Feature icon={[3, 4, 5, 1, 7]}>A newsletter to your supporters, with unsubscribe built in.</Feature>
-        </div>
-        <BtnPair />
-      </Section>
-
-      {/* PRICING */}
-      <section id="pricing" className="mx-auto max-w-[90rem] px-5 py-20">
-        <h2 className="mk-h text-5xl md:text-6xl">Start <Mk>free</Mk>. Upgrade when you grow.</h2>
-        <div className="mt-12 grid gap-4 lg:grid-cols-3">
+        <ul className="grid gap-3 sm:grid-cols-2">
           {[
-            { n: "Free club", p: "Free", s: "forever", perks: [`Website on ${BRAND.domain}`, "Shop, tickets and donations", "Squad, results and news", "Player market listings", "Live match embeds"], dark: false },
-            { n: "Premium club", p: "Premium", s: "for clubs that want more", perks: ["Your own domain", "No platform branding", "Advanced tools", "Priority placement"], dark: true },
-            { n: "Tournament entry", p: "Per event", s: "pay when you play", perks: ["Local to international rounds", "Official results and rating points", "Fees set by each organiser"], dark: false },
-          ].map((t) => (
-            <div key={t.n} className={`rounded-[1.5rem] p-8 ${t.dark ? "bg-black text-white" : "bg-[#f4f5ef]"}`}>
-              <h3 className="text-lg font-semibold">{t.n}</h3>
-              <p className="mk-h mt-4 text-5xl">{t.p}</p><p className={t.dark ? "text-white/55" : "text-black/50"}>{t.s}</p>
-              <ul className="mt-8 space-y-3">{t.perks.map((x) => <li key={x} className="flex gap-2 text-[15px]"><Check className={`mt-0.5 size-4 shrink-0 ${t.dark ? "text-[#c9f53b]" : ""}`} />{x}</li>)}</ul>
-            </div>
-          ))}
+            { i: Users, t: "Join your club's Stand", b: "Get a member number that's yours for good. The first members are listed as founders." },
+            { i: BadgeCheck, t: "Vote on what fans decide", b: "Kits, songs, the club's charity, which project to fund next. Never who plays: that stays with the coaches." },
+            { i: Award, t: "Nominate and vote in the GSN Awards", b: "Players, clubs and moments of the year, chosen by fans with a jury." },
+            { i: Coins, t: "Pay with Grands", b: "Top up once, then pay for clips, passes and support with no payment fee and 5% off." },
+          ].map(({ i: Icon, t, b }) => <li key={t} className="rounded-2xl bg-white/5 p-5"><Icon className="size-6 text-[#c9f53b]" aria-hidden /><h3 className="mt-4 text-lg font-semibold">{t}</h3><p className="mt-2 text-sm text-white/60">{b}</p></li>)}
+        </ul>
+      </div></section>
+
+      {/* PLAYERS */}
+      <section id="players" className="mx-auto grid max-w-[90rem] items-center gap-10 px-5 py-20 lg:grid-cols-2 lg:gap-16">
+        <div>
+          <h2 className="mk-h text-5xl md:text-6xl">Get <Mk>seen</Mk>. Get signed. Get paid.</h2>
+          <p className="mt-6 max-w-lg text-lg text-black/60">Claim your profile, post your clips and let results with video do the talking. Clubs find you, fans follow you, and bonuses reach you directly.</p>
+          <ul className="mt-8 grid max-w-xl gap-3 text-[15px]">
+            {["A profile and channel, ranked by confirmed results", "Clubs approach free agents directly, with your consent", "Bonuses and fan support paid out to you", "Under-18s stay protected: guardian consent before anything goes public"].map((x) => <li key={x} className="flex gap-3"><BadgeCheck className="mt-0.5 size-5 shrink-0" aria-hidden />{x}</li>)}
+          </ul>
+          <Link href="/signup?next=/player" className="mt-10 inline-flex items-center gap-3 rounded-xl bg-black px-7 py-4 text-lg font-medium text-white hover:bg-[#c9f53b] hover:text-black">Join as a player <ArrowRight className="size-5" aria-hidden /></Link>
         </div>
-        <p className="mt-5 text-sm text-black/45">Premium pricing and tournament fees will be confirmed before launch.</p>
+        <div className="relative aspect-[4/3] overflow-hidden rounded-[2rem]"><Image src={girl} alt="A young player with a football" fill sizes="(min-width:1024px) 45vw, 100vw" className="object-cover object-[50%_35%]" /></div>
       </section>
 
-      {/* PARTNERS */}
-      <section id="partners" className="mx-auto max-w-[90rem] px-5 pb-20">
-        <h2 className="mk-h text-4xl md:text-5xl">Partners and <Mk>sponsors</Mk></h2>
-        <p className="mt-4 max-w-xl text-black/50">Put your brand beside the clubs, players and communities who make football what it is.</p>
-        <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {["Title partner", "Official partner", "Nutrition partner", "Payments partner", "Kit partner"].map((t) => <div key={t} className="flex h-32 items-center justify-center rounded-2xl border border-dashed border-black/20 text-center font-semibold">{t}<br /><span className="text-xs font-normal text-black/45">Available</span></div>)}
+      <Suspense fallback={null}><TopPlayers /></Suspense>
+
+      {/* CLUBS */}
+      <section id="clubs" className="mx-auto grid max-w-[90rem] items-center gap-10 px-5 py-20 lg:grid-cols-2 lg:gap-16">
+        <div className="relative aspect-[4/3] overflow-hidden rounded-[2rem] lg:order-1"><Image src={team} alt="A football team posing on a pitch" fill sizes="(min-width:1024px) 45vw, 100vw" className="object-cover object-[50%_40%]" /></div>
+        <div className="lg:order-2">
+          <h2 className="mk-h text-5xl md:text-6xl">Your club, <Mk>funded by its fans</Mk></h2>
+          <p className="mt-6 max-w-lg text-lg text-black/60">Register and your club website is live straight away. Sell kits and tickets, run memberships and campaigns, stream matches, and get paid out through {BRAND.name}.</p>
+          <ul className="mt-8 grid max-w-xl gap-3 text-[15px]">
+            {["Free website with shop, tickets and donations", "The Stand: memberships, founders' wall and members' votes", "Campaigns where money is released on proof", "Squad, results, live matches and payouts in one place"].map((x) => <li key={x} className="flex gap-3"><BadgeCheck className="mt-0.5 size-5 shrink-0" aria-hidden />{x}</li>)}
+          </ul>
+          <Link href="/register" className="mt-10 inline-flex items-center gap-3 rounded-xl bg-[#c9f53b] px-7 py-4 text-lg font-medium hover:bg-black hover:text-white">Register your club free <ArrowRight className="size-5" aria-hidden /></Link>
         </div>
       </section>
 
-      {/* CTA */}
+      {/* ORGANISERS AND BRANDS */}
+      <section className="mx-auto grid max-w-[90rem] gap-4 px-5 pb-20 lg:grid-cols-2">
+        {[
+          { img: dust, t: "Organisers and associations", b: "Seasons, leagues and cups with fixtures, officials and official results that feed club and player ratings.", href: "/organisers/register", cta: "Register as an organiser" },
+          { img: womens, t: "Brands and sponsors", b: "Back clubs, players and competitions. See every activation and what your money paid for.", href: "/brands/register", cta: "Register your brand" },
+        ].map((x) => (
+          <article key={x.t} className="relative isolate overflow-hidden rounded-[2rem] p-8 text-white md:p-12">
+            <Image src={x.img} alt="" fill sizes="(min-width:1024px) 45vw, 100vw" className="-z-20 object-cover" /><div className="absolute inset-0 -z-10 bg-black/70" />
+            <h2 className="mk-h text-4xl md:text-5xl">{x.t}</h2><p className="mt-4 max-w-md text-white/75">{x.b}</p>
+            <Link href={x.href} className="mt-8 inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3 font-medium text-black hover:bg-[#c9f53b]">{x.cta}<ArrowRight className="size-4" aria-hidden /></Link>
+          </article>))}
+      </section>
+
+      {/* TRUST */}
+      <section className="mx-auto max-w-[90rem] px-5 pb-20">
+        <h2 className="mk-h text-4xl md:text-5xl">Built so fans can <Mk>trust it</Mk></h2>
+        <ul className="mt-8 grid gap-3 md:grid-cols-3">
+          {[
+            ["Money you can follow", "Payments count only when the provider confirms them. Campaign money is released on proof, and every receipt is kept."],
+            ["No betting, no tokens", "Grands have a fixed price and can't be traded. Predictions never carry money. Nothing here is a gamble."],
+            ["Young players protected", "Under-18s need guardian consent before their profile or video goes public, and fans can't message them directly."],
+          ].map(([t, b]) => <li key={t} className="rounded-2xl bg-[#f4f5ef] p-6"><ShieldCheck className="size-6" aria-hidden /><h3 className="mt-4 text-lg font-semibold">{t}</h3><p className="mt-2 text-[15px] text-black/60">{b}</p></li>)}
+        </ul>
+      </section>
+
+      {/* LAST CALL */}
       <section className="relative isolate mx-4 mb-4 overflow-hidden rounded-[2rem]">
         <Image src={fans} alt="" fill sizes="100vw" className="-z-20 object-cover" />
-        <div className="absolute inset-0 -z-10 bg-black/70" />
-        <div className="mx-auto max-w-4xl px-5 py-28 text-center text-white">
-          <h2 className="mk-h text-5xl md:text-7xl">Put your club on the <span className="mk-lime">map</span></h2>
-          <p className="mx-auto mt-5 max-w-xl text-lg text-white/75">Register free and your website goes live straight away. No contracts, no fees until you want more.</p>
-          <Link href="/register" className="mt-10 inline-flex items-center gap-3 rounded-xl bg-[#c9f53b] px-9 py-4 text-lg font-medium text-black hover:bg-white">Begin now <ArrowRight className="size-5" /></Link>
+        <div className="absolute inset-0 -z-10 bg-black/75" />
+        <div className="mx-auto max-w-4xl px-5 py-24 text-center text-white">
+          <h2 className="mk-h text-5xl md:text-7xl">Take your <span className="mk-lime">place</span></h2>
+          <p className="mx-auto mt-5 max-w-xl text-lg text-white/75">Free to join, whoever you are in the game. Pick your door and you&apos;re in.</p>
+          <Link href="#join" className="mt-10 inline-flex items-center gap-3 rounded-xl bg-[#c9f53b] px-9 py-4 text-lg font-medium text-black hover:bg-white">Choose how you join <ArrowRight className="size-5" aria-hidden /></Link>
         </div>
       </section>
 
       <MkFooter />
+
+      {/* Phone: the join action is always one tap away */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-black/10 bg-white/95 p-3 backdrop-blur sm:hidden">
+        <Link href="#join" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#c9f53b] text-base font-semibold text-black">Join {BRAND.name} free <ArrowRight className="size-4" aria-hidden /></Link>
+      </div>
+      <div className="h-20 sm:hidden" aria-hidden />
     </main>
+  );
+}
+
+/** Live figures from the network. A figure is shown only once it is above zero: no made-up numbers. */
+async function Pulse() {
+  await connection();
+  const db = await getDb();
+  const r = await db.execute(sql`select (select count(*) from ${S.clubs} where ${S.clubs.suspended} = false)::int as clubs,
+    (select count(*) from ${S.players} where ${S.players.userId} is not null)::int as players,
+    (select count(*) from ${S.matches} where ${S.matches.status} = 'confirmed')::int as matches,
+    (select count(*) from ${S.clubMembers} where ${S.clubMembers.status} = 'active')::int as members`);
+  const row = ((Array.isArray(r) ? r : (r as unknown as { rows: unknown[] }).rows) as Record<string, number>[])[0] ?? {};
+  const items = ([["clubs", "clubs"], ["players", "players with profiles"], ["members", "club members"], ["matches", "confirmed results"]] as const).filter(([k]) => Number(row[k]) > 0);
+  if (!items.length) return null;
+  return (
+    <dl className="grid grid-cols-2 gap-x-8 gap-y-5" aria-label="The network today">
+      {items.map(([k, label]) => <div key={k}><dt className="text-sm text-black/50">{label}</dt><dd className="mk-h text-4xl tabular-nums">{Number(row[k]).toLocaleString("en-US")}</dd></div>)}
+    </dl>
+  );
+}
+
+/** Shown only while the GSN Awards are taking nominations or votes, or have just announced winners. */
+async function AwardsBand() {
+  await connection();
+  const e = await currentEdition();
+  if (!e || !["nominations", "voting", "results"].includes(e.stage)) return null;
+  const cta = e.stage === "nominations" ? "Nominate now" : e.stage === "voting" ? "Vote now" : "See the winners";
+  return (
+    <section className="px-4 pb-6"><div className="mx-auto flex max-w-[90rem] flex-wrap items-center justify-between gap-6 rounded-[2rem] p-8 md:p-10" style={{ background: "#0b3a2c", color: "#f4efe2" }}>
+      <div><p className="font-semibold" style={{ color: "#d9ad4a" }}>{STAGE_LABEL[e.stage]}</p><h2 className="mk-h mt-1 text-4xl md:text-5xl">{e.name}</h2></div>
+      <Link href={`/awards/${e.slug}`} className="inline-flex min-h-12 items-center gap-2 px-6 text-lg font-bold" style={{ background: "#d9ad4a", color: "#072a20" }}>{cta}<ArrowRight className="size-5" aria-hidden /></Link>
+    </div></section>
+  );
+}
+
+async function LiveNow() {
+  await connection();
+  const live = await getLiveFeed("live", 4);
+  if (!live.length) return null;
+  return (
+    <section className="mx-auto max-w-[90rem] px-5 pb-16" aria-labelledby="live-now">
+      <h2 id="live-now" className="mk-h flex items-center gap-3 text-3xl"><Radio className="size-6 text-red-600" aria-hidden />Live now</h2>
+      <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{live.map(({ m, clubName, clubSlug }) => (
+        <li key={m.id}><Link href={`/clubs/${clubSlug}/live`} className="block rounded-2xl bg-[#f4f5ef] p-5 hover:bg-[#ebeee2]"><span className="text-sm text-black/50">{clubName}</span><span className="mt-1 block font-semibold">{m.title}</span><span className="text-sm text-black/60">v {m.opponent}</span></Link></li>))}</ul>
+    </section>
+  );
+}
+
+async function TopPlayers() {
+  await connection();
+  const top = (await getLeaderboard({ limit: 4 })).filter((p) => p.points > 0);
+  if (!top.length) return null;
+  return (
+    <section className="px-4 pb-6"><div className="mx-auto max-w-[90rem] rounded-[2rem] bg-black p-8 text-white md:p-14">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4"><h2 className="mk-h text-4xl md:text-5xl">Top players <span className="mk-lime">right now</span></h2><Link href="/players" className="font-semibold text-[#c9f53b] underline">See every player</Link></div>
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{top.map((p, i) => <PlayerTile key={p.id} p={p} rank={i + 1} />)}</div>
+    </div></section>
   );
 }

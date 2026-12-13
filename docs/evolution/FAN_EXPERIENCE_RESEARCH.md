@@ -187,3 +187,35 @@ Fan-funded goals (A2) builds on the campaigns and verification already in GSN an
   - no sideways scroll at phone width.
 
 Next: the open book (A4), fan-funded goals on top of campaigns (A2), then predictions and levels.
+
+## Built: GSN Awards (migration 0060)
+- **Its own site** at `/awards`, with its own look (night-pitch emerald, brass, ivory). It has a home page for the
+  current edition, a page per award, past winners at `/awards/winners`, and a link back to GSN.
+- **How an edition runs.** The panel runs it from `/admin/awards`, and stages only move forward: draft,
+  nominations, shortlisting, voting, counting, results.
+  - Fans nominate up to three people per award, each with a reason of at least 20 characters. Nominations of the
+    same person group together by GSN link or by name.
+  - The panel reads the grouped nominations and makes two to eight finalists per award. It can hide abusive
+    reasons. Voting can't open until every award has two finalists, and finalists are fixed once it does.
+- **Voting.**
+  - One vote per account per award, and it can't be changed.
+  - Accounts must be 24 hours old (`AWARDS_MIN_ACCOUNT_HOURS`). No one can vote for themselves.
+  - Votes are rate-limited.
+  - Tallies stay hidden until results; only the number of votes is shown.
+- **The winner** combines the fan share and the jury share (50/50 by default, set per edition). The calculation
+  is exact, ties are joint winners, and both shares are published with the result.
+- **Tests.** `tests/awards.test.ts` and `tests/e2e/awards.mjs`. In the end-to-end test, fans pick Ann 2–1 but the
+  jury picks Joe 3–1, so Joe wins with 54.1%.
+
+## Built: a home page that turns visitors into members
+- **The hero** says what GSN is for everyone, then shows five doors: fan, player, club, organiser and brand. Each
+  door states what you get and joins you free in one step.
+- **Live figures** (clubs, players with profiles, club members, confirmed results) appear only when above zero.
+- **Sections that appear on their own:** a GSN Awards band while nominations or voting are open or winners are
+  out, "Live now" when matches are live, and top players when there are rated players.
+- **Sections per audience** (fans first, then players, clubs, organisers and brands), then a trust section: money
+  you can follow, no betting or tokens, young players protected.
+- **On phones,** a "Join GSN free" bar stays at the bottom of the screen.
+- **Placeholders removed:** the fake player cards, the empty partner slots and unconfirmed pricing.
+- **The header** button is now "Join free" and leads to the doors. Dead anchor links were fixed, and GSN Awards
+  was added to the menu and footer.
