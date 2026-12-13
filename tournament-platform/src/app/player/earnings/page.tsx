@@ -37,7 +37,7 @@ export default async function EarningsPage() {
         {!comm.links.length ? <p className="text-sm text-black/60">Your club hasn&apos;t given you a shop link yet. With one, you earn a commission when fans buy through it.</p> : <>
           <ul className="grid gap-1 text-sm">{comm.links.map(({ l, club }) => <li key={l.id}><b>{club}</b>: share <span className="font-mono">{`/r/${l.code}`}</span> · {l.commissionBp / 100}% · {l.clicks} visit{l.clicks === 1 ? "" : "s"}{l.active ? "" : " · switched off"}</li>)}</ul>
           {comm.rows.length ? <div className="mt-3"><CommissionList rows={comm.rows} /></div> : <p className="mt-2 text-sm text-black/60">No sales through your links yet.</p>}
-          <p className="mt-2 text-xs text-black/55">Earned only on payments GSN confirms; pending until the refund window passes; your club pays you.</p></>}
+          <p className="mt-2 text-xs text-black/55">Earned only on payments GSN confirms; pending until the refund window passes; then your club pays you, through GSN or directly.</p></>}
       </Panel>
       <Panel title="How you get paid" className="mt-6">
         <ul className="grid gap-2 text-sm text-black/75">

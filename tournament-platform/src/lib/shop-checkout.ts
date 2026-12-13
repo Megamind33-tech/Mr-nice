@@ -53,6 +53,10 @@ export function commissionState(c: { status: string; holdUntil: Date }, now: Dat
   if (c.status === "pending" && now >= c.holdUntil) return "approved";
   return c.status as CommissionStatus;
 }
-export const holdUntil = (paidAt: Date) => new Date(paidAt.getTime() + REFUND_WINDOW_DAYS * 864e5);
+/** End of the refund window. A test-only override (PAYMENTS_TEST_MODE) shortens it so end-to-end tests can pass it. */
+export function holdUntil(paidAt: Date, env: Record<string, string | undefined> = typeof process === "undefined" ? {} : process.env) {
+  const s = env.PAYMENTS_TEST_MODE === "1" && env.COMMISSION_HOLD_SECONDS ? Number(env.COMMISSION_HOLD_SECONDS) : NaN;
+  return new Date(paidAt.getTime() + (Number.isFinite(s) && s >= 0 ? s * 1000 : REFUND_WINDOW_DAYS * 864e5));
+}
 
 export const isRefCode = (s: string) => /^[A-Z0-9]{6,12}$/.test(s);

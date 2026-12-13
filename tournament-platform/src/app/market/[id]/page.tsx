@@ -19,6 +19,13 @@ import { CONDITIONS, GEAR_CATEGORIES, SERVICE_CATEGORIES } from "@/lib/talent";
 import { listingPrice } from "@/components/talent-bits";
 import { supplierRatings } from "@/lib/procurement-data";
 import { BRAND } from "@/lib/brand";
+import { buyListing } from "@/app/actions/market-buy";
+import { ProviderPay } from "@/components/workspace/provider-pay";
+import { WsArea } from "@/components/workspace/forms";
+import { isAdminEmail } from "@/lib/admin";
+import { buyerCountry } from "@/lib/billing/server";
+import { providersFor } from "@/lib/billing/providers";
+import { buyableProblem } from "@/lib/procurement";
 
 export const metadata: Metadata = { title: `Marketplace | ${BRAND.name}` };
 
@@ -37,6 +44,9 @@ async function Body({ params }: { params: PageProps<"/market/[id]">["params"] })
   const rating = (await supplierRatings([l.sellerId])).get(l.sellerId);
   const [needs, asked] = club ? await Promise.all([openNeeds(club.id), askedSupplier(club.id, l.sellerId)]) : [[], []];
   const askable = needs.filter((n) => !asked.some((a) => a.needId === n.id));
+  const canBuy = user && !buyableProblem(l, user.id);
+  const country = canBuy ? await buyerCountry(undefined) : "";
+  const providers = canBuy ? await providersFor(country || null, l.currency, { includeSandbox: isAdminEmail(user.email) }) : [];
   const cats: Record<string, string> = l.kind === "service" ? SERVICE_CATEGORIES : GEAR_CATEGORIES;
   return (
       <main className="mx-auto grid max-w-5xl gap-8 px-5 py-10 lg:grid-cols-[1.5fr_1fr]">
@@ -56,7 +66,11 @@ async function Body({ params }: { params: PageProps<"/market/[id]">["params"] })
           {mine ? <p className="text-sm">This is your listing. <Link href="/me/listings" className="underline">Manage it and read messages</Link>.</p>
             : l.status !== "active" ? <p className="text-black/60">This listing is no longer available.</p>
             : !user ? <p className="text-black/70"><Link href={`/login?next=/market/${l.id}`} className="font-semibold underline">Sign in</Link> to message the seller.</p>
-            : <><h2 className="mk-h text-2xl">Message the seller</h2><div className="mt-3"><EnquiryForm action={sendMarketEnquiry.bind(null, l.id)} /></div>
+            : <>{canBuy && providers.length > 0 && <div className="mb-6 border-b border-black/10 pb-5"><h2 className="mk-h text-2xl">Buy through GSN</h2>
+                <p className="mb-3 mt-1 text-sm text-black/65">Pay {listingPrice(l)} now. The seller is told once the payment is confirmed, sends it, and you confirm it arrived. If it never comes, ask GSN for a refund from your billing page.</p>
+                <ProviderPay action={buyListing.bind(null, l.id)} providers={providers} country={country} submit={`Buy for ${listingPrice(l)}`}>
+                  <WsArea label="Collection or delivery" name="delivery" rows={2} required maxLength={500} hint="Where to send it, or how you'll collect it, and a phone number." /></ProviderPay></div>}
+              <h2 className="mk-h text-2xl">Message the seller</h2><div className="mt-3"><EnquiryForm action={sendMarketEnquiry.bind(null, l.id)} /></div>
               {club && <div className="mt-6 border-t border-black/10 pt-5"><h2 className="mk-h text-2xl">Ask for a quote</h2>
                 {askable.length ? <><p className="mb-3 text-sm text-black/65">For {club.name}. The price comes back to your needs page.</p><AskQuoteForm action={requestQuoteForListing.bind(null, l.id)} needs={askable} /></>
                   : <p className="mt-2 text-sm text-black/65">{needs.length ? "You already asked this seller for each open need." : "Post a need first, then ask this seller for a price."} <Link href="/dashboard/needs" className="underline">Your needs</Link></p>}</div>}</>}

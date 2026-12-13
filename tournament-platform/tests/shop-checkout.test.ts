@@ -33,3 +33,9 @@ test("commissions", () => {
   assert.equal(commissionState({ status: "pending", holdUntil: h }, new Date("2026-12-15T00:00:00Z")), "approved");
   assert.equal(commissionState({ status: "cancelled", holdUntil: h }, new Date("2026-12-20T00:00:00Z")), "cancelled");
 });
+
+test("the hold window can only be shortened in test mode", () => {
+  const t = new Date("2026-12-01T00:00:00Z");
+  assert.equal(holdUntil(t, { COMMISSION_HOLD_SECONDS: "5" }).getTime(), t.getTime() + 14 * 864e5);
+  assert.equal(holdUntil(t, { PAYMENTS_TEST_MODE: "1", COMMISSION_HOLD_SECONDS: "5" }).getTime(), t.getTime() + 5000);
+});

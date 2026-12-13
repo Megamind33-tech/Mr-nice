@@ -136,13 +136,13 @@ await step("a supply agreement: exclusivity needs a scope; both sides accept", a
   const refused = await club.getByText("Say what the exclusivity covers").waitFor({ timeout: 10000 }).then(() => true, () => false);
   f = formWith(club, "[name=scope]"); await f.locator("[name=exclusive]").check(); await f.locator("[name=scope]").fill("Away-match coach hire");
   await f.getByRole("button", { name: "Propose agreement" }).click(); await club.waitForURL(/\/agreements\/[0-9a-f-]{36}$/, { timeout: 15000 }); await settle(club);
-  const agUrl = club.url(); const terms = await club.locator("body").innerText();
+  const agUrl = club.url(); await club.getByText("Supply agreement between").first().waitFor({ timeout: 15000 }); const terms = await club.locator("body").innerText();
   for (const [p, name] of [[club, "Club Secretary"], [sup, "Bus Owner"]]) {
     await p.goto(agUrl); await settle(p);
     const a = formWith(p, "[name=signerName]"); await a.locator("[name=signerName]").fill(name); await a.locator("[name=agree]").check();
-    await a.locator("button[type=submit]").click(); await p.waitForTimeout(1500); await p.reload(); await settle(p);
+    await a.locator("button[type=submit]").click(); await p.locator("[name=signerName]").waitFor({ state: "detached", timeout: 15000 }).catch(() => {}); await p.reload(); await settle(p);
   }
-  check("a supply agreement: exclusivity needs a scope; both sides accept", refused && terms.includes("for Away-match coach hire only") && (await sup.locator("body").innerText()).includes("Accepted by all parties"), `refused ${refused}`);
+  check("a supply agreement: exclusivity needs a scope; both sides accept", refused && terms.includes("for Away-match coach hire only") && (await sup.locator("body").innerText()).includes("Accepted by all parties"), `refused ${refused} terms ${terms.includes("for Away-match coach hire only")} ${(await sup.locator("body").innerText()).replace(/\s+/g, " ").match(/Waiting for acceptance|Accepted by all parties|Declined/)?.[0]} ${(await sup.locator("body").innerText()).includes("already accepted")}`);
 });
 
 await step("375 px: the order page does not overflow", async () => {

@@ -38,3 +38,14 @@ test("exclusivity is opt-in, scoped and at most three years", () => {
   const terms = supplyTerms({ club: "A", supplier: "B", title: "Balls", value: "$10.00", startsOn: "2027-01-01", endsOn: "2027-12-31", exclusive: false, scope: "", extra: "" });
   assert.match(terms, /Exclusivity: none/);
 });
+
+import { buyableProblem, canMoveMarketOrder } from "../src/lib/procurement.ts";
+test("marketplace gear orders", () => {
+  const l = { kind: "gear", priceUnit: "fixed", priceMinor: 2000, status: "active", hidden: false, sellerId: "s" };
+  assert.equal(buyableProblem(l, "b"), null);
+  assert.match(buyableProblem(l, "s")!, /own/);
+  assert.match(buyableProblem({ ...l, kind: "service" }, "b")!, /Message/);
+  assert.match(buyableProblem({ ...l, status: "sold" }, "b")!, /no longer/);
+  assert.ok(canMoveMarketOrder("paid", "shipped", "seller") && !canMoveMarketOrder("paid", "shipped", "buyer"));
+  assert.ok(canMoveMarketOrder("shipped", "received", "buyer") && !canMoveMarketOrder("shipped", "received", "seller"));
+});

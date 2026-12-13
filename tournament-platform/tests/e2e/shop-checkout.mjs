@@ -20,6 +20,26 @@ async function signup(email) {
   const f = formWith(p, "[name=password]"); await f.locator("[name=email]").fill(email); await f.locator("[name=password]").fill("password123");
   await f.locator("button[type=submit]").click(); await p.waitForURL((u) => !u.pathname.startsWith("/signup"), { timeout: 20000 }); return p;
 }
+async function testPay(p, form, button) {
+  await form.locator('[name=provider][value="test"]').check(); await form.getByRole("button", { name: button }).click();
+  await p.waitForURL(/\/pay\/test\//, { timeout: 15000 }); await p.getByRole("button", { name: "Approve with mobile money" }).click(); await p.waitForURL(/\/billing\/return\//, { timeout: 15000 });
+}
+async function adminApproveRefund(match) {
+  const a = ok(await page()); await a.goto(`${B}/signup?next=/admin`);
+  const f = formWith(a, "[name=password]"); await f.locator("[name=email]").fill(process.env.E2E_ADMIN_EMAIL); await f.locator("[name=password]").fill("password123");
+  await f.locator("button[type=submit]").click(); await a.waitForURL((u) => !u.pathname.startsWith("/signup"), { timeout: 20000 }).catch(() => {});
+  if (a.url().includes("/signup")) { await a.goto(`${B}/login?next=/admin`); const g = formWith(a, "[name=password]"); await g.locator("[name=email]").fill(process.env.E2E_ADMIN_EMAIL); await g.locator("[name=password]").fill("password123"); await g.locator("button[type=submit]").click(); await a.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 20000 }); }
+  await a.goto(`${B}/admin/billing`); await settle(a);
+  const row = a.locator("#refunds li").filter({ hasText: match }).first();
+  await row.getByRole("button", { name: "Approve refund" }).click(); await row.waitFor({ state: "detached", timeout: 20000 });
+  await a.context().close();
+}
+async function askRefund(p, match) {
+  await p.goto(`${B}/billing`); await settle(p);
+  const row = p.locator("tr").filter({ hasText: match }).first();
+  await row.getByText("Ask for a refund").click(); await row.locator("[name=reason]").fill("Ordered the wrong size, please refund.");
+  await row.getByRole("button", { name: "Send request" }).click(); await p.getByText("Refund requested").first().waitFor({ timeout: 15000 });
+}
 const club = ok(await page());
 await club.goto(`${B}/register`);
 await club.fill("[name=clubName]", `Shop FC ${tag}`); await club.fill("[name=email]", `shopfc-${tag}@example.test`); await club.fill("[name=password]", "password123");
@@ -76,6 +96,34 @@ await step("the club sees the GSN payment and a pending 10% commission for the p
   await club.goto(`${B}/dashboard/shop-codes`); await settle(club); const t = await club.locator("main").innerText();
   check("the club sees the GSN payment and a pending 10% commission for the player", orders.includes("Paid through GSN") && orders.includes("$4.50 code discount")
     && t.includes("1 visit · 1 paid order") && t.includes("$4.05") && t.includes("Pending: refund window open") && (await club.getByRole("button", { name: "Mark paid" }).count()) === 0 && t.includes("Used 1 of 1"), "");
+});
+
+
+let order2 = "";
+await step("a second order through the link is refunded: order cancelled, commission cancelled", async () => {
+  await fan.setViewportSize({ width: 1280, height: 900 });
+  at = "shop"; await fan.goto(shopUrl); await settle(fan);
+  await fan.locator("a").filter({ hasText: shirt }).first().click(); await fan.waitForURL(/\/shop\/[0-9a-f-]{36}$/); await settle(fan);
+  at = "form"; const f = formWith(fan, "[name=promo]"); await f.locator("[name=name]").fill("Fan One"); await f.locator("[name=email]").fill(`fan-${tag}@example.test`);
+  await f.locator("button").last().click(); await fan.waitForURL(/\/order\/[0-9a-f-]{36}$/, { timeout: 15000 }); await fan.getByRole("heading", { name: "Pay online through GSN" }).waitFor({ timeout: 15000 });
+  order2 = fan.url(); at = "pay"; await testPay(fan, formWith(fan, "[name=provider]"), /Pay \$45(\.00)?$/);
+  at = "ask"; await askRefund(fan, "$45.00");
+  at = "admin"; await adminApproveRefund("$45.00");
+  await fan.goto(order2); await settle(fan); const o = await fan.locator("body").innerText();
+  await club.goto(`${B}/dashboard/shop-codes`); await settle(club); const t = await club.locator("main").innerText();
+  check("a second order through the link is refunded: order cancelled, commission cancelled", o.includes("Cancelled") && t.includes("Cancelled (refunded)") && t.includes("$4.50"), "");
+});
+
+await step("after the refund window the club pays the first commission through GSN", async () => {
+  const hold = Number(process.env.COMMISSION_HOLD_SECONDS ?? "0");
+  if (!hold) throw new Error("run with COMMISSION_HOLD_SECONDS");
+  await club.waitForTimeout(hold * 1000 + 1000);
+  await club.goto(`${B}/dashboard/shop-codes`); await settle(club);
+  const before = await club.locator("main").innerText();
+  const li = club.locator("li").filter({ hasText: "Approved: due to the player" }).first();
+  await testPay(club, li.locator("form").filter({ has: club.locator("[name=provider]") }).first(), "Pay through GSN");
+  await club.goto(`${B}/dashboard/shop-codes`); await settle(club); const t = await club.locator("main").innerText();
+  check("after the refund window the club pays the first commission through GSN", before.includes("Approved: due to the player") && t.includes("Paid through GSN") && !t.includes("Approved: due to the player"), "");
 });
 
 await step("375 px: order page and codes page do not overflow", async () => {

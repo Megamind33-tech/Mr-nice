@@ -347,6 +347,14 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
         await tx.update(S.videoPasses).set({ status: "paid", paymentId: pay.id, startsAt: w.start, endsAt: w.end }).where(eq(S.videoPasses.id, vp.id));
       }
     }
+    if (pay.sourceType === "market_order" && pay.sourceId) {
+      // Second-hand gear: the order becomes paid and the listing sold. A late payment after a cancel still records the money.
+      const [mo] = await tx.update(S.marketOrders).set({ status: "paid", paymentId: pay.id }).where(and(eq(S.marketOrders.id, pay.sourceId), inArray(S.marketOrders.status, ["pending", "cancelled"]))).returning();
+      if (mo) await tx.update(S.marketListings).set({ status: "sold" }).where(eq(S.marketListings.id, mo.listingId));
+    }
+    if (pay.sourceType === "commission" && pay.sourceId) {
+      await tx.update(S.commissions).set({ status: "paid", paidAt: now, payoutPaymentId: pay.id }).where(and(eq(S.commissions.id, pay.sourceId), eq(S.commissions.status, "pending")));
+    }
     if (pay.sourceType === "shop_order" && pay.sourceId) {
       // Club shop, club tickets and donations: only a still-requested order becomes paid, and it records the payment.
       const [o] = await tx.update(S.orders).set({ status: "paid", paymentId: pay.id }).where(and(eq(S.orders.id, pay.sourceId), eq(S.orders.status, "requested"))).returning();
@@ -374,6 +382,20 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
       for (const u of await brandMemberIds(o.brandId)) await notifyUser(u, { kind: "billing", title: `Sponsorship payment confirmed: ${amt}`, body: o.title, href: `/billing/receipts/${result.pay.id}` });
       for (const u of await recipientsOf(o)) await notifyUser(u, { kind: "offer", title: `Sponsorship payment received: ${amt}`, body: `${o.title}. GSN's programme fee and the provider's fee come off before payout.`, href: `/offers/${o.id}` });
     }
+    return true;
+  }
+  if (result.pay.sourceType === "market_order" && result.pay.sourceId) {
+    const [mo] = await (await getDb()).select().from(S.marketOrders).where(eq(S.marketOrders.id, result.pay.sourceId));
+    if (mo) {
+      const amt = formatMoney(result.pay.amountMinor, result.pay.currency);
+      await notifyUser(mo.buyerId, { kind: "billing", title: `Payment confirmed: ${amt}`, body: mo.title, href: "/me/purchases" });
+      await notifyUser(mo.sellerId, { kind: "market", title: `Sold through GSN: ${mo.title}`, body: `${amt}. Send it to the buyer and mark it sent.`, href: "/me/purchases" });
+    }
+    return true;
+  }
+  if (result.pay.sourceType === "commission" && result.pay.sourceId) {
+    const [c] = await (await getDb()).select({ u: S.players.userId, amt: S.commissions.amountMinor, cur: S.commissions.currency }).from(S.commissions).innerJoin(S.players, eq(S.players.id, S.commissions.playerId)).where(eq(S.commissions.id, result.pay.sourceId));
+    if (c?.u) await notifyUser(c.u, { kind: "billing", title: `Commission paid through GSN: ${formatMoney(c.amt, c.cur)}`, href: "/player/earnings" });
     return true;
   }
   if (result.pay.sourceType === "shop_order" && result.pay.sourceId) {
@@ -528,6 +550,12 @@ export async function decideRefund(adminId: string, refundId: string, approve: b
     // A fully refunded pay-per-view purchase no longer unlocks the video.
     if (full && r.pay.sourceType === "video_pass" && r.pay.sourceId) await tx.update(S.videoPasses).set({ status: "refunded" }).where(eq(S.videoPasses.id, r.pay.sourceId));
     if (full && r.pay.sourceType === "video_purchase" && r.pay.sourceId) await tx.update(S.videoPurchases).set({ status: "refunded" }).where(eq(S.videoPurchases.id, r.pay.sourceId));
+    if (full && r.pay.sourceType === "market_order" && r.pay.sourceId) {
+      // Refunded before it was sent: the item goes back on sale. Once sent, it stays sold.
+      const [mo] = await tx.update(S.marketOrders).set({ status: "refunded" }).where(eq(S.marketOrders.id, r.pay.sourceId)).returning();
+      if (mo && !mo.shippedAt) await tx.update(S.marketListings).set({ status: "active" }).where(and(eq(S.marketListings.id, mo.listingId), eq(S.marketListings.status, "sold")));
+    }
+    if (full && r.pay.sourceType === "commission" && r.pay.sourceId) await tx.update(S.commissions).set({ status: "pending", paidAt: null, payoutPaymentId: null }).where(eq(S.commissions.id, r.pay.sourceId));
     if (r.pay.sourceType === "shop_order" && r.pay.sourceId) {
       // Any refund cancels a commission still in its window; a full one cancels the order.
       await tx.update(S.commissions).set({ status: "cancelled" }).where(and(eq(S.commissions.orderId, r.pay.sourceId), inArray(S.commissions.status, ["pending", "approved"])));

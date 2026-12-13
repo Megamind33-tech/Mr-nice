@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { eq } from "drizzle-orm";
-import { savePromo, saveReferral, setPromoActive, setReferralActive } from "@/app/actions/shop";
+import { payCommission, savePromo, saveReferral, setPromoActive, setReferralActive } from "@/app/actions/shop";
 import { CommissionList } from "@/components/workspace/commission-list";
 import { ActButton, WsField, WsForm, WsSelect } from "@/components/workspace/forms";
 import { Empty, PageHead, Panel } from "@/components/workspace/ui";
@@ -11,6 +11,11 @@ import { requireClub } from "@/lib/guard";
 import { REFUND_WINDOW_DAYS } from "@/lib/shop-checkout";
 import { commissionsOfClub, promoCodesOf, referralLinksOf } from "@/lib/shop-checkout-data";
 import { BRAND } from "@/lib/brand";
+import { ProviderPay } from "@/components/workspace/provider-pay";
+import { getUser } from "@/lib/auth";
+import { isAdminEmail } from "@/lib/admin";
+import { buyerCountry } from "@/lib/billing/server";
+import { providersFor } from "@/lib/billing/providers";
 
 export const metadata: Metadata = { title: `Codes and referrals | ${BRAND.name}` };
 const APPLIES: Record<string, string> = { all: "Shop and tickets", product: "Shop only", ticket: "Tickets only" };
@@ -20,6 +25,10 @@ export default async function ShopCodes() {
   const club = await requireClub();
   const [codes, links, comms, players] = await Promise.all([promoCodesOf(club.id), referralLinksOf(club.id), commissionsOfClub(club.id),
     (await getDb()).select({ id: S.players.id, name: S.players.name }).from(S.players).where(eq(S.players.clubId, club.id)).orderBy(S.players.name)]);
+  const user = await getUser();
+  const country = await buyerCountry(undefined);
+  const providers = await providersFor(country || null, club.currency, { includeSandbox: isAdminEmail(user?.email ?? "") });
+  const pay = providers.length ? (id: string) => <ProviderPay action={payCommission.bind(null, id)} providers={providers} country={country} submit="Pay through GSN" /> : undefined;
   return (
     <>
       <PageHead title="Codes and referrals" sub="Discount codes for your shop and tickets, and shop links for your players. Fans can now pay orders online through GSN; codes and links work for orders paid either way, but commissions are only earned on payments GSN confirms." />
@@ -56,8 +65,8 @@ export default async function ShopCodes() {
       </div>
 
       <Panel title="Commissions" className="mt-6">
-        {!comms.length ? <p className="text-sm text-black/60">None yet. They appear when a fan pays through GSN after arriving through a player&apos;s link.</p> : <CommissionList rows={comms} club />}
-        <p className="mt-3 text-xs text-black/55">You pay commissions to your players yourself; marking one paid records it here and tells the player.</p>
+        {!comms.length ? <p className="text-sm text-black/60">None yet. They appear when a fan pays through GSN after arriving through a player&apos;s link.</p> : <CommissionList rows={comms} club pay={pay} />}
+        <p className="mt-3 text-xs text-black/55">Once the refund window has passed, pay a commission through GSN (it counts as paid when the provider confirms it), or record that you paid the player another way.</p>
       </Panel>
     </>
   );

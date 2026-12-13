@@ -23,7 +23,8 @@ Extends the club shop, club tickets and donations (`orders`). Additive migration
 ## Verified
 Unit 147 pass. E2E `tests/e2e/shop-checkout.mjs` all pass (link → shop, 10% code, $40.50 paid through test provider, code used up for the next buyer, other account can't pay, club sees GSN payment and a $4.05 pending commission, 375 px). Regressions: club tickets (heading text updated), campaigns, payments, procurement pass; 0 server errors.
 
-## Not done
-- Marketplace (person-to-person gear) purchases are still enquiry-based; only club-to-supplier purchases go through GSN (Phase 3).
-- The refund path for shop orders is covered in code but not by an end-to-end test.
-- Commission payouts happen outside GSN.
+## Follow-up (completed after Phase 5)
+- **Marketplace gear through GSN.** A fixed-price gear listing can be bought on its page ("Buy through GSN"): the buyer gives collection or delivery details and pays (purpose `marketplace`, beneficiary the seller). Only one buyer can be paying at a time (30-minute hold). On confirmation the order is paid and the listing sold; the seller marks it sent and the buyer confirms receipt (`/me/purchases`, "Marketplace orders"). A full refund before sending puts the item back on sale; after sending it stays sold. Table `market_orders`, migration `0051_market_orders`.
+- **Shop refunds tested end to end.** The fan asks for a refund on `/billing`, an admin approves it, the order shows Cancelled and the player's commission shows "Cancelled (refunded)".
+- **Commissions paid through GSN.** Once the refund window has passed, the club can pay a commission through GSN (new purpose `commission`, no GSN fee, beneficiary the player); it counts as paid when the provider confirms it, and both sides see "Paid through GSN". Recording a payment made another way still works and shows "Paid outside GSN". A full refund of that payment puts the commission back to approved. For end-to-end tests only, `COMMISSION_HOLD_SECONDS` shortens the window when `PAYMENTS_TEST_MODE=1`; it has no effect otherwise.
+- Verified: unit 152 pass; `tests/e2e/market-buy.mjs` and the extended `tests/e2e/shop-checkout.mjs` all pass; payments, club tickets, procurement (a flaky wait fixed), supply, ads and sponsorship payments pass with 0 server errors.

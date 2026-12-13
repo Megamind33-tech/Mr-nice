@@ -1303,7 +1303,7 @@ export const billingPayments = pgTable("billing_payments", {
   checks: integer("checks").notNull().default(0),
 }, (t) => [
   check("billing_payments_status_chk", sql`${t.status} in ('initiated','succeeded','failed','refunded','partially_refunded','abandoned')`),
-  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience','access_fund','media')`),
+  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience','access_fund','media','commission')`),
   check("billing_payments_payout_chk", sql`${t.payoutStatus} in ('not_applicable','pending','held_by_provider','settled')`),
   check("billing_payments_split_chk", sql`${t.commissionMinor} >= 0 and (${t.providerFeeMinor} is null or ${t.providerFeeMinor} >= 0)`),
   index("billing_payments_status_idx").on(t.status, t.createdAt),
@@ -2183,6 +2183,8 @@ export const commissions = pgTable("commissions", {
   status: text("status").notNull().default("pending"),
   holdUntil: timestamp("hold_until").notNull(),
   paidAt: timestamp("paid_at"),
+  /** The club's payment of this commission to the player through GSN, when paid that way. */
+  payoutPaymentId: uuid("payout_payment_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("commissions_order_uq").on(t.orderId),
@@ -2227,4 +2229,28 @@ export const adPlacements = pgTable("ad_placements", {
   uniqueIndex("ad_placements_campaign_club_uq").on(t.campaignId, t.clubId),
   index("ad_placements_club_idx").on(t.clubId, t.status),
   check("ad_placements_status_chk", sql`${t.status} in ('invited','approved','declined','published','verified','proof_rejected','withdrawn')`),
+]);
+
+/** A buyer purchasing a fixed-price gear listing through GSN. The seller is paid out once the provider confirms. */
+export const marketOrders = pgTable("market_orders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  listingId: uuid("listing_id").notNull().references(() => marketListings.id, { onDelete: "cascade" }),
+  buyerId: uuid("buyer_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  sellerId: uuid("seller_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+  currency: text("currency").notNull(),
+  /** pending (waiting for payment) | paid | shipped | received | cancelled | refunded */
+  status: text("status").notNull().default("pending"),
+  delivery: text("delivery").notNull(),
+  paymentId: uuid("payment_id"),
+  shippedAt: timestamp("shipped_at"),
+  receivedAt: timestamp("received_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("market_orders_buyer_idx").on(t.buyerId, t.createdAt),
+  index("market_orders_seller_idx").on(t.sellerId, t.createdAt),
+  index("market_orders_listing_idx").on(t.listingId),
+  check("market_orders_status_chk", sql`${t.status} in ('pending','paid','shipped','received','cancelled','refunded')`),
+  check("market_orders_amount_chk", sql`${t.amountMinor} > 0`),
 ]);

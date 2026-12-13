@@ -119,3 +119,23 @@ export async function markCommissionPaid(id: string): Promise<FormState | void> 
   if (pl?.u) await notifyUser(pl.u, { kind: "billing", title: `${club.name} paid your commission`, href: "/player/earnings" });
   revalidatePath("/dashboard/shop-codes");
 }
+
+/** The club pays an approved commission to the player through GSN. It counts as paid once the provider confirms. */
+export async function payCommission(id: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const club = await requireClub();
+  const user = (await getUser())!;
+  const db = await getDb();
+  const [c] = await db.select().from(S.commissions).where(and(eq(S.commissions.id, id), eq(S.commissions.clubId, club.id)));
+  if (!c) return { error: "Commission not found." };
+  if (c.status !== "pending" || new Date() < c.holdUntil) return { error: "Only an approved commission (refund window passed) can be paid." };
+  const open = await db.select({ at: S.billingPayments.createdAt }).from(S.billingPayments)
+    .where(and(eq(S.billingPayments.sourceType, "commission"), eq(S.billingPayments.sourceId, c.id), eq(S.billingPayments.status, "pending")));
+  if (open.some((p) => Date.now() - p.at.getTime() < 30 * 6e4)) return { error: "A payment for this commission is already waiting for the provider." };
+  const country = await buyerCountry(str(fd, "country") || undefined);
+  const provider = (await providersFor(country || null, c.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === fd.get("provider"));
+  if (!provider) return { error: "Choose a way to pay that works for this currency." };
+  const res = await createPayment({ purpose: "commission", userId: user.id, email: user.email, owner: { type: "club", id: club.id }, beneficiary: { type: "player", id: c.playerId },
+    source: { type: "commission", id: c.id }, amountMinor: c.amountMinor, currency: c.currency, description: "Referral commission", provider, baseUrl: await origin(), auditData: { commission: c.id } });
+  if ("error" in res) return { error: res.error };
+  redirect(res.redirect);
+}

@@ -72,3 +72,21 @@ export function supplyTerms(v: { club: string; supplier: string; title: string; 
     v.extra.trim() ? `Also agreed: ${v.extra.trim()}` : "",
   ].filter(Boolean).join("\n\n");
 }
+
+/** Person-to-person gear sales through GSN. */
+export const MARKET_ORDER_STATUS = {
+  pending: "Waiting for payment", paid: "Paid: seller to send", shipped: "Sent: waiting for the buyer", received: "Received",
+  cancelled: "Cancelled", refunded: "Refunded",
+} as const;
+export type MarketOrderStatus = keyof typeof MARKET_ORDER_STATUS;
+export function canMoveMarketOrder(from: string, to: string, side: "buyer" | "seller") {
+  if (side === "seller") return from === "paid" && to === "shipped";
+  return (from === "shipped" && to === "received") || (from === "pending" && to === "cancelled");
+}
+/** Only a fixed-price gear listing that is active, priced and not the buyer's own can be bought through GSN. */
+export function buyableProblem(l: { kind: string; priceUnit: string; priceMinor: number | null; status: string; hidden: boolean; sellerId: string }, buyerId: string) {
+  if (l.sellerId === buyerId) return "This is your own listing.";
+  if (l.kind !== "gear" || l.priceUnit !== "fixed" || !l.priceMinor) return "This listing can't be bought online. Message the seller.";
+  if (l.hidden || l.status !== "active") return "This listing is no longer available.";
+  return null;
+}
