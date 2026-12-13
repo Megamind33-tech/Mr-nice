@@ -13,7 +13,6 @@ const page = async (w = 1280) => { const p = await (await browser.newContext({ v
 const settle = (p) => p.waitForLoadState("networkidle");
 const formWith = (p, sel) => p.locator("form").filter({ has: p.locator(sel) }).first();
 const body = async (p) => (await p.locator("body").innerText()).replace(/\s+/g, " ");
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const club = await page();
 const clubName = `Opp FC ${tag}`;

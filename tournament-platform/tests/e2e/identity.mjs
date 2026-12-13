@@ -109,6 +109,15 @@ await step("the professional side can search by ID; a fan cannot", async () => {
   check("the professional side can search by ID; a fan cannot", found.includes(clubName) && found.includes(`ending ${ID1.slice(-4)}`) && none && refused, `none ${none} refused ${refused}`);
 });
 
+await step("phone width: squad, add-a-player and claim pages have no sideways scroll", async () => {
+  const over = [];
+  for (const [p, u] of [[club, "/dashboard/squad"], [agent, `/agency/${slug}/clients/new`], [agent, `/agency/${slug}/clients`]]) {
+    await p.goto(`${B}${u}`); await settle(p);
+    const d = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (d > 0) over.push(`${u} +${d}px`);
+  }
+  check("phone width: squad, add-a-player and claim pages have no sideways scroll", !over.length, over.join(", "));
+});
+
 await browser.close();
 console.log(failures ? `${failures} FAILED` : "ALL PASSED");
 process.exit(failures ? 1 : 0);

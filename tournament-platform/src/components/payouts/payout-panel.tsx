@@ -44,7 +44,7 @@ export async function PayoutPanel({ party, defaultCurrency, canEditAccounts = tr
               <WsField label={`Only when the balance is at least (${a.currency})`} name="minimum" inputMode="decimal" defaultValue={a.autoMinimumMinor ? String(a.autoMinimumMinor / minorPerMajor(a.currency)) : ""} placeholder="0" />
             </WsForm>}
           </div>))}
-        {!canEditAccounts ? <p className="text-sm text-black/65">{accts.length ? "" : "No payout account yet. "}Only the club&apos;s owner or an admin can add or change where the club is paid.</p> : <>
+        {!canEditAccounts ? <p className="text-sm text-black/65">{accts.length ? "" : "No payout account yet. "}{party.type === "club" ? "Only the club's owner or an admin can add or change where the club is paid." : "Only the account holder can add or change where this money is paid."}</p> : <>
         <h3 className="mb-2 font-semibold">{accts.length ? "Change or add an account" : "Add a payout account"}</h3>
         <WsForm action={savePayoutAccount.bind(null, party.type, party.id)} submit="Save account" saved="Saved. Payouts to it start in 24 hours.">
           <div className="grid gap-3 sm:grid-cols-2">

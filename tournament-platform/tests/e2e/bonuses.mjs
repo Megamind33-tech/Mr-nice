@@ -21,7 +21,6 @@ async function signup(p, email, next) {
 
 
 
-const admin = await phone();
 
 const club = await phone();
 await club.goto(`${B}/register`);
@@ -85,6 +84,15 @@ await step("the player sees the bonus and the money in their payouts hold", asyn
 await step("a treasurer opening the club studio's payouts page is sent to the money desk", async () => {
   await treas.goto(`${B}/dashboard/payouts`); await treas.waitForURL(/\/treasury$/, { timeout: 15000 });
   check("a treasurer opening the club studio's payouts page is sent to the money desk", (await treas.locator("[name=accountNumber]").count()) === 0);
+});
+
+await step("phone width: the money desk and bonuses have no sideways scroll", async () => {
+  const over = [];
+  for (const [p, u] of [[treas, "/treasury"], [treas, "/treasury/bonuses"], [club, "/dashboard/bonuses"], [ann, "/player/earnings"]]) {
+    await p.goto(`${B}${u}`); await settle(p);
+    const d = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (d > 0) over.push(`${u} +${d}px`);
+  }
+  check("phone width: the money desk and bonuses have no sideways scroll", !over.length, over.join(", "));
 });
 
 await browser.close();

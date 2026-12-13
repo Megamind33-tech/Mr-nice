@@ -27,6 +27,7 @@ export function fanNav(unread: number): NavGroup[] {
       { href: "/me/listings", label: "My listings", icon: "store" },
       { href: "/me/purchases", label: "Marketplace orders", icon: "receipt" },
       { href: "/me/payouts", label: "Payouts", icon: "wallet" },
+      { href: "/me/work", label: "Work for players", icon: "briefcase" },
       { href: "/me/quotes", label: "Quote requests", icon: "inbox" },
       { href: "/me/purchase-orders", label: "Orders to supply", icon: "receipt" },
       { href: "/billing", label: "Plans and billing", icon: "wallet" },

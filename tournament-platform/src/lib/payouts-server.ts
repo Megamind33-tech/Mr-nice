@@ -21,6 +21,10 @@ export async function partiesFor(userId: string) {
   if (club) out.push({ type: "club", id: club.club.id, name: club.club.name, href: club.role === "finance" ? "/treasury" : "/dashboard/payouts" });
   const [pl] = await db.select({ id: S.players.id, name: S.players.name }).from(S.players).where(eq(S.players.userId, userId));
   if (pl) out.push({ type: "player", id: pl.id, name: pl.name, href: "/me/payouts?party=player" });
+  // A finance manager on a player's own team sees that player's payouts and can pay out to the player's saved account.
+  const managed = await db.selectDistinct({ id: S.players.id, name: S.players.name }).from(S.playerTeamMembers).innerJoin(S.players, eq(S.players.id, S.playerTeamMembers.playerId))
+    .where(and(eq(S.playerTeamMembers.userId, userId), eq(S.playerTeamMembers.status, "active"), eq(S.playerTeamMembers.canMoney, true)));
+  for (const m of managed) if (m.id !== pl?.id) out.push({ type: "player", id: m.id, name: m.name, href: `/me/payouts?party=player&id=${m.id}` });
   out.push({ type: "seller", id: userId, name: "Your sales", href: "/me/payouts" });
   const orgs = await db.select({ id: S.organizations.id, name: S.organizations.name }).from(S.organizationMembers)
     .innerJoin(S.organizations, eq(S.organizations.id, S.organizationMembers.organizationId))
@@ -33,8 +37,12 @@ export async function canActFor(userId: string, party: Party) {
   return (await partiesFor(userId)).some((p) => p.type === party.type && p.id === party.id);
 }
 
-/** Where money is paid can be changed only by the club's owner or an admin, never by the treasurer who requests payouts. */
+/** Where money is paid can be changed only by the club's owner or an admin, or the player themself: never by a treasurer or manager who requests payouts. */
 export async function canChangeAccounts(userId: string, party: Party) {
+  if (party.type === "player") { // the player alone, never a manager on their team
+    const [p] = await (await getDb()).select({ u: S.players.userId }).from(S.players).where(eq(S.players.id, party.id));
+    return p?.u === userId;
+  }
   if (party.type !== "club") return canActFor(userId, party);
   return (await clubForUser(userId))?.club.id === party.id;
 }

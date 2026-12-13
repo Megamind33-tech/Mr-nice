@@ -11,6 +11,7 @@ import { getUser } from "@/lib/auth";
 import { appUrl } from "@/lib/email";
 import { requireClub } from "@/lib/guard";
 import { duplicateMessage, idColumns, idFromForm } from "@/lib/player-identity";
+import { teamAccess } from "@/lib/player-team-data";
 import type { FormState } from "./auth";
 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -66,14 +67,26 @@ export async function updateMyProfile(_p: FormState, fd: FormData): Promise<Form
 export async function saveChannel(_p: FormState, fd: FormData): Promise<FormState> {
   const user = await getUser();
   if (!user) redirect("/login");
-  const parsed = channelSchema.safeParse(Object.fromEntries(fd));
+  // Without a paid plan the form has no pinned-clip or social fields: absent means empty, not invalid.
+  const blank = Object.fromEntries(["headline", "bio", "photoKey", "pinnedClipId", ...Object.keys(SOCIAL_SITES)].map((k) => [k, ""]));
+  const parsed = channelSchema.safeParse({ ...blank, ...Object.fromEntries([...fd.entries()].filter(([k]) => k in blank)) });
   const values = Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
   if (!parsed.success) return { error: parsed.error.issues[0].message, values };
   const d = parsed.data;
   const db = await getDb();
-  const [me] = await db.select({ id: S.players.id }).from(S.players).where(eq(S.players.userId, user.id));
+  // A social media manager on the player's own team edits the channel for them; the player's own plan applies.
+  const forPlayer = String(fd.get("forPlayer") ?? "");
+  let me: { id: string } | undefined, planUser = user.id;
+  if (forPlayer) {
+    if (!/^[0-9a-f-]{36}$/.test(forPlayer) || !(await teamAccess(user.id, forPlayer)).channel) return { error: "The player has not given you access to their channel.", values };
+    const [p] = await db.select({ id: S.players.id, userId: S.players.userId }).from(S.players).where(eq(S.players.id, forPlayer));
+    if (!p?.userId) return { error: "The player has not given you access to their channel.", values };
+    me = { id: p.id }; planUser = p.userId;
+  } else {
+    [me] = await db.select({ id: S.players.id }).from(S.players).where(eq(S.players.userId, user.id));
+  }
   if (!me) return { error: "Claim your player profile first, using the link from your club." };
-  const plus = await hasFeature("user", user.id, "player.profile_plus");
+  const plus = await hasFeature("user", planUser, "player.profile_plus");
   const wantsPlus = Boolean(d.pinnedClipId) || (Object.keys(SOCIAL_SITES) as SocialSite[]).some((k) => d[k]);
   if (wantsPlus && !plus) return { error: "A pinned clip and social links come with Player Pro.", values };
   if (d.pinnedClipId) {
@@ -86,7 +99,7 @@ export async function saveChannel(_p: FormState, fd: FormData): Promise<FormStat
     headline: d.headline || null, bio: d.bio || null, social: Object.keys(social).length ? JSON.stringify(social) : null,
     pinnedClipId: d.pinnedClipId || null, ...(d.photoKey ? { photoKey: d.photoKey } : {}),
   }).where(eq(S.players.id, me.id));
-  revalidatePath(`/players/${me.id}`); revalidatePath("/player", "layout");
+  revalidatePath(`/players/${me.id}`); revalidatePath("/player", "layout"); if (forPlayer) revalidatePath(`/me/work/${me.id}`);
   return { values: { saved: String(Date.now()) } };
 }
 
