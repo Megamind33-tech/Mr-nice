@@ -366,6 +366,16 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
     }
     return true;
   }
+  if (result.pay.sourceType === "purchase_order" && result.pay.sourceId) {
+    // The supplier sees the confirmed amount; "paid" on the order is computed from confirmed payments only.
+    const [po] = await (await getDb()).select().from(S.purchaseOrders).where(eq(S.purchaseOrders.id, result.pay.sourceId));
+    if (po) {
+      const amt = formatMoney(result.pay.amountMinor, result.pay.currency);
+      await notifyUser(result.pay.userId, { kind: "billing", title: `Order payment confirmed: ${amt}`, body: po.title, href: `/billing/receipts/${result.pay.id}` });
+      await notifyUser(po.supplierId, { kind: "market", title: `Payment received for "${po.title}": ${amt}`, body: "GSN's fee and the provider's fee come off before payout.", href: `/po/${po.id}` });
+    }
+    return true;
+  }
   if (result.pay.sourceType === "video_pass") {
     const db2 = await getDb();
     const [vp] = await db2.select({ ends: S.videoPasses.endsAt, slug: S.clubs.slug, owner: S.clubs.ownerId }).from(S.videoPasses).innerJoin(S.clubs, eq(S.clubs.id, S.videoPasses.clubId)).where(eq(S.videoPasses.id, result.pay.sourceId!));

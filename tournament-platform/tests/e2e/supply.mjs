@@ -24,7 +24,7 @@ await formWith(club, "[name=clubName]").locator("button[type=submit]").click(); 
 
 const sup = await page();
 await sup.goto(`${B}/signup?next=/market/new`);
-{ const f = formWith(sup, "[name=password]"); await f.locator("[name=email]").fill(`bus-${tag}@example.test`); await f.locator("[name=password]").fill("password123"); await f.locator("button[type=submit]").click(); await sup.waitForURL(/\/market\/new/, { timeout: 20000 }); await settle(sup); }
+{ const f = formWith(sup, "[name=password]"); await f.locator("[name=email]").fill(`bus-${tag}@example.test`); await f.locator("[name=password]").fill("password123"); await f.locator("button[type=submit]").click(); await sup.waitForURL((u) => !u.pathname.startsWith("/signup"), { timeout: 20000 }); await sup.goto(`${B}/market/new`); await settle(sup); }
 
 let listingUrl = "", needUrl = "";
 const title = `Team bus hire ${tag}`;
@@ -74,19 +74,21 @@ await step("the supplier is notified and sends a price", async () => {
   check("the supplier is notified and sends a price", t0.includes("Can you do Saturday 7am?") && (await text(sup)).includes("Price received"), "");
 });
 
-await step("the club sees the price on the dashboard and accepts it; contact is shared", async () => {
+await step("the club sees the price on the dashboard and accepts it; it becomes a purchase order", async () => {
   await club.goto(`${B}/dashboard`); await settle(club);
   const dash = await text(club);
   await club.goto(needUrl); await settle(club);
-  await club.getByRole("button", { name: "Accept price" }).click(); await club.getByText("Agree payment and delivery").waitFor({ timeout: 10000 });
+  await club.getByRole("button", { name: "Accept price" }).click(); await club.waitForURL(/\/po\/[0-9a-f-]{36}$/, { timeout: 15000 }); await club.getByText("Left to pay").waitFor({ timeout: 15000 });
+  const po = await club.locator("body").innerText();
+  await club.goto(needUrl); await settle(club);
   const t = await text(club);
-  check("the club sees the price on the dashboard and accepts it; contact is shared", dash.includes("supplier price to review") && t.includes("Accepted") && t.includes(`bus-${tag}@example.test`), "");
+  check("the club sees the price on the dashboard and accepts it; it becomes a purchase order", dash.includes("supplier price to review") && po.includes(`bus-${tag}@example.test`) && t.includes("Accepted") && t.includes("Open the purchase order"), "");
 });
 
-await step("the supplier sees the acceptance with the club's contact", async () => {
+await step("the supplier sees the acceptance with a link to the order", async () => {
   await sup.goto(`${B}/me/quotes`); await settle(sup);
   const t = await text(sup);
-  check("the supplier sees the acceptance with the club's contact", t.includes("The club accepted") && t.includes(`supfc-${tag}@example.test`), "");
+  check("the supplier sees the acceptance with a link to the order", t.includes("The club accepted") && t.includes("Open the purchase order"), "");
 });
 
 await step("from the listing page the club can ask for a second need, and not twice for the same one", async () => {

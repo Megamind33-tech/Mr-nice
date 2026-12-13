@@ -10,6 +10,7 @@ import { getUser } from "@/lib/auth";
 import { formatMoney } from "@/lib/billing/rules";
 import { needLabel, QUOTE_STATUS, type QuoteStatus } from "@/lib/supply";
 import { requestsForSupplier } from "@/lib/supply-data";
+import { poByQuote } from "@/lib/procurement-data";
 import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = { title: `Quote requests | ${BRAND.name}` };
@@ -19,6 +20,7 @@ export default async function Quotes() {
   const user = await getUser();
   if (!user) redirect("/login?next=/me/quotes");
   const rows = await requestsForSupplier(user.id);
+  const pos = await poByQuote(rows.map((r) => r.q.id));
   return (
     <>
       <PageHead title="Quote requests" sub="Clubs asking you for a price, from your marketplace listings. Send a total price and what it includes. Payment and delivery are agreed with the club directly." />
@@ -34,7 +36,8 @@ export default async function Quotes() {
             <p className="mt-1 text-black/60">{[need.budgetMinor ? `Budget ${formatMoney(need.budgetMinor, need.currency)}` : null, need.neededBy ? `needed by ${need.neededBy}` : null, [need.city, need.country].filter(Boolean).join(", ") || null].filter(Boolean).join(" · ")}</p>
             {q.message && <p className="mt-2 border-l-2 border-black/15 pl-3 text-black/75">{q.message}</p>}
             {q.priceMinor != null && q.currency && <p className="mt-2">Your price: <b>{formatMoney(q.priceMinor, q.currency)}</b>, valid until {q.validUntil}</p>}
-            {q.status === "accepted" && requesterEmail && <p className="mt-2">The club accepted. Agree payment and delivery: <a className="font-semibold underline" href={`mailto:${requesterEmail}?subject=${encodeURIComponent(need.title)}`}>{requesterEmail}</a></p>}
+            {q.status === "accepted" && pos.get(q.id) && <p className="mt-2">The club accepted. <Link href={`/po/${pos.get(q.id)}`} className="font-semibold underline">Open the purchase order</Link></p>}
+            {q.status === "accepted" && !pos.get(q.id) && requesterEmail && <p className="mt-2">The club accepted. Agree payment and delivery: <a className="font-semibold underline" href={`mailto:${requesterEmail}?subject=${encodeURIComponent(need.title)}`}>{requesterEmail}</a></p>}
             {q.status === "sent" && need.status === "open" && <div className="mt-3 border-t border-black/5 pt-3">
               <QuoteForm action={sendQuote.bind(null, q.id)} currency={need.currency} />
               <div className="mt-2"><ActButton act={declineQuote.bind(null, q.id)} confirm="Tell the club you can't quote for this?">Can&apos;t quote</ActButton></div>

@@ -2074,3 +2074,54 @@ export const sponsorshipCommitments = pgTable("sponsorship_commitments", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [check("sponsorship_commitments_total_chk", sql`${t.totalMinor} > 0`)]);
+
+/** An accepted quote turned into an order: paid through GSN (or recorded as paid directly), delivered, confirmed, rated. */
+export const purchaseOrders = pgTable("purchase_orders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  quoteRequestId: uuid("quote_request_id").notNull().references(() => quoteRequests.id, { onDelete: "cascade" }),
+  needId: uuid("need_id").notNull().references(() => clubNeeds.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  supplierId: uuid("supplier_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** gear | service, from the listing the quote came through; decides the payment purpose. */
+  listingKind: text("listing_kind"),
+  title: text("title").notNull(),
+  currency: text("currency").notNull(),
+  totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
+  status: text("status").notNull().default("issued"),
+  /** The supplier says the club paid outside GSN. Shown as such; never counted as money through GSN. */
+  paidOutside: boolean("paid_outside").notNull().default(false),
+  dispatchedAt: timestamp("dispatched_at"),
+  deliveredAt: timestamp("delivered_at"),
+  receivedAt: timestamp("received_at"),
+  rating: integer("rating"),
+  ratingNote: text("rating_note"),
+  ratedAt: timestamp("rated_at"),
+  agreementId: uuid("agreement_id").references(() => agreements.id, { onDelete: "set null" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("purchase_orders_quote_uq").on(t.quoteRequestId),
+  index("purchase_orders_club_idx").on(t.clubId, t.createdAt),
+  index("purchase_orders_supplier_idx").on(t.supplierId, t.createdAt),
+  check("purchase_orders_status_chk", sql`${t.status} in ('issued','dispatched','delivered','received','disputed','cancelled')`),
+  check("purchase_orders_total_chk", sql`${t.totalMinor} > 0`),
+  check("purchase_orders_rating_chk", sql`${t.rating} is null or ${t.rating} between 1 and 5`),
+]);
+
+export const poLines = pgTable("po_lines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  poId: uuid("po_id").notNull().references(() => purchaseOrders.id, { onDelete: "cascade" }),
+  description: text("description").notNull(),
+  quantity: integer("quantity").notNull().default(1),
+  unitMinor: bigint("unit_minor", { mode: "number" }).notNull(),
+}, (t) => [index("po_lines_po_idx").on(t.poId), check("po_lines_qty_chk", sql`${t.quantity} > 0`)]);
+
+/** What happened to an order and who did it, oldest first. */
+export const poEvents = pgTable("po_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  poId: uuid("po_id").notNull().references(() => purchaseOrders.id, { onDelete: "cascade" }),
+  actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+  kind: text("kind").notNull(),
+  note: text("note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("po_events_po_idx").on(t.poId, t.createdAt)]);

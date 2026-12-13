@@ -1,5 +1,6 @@
 import "server-only";
 import { and, desc, eq, inArray } from "drizzle-orm";
+import { clubForUser } from "@/lib/club-studio";
 import { getDb, schema as S } from "@/db";
 import { getUser } from "@/lib/auth";
 import { isAdminEmail } from "@/lib/admin";
@@ -51,6 +52,8 @@ export async function agreementRole(agreementId: string) {
       if (m?.role === "admin") sides.push({ type, id });
       else if (m) sides.push({ type: "viewer", id });
     }
+    if (type === "club" && id) { const c = await clubForUser(user.id); if (c?.club.id === id) sides.push({ type, id }); }
+    if (type === "seller" && id === user.id) sides.push({ type, id });
   }
   if (!sides.length && !admin) return null;
   return { user, agreement: a, admin, sides: sides.filter((s) => s.type !== "viewer"), canView: true };
@@ -59,5 +62,7 @@ export async function agreementRole(agreementId: string) {
 export async function partyName(type: string, id: string | null) {
   if (type === "gsn") return "Global Sports Network (GSN)";
   if (type === "brand" && id) return (await (await getDb()).select({ n: S.brands.name }).from(S.brands).where(eq(S.brands.id, id)))[0]?.n ?? "Business";
+  if (type === "club" && id) return (await (await getDb()).select({ n: S.clubs.name }).from(S.clubs).where(eq(S.clubs.id, id)))[0]?.n ?? "Club";
+  if (type === "seller" && id) return (await (await getDb()).select({ n: S.users.email }).from(S.users).where(eq(S.users.id, id)))[0]?.n ?? "Supplier";
   return type;
 }

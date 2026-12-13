@@ -148,6 +148,18 @@ export async function decideQuote(requestId: string, action: "accept" | "reject"
   const done = await db.update(S.quoteRequests).set({ status: m.to, decidedAt: new Date() })
     .where(and(eq(S.quoteRequests.id, requestId), eq(S.quoteRequests.status, r.q.status))).returning({ id: S.quoteRequests.id });
   if (!done.length) return fail("This quote changed. Refresh the page.");
+  if (action === "accept" && r.q.priceMinor) { // the accepted price becomes a purchase order, paid and tracked on GSN
+    const [l] = r.q.listingId ? await db.select({ kind: S.marketListings.kind }).from(S.marketListings).where(eq(S.marketListings.id, r.q.listingId)) : [];
+    const [po] = await db.insert(S.purchaseOrders).values({ quoteRequestId: r.q.id, needId: r.need.id, clubId: c.club.id, supplierId: r.q.supplierId, listingKind: l?.kind ?? null,
+      title: r.need.title, currency: r.q.currency ?? r.need.currency, totalMinor: r.q.priceMinor, createdBy: c.user.id }).onConflictDoNothing().returning({ id: S.purchaseOrders.id });
+    if (po) {
+      await db.insert(S.poLines).values({ poId: po.id, description: r.q.note ? `${r.need.title}: ${r.q.note}`.slice(0, 500) : r.need.title, quantity: 1, unitMinor: r.q.priceMinor });
+      await db.insert(S.poEvents).values({ poId: po.id, actorId: c.user.id, kind: "issued" });
+      await notifyUser(r.q.supplierId, { kind: "market", title: `${c.club.name} sent you a purchase order`, body: `${r.need.title}: ${formatMoney(r.q.priceMinor, r.q.currency ?? r.need.currency)}`, href: `/po/${po.id}` });
+      touch(r.need.id);
+      redirect(`/po/${po.id}`);
+    }
+  }
   const words = { accept: `${c.club.name} accepted your price`, reject: `${c.club.name} went with another supplier`, withdraw: `${c.club.name} withdrew a quote request` }[action];
   await notifyUser(r.q.supplierId, { kind: "market", title: words, body: r.need.title, href: "/me/quotes" });
   touch(r.need.id);

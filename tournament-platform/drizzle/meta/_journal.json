@@ -337,6 +337,13 @@
       "when": 1797132467606,
       "tag": "0047_sponsorship_money",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797133995014,
+      "tag": "0048_procurement",
+      "breakpoints": true
     }
   ]
 }

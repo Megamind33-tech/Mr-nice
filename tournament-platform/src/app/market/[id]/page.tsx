@@ -17,6 +17,7 @@ import { getUser } from "@/lib/auth";
 import { listingById } from "@/lib/talent-data";
 import { CONDITIONS, GEAR_CATEGORIES, SERVICE_CATEGORIES } from "@/lib/talent";
 import { listingPrice } from "@/components/talent-bits";
+import { supplierRatings } from "@/lib/procurement-data";
 import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = { title: `Marketplace | ${BRAND.name}` };
@@ -33,6 +34,7 @@ async function Body({ params }: { params: PageProps<"/market/[id]">["params"] })
   if (!l || (!mine && (l.hidden || l.status === "paused"))) notFound();
   const ctx = user && !mine ? await clubForUser(user.id) : null;
   const club = ctx && !ctx.club.suspended && ctx.club.ownerId !== l.sellerId ? ctx.club : null;
+  const rating = (await supplierRatings([l.sellerId])).get(l.sellerId);
   const [needs, asked] = club ? await Promise.all([openNeeds(club.id), askedSupplier(club.id, l.sellerId)]) : [[], []];
   const askable = needs.filter((n) => !asked.some((a) => a.needId === n.id));
   const cats: Record<string, string> = l.kind === "service" ? SERVICE_CATEGORIES : GEAR_CATEGORIES;
@@ -43,6 +45,7 @@ async function Body({ params }: { params: PageProps<"/market/[id]">["params"] })
           <p className="mt-4 text-xs uppercase tracking-wide text-black/50">{cats[l.category] ?? l.category}{l.condition ? ` · ${CONDITIONS[l.condition as keyof typeof CONDITIONS]}` : ""}{l.size ? ` · size ${l.size}` : ""}</p>
           <h1 className="mk-h mt-1 text-5xl">{l.title}</h1>
           <p className="mt-2 text-2xl font-semibold">{listingPrice(l)}</p>
+          {rating && <p className="mt-1 text-sm">Rated {rating.avg} of 5 by clubs after {rating.count} confirmed order{rating.count === 1 ? "" : "s"}</p>}
           {l.clubDiscountPct ? <p className="mt-1 text-sm"><b>{l.clubDiscountPct}% off for clubs on GSN</b>{l.priceMinor ? ` (${formatMoney(discountedMinor(l.priceMinor, l.clubDiscountPct), l.currency)})` : ""}. Agreed with the seller.</p> : null}
           {l.status === "sold" && <p className="mt-2 inline-block rounded bg-black px-2 py-1 text-sm text-white">Sold</p>}
           <p className="mt-1 text-sm text-black/60">{[l.city, l.country].filter(Boolean).join(", ")} · listed {l.createdAt.toISOString().slice(0, 10)}</p>
