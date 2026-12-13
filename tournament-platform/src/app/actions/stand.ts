@@ -30,6 +30,7 @@ export async function joinStand(clubId: string, _p: FormState, fd: FormData): Pr
   const db = await getDb();
   const [club] = await db.select().from(S.clubs).where(eq(S.clubs.id, clubId));
   if (!club) return { error: "This club isn't on GSN." };
+  if (club.isExample) return { error: "This is an example club made by GSN to show how The Stand works. Join a real club's Stand instead." };
   const set = await standSettings(club.id);
   if (!set.open) return { error: `${club.name} isn't taking new members right now.` };
   const existing = await myMembership(club.id, user.id);

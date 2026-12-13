@@ -242,3 +242,52 @@ Next: the open book (A4), fan-funded goals on top of campaigns (A2), then predic
 - **Voting right after sign-up (2026-12-13):** a new account can now vote straight away, whether it was created from the awards site or the main site. Sign-up already brings the fan back to the award page they came from. The 24-hour wait is now off by default; an admin can switch it back on with `AWARDS_MIN_ACCOUNT_HOURS`. Ballot stuffing is still limited: each account gets one vote per award, which cannot be changed; sign-ups are capped at 10 per hour per connection; and votes are rate-limited.
 
 - **Only members holding Grands can take part (2026-12-13, owner decision):** nominating and voting need a wallet that holds Grands. Taking part does not spend them. A signed-in fan with no Grands sees a "Top up Grands" prompt instead of the forms, and the server refuses a nomination or vote from an empty wallet. Being free to sign up (with no waiting period) and needing Grands to take part work together: every voter is a paying member, which makes mass fake accounts expensive.
+
+## Landing page, brand and members-only (13 Dec 2026)
+
+**Brand**
+- GSN is the **Global Sports Network**, so it is not presented as a football site.
+- The owner's logo is used in every header and footer:
+  - `public/brand/gsn-logo.png` is the full-colour version;
+  - `gsn-logo-on-dark.png` has the navy lettering turned white for dark backgrounds.
+
+**Hero**
+- "Every sport. One network."
+- Lists only the sports the competition engine supports: football, futsal, netball, basketball, rugby and volleyball. Futsal is mentioned in the copy and on the clubs and organisers pages; the hero chips and photo mosaic show the other five.
+- The main call to action is for clubs, which are the paying clients. Fans come second, and organisers get a link.
+- A mosaic of licensed photos shows five sports.
+- The live counts appear only once each reaches 25.
+
+**Members only**
+- **Marketplace and transfer market:** visitors without a session cookie are redirected to sign in by `src/proxy.ts`. The sign-in page explains why.
+- **Live matches:** guests get a 20-minute preview per match (`LivePreviewGate`, counted while the tab is visible). The stream is then removed and replaced with a prompt to join, and guests are not shown the "Open on YouTube" link.
+  - **Limit:** this cannot be fully enforced while streams are public YouTube or Facebook embeds. GSN-hosted streams would be needed for that.
+- Following, comments, likes, lounge messages, fan support and votes were already refused by the server for guests.
+
+**Pricing**
+- Shows one audience at a time (Players, Fans or Clubs) as tabs, using `?for=`.
+
+**New pages**
+- `/for/clubs`, `/for/organisers`, `/for/brands`, `/for/fans`, `/for/players` and `/join`.
+- These replace menu and footer links that only jumped to sections of the home page.
+
+**Legal**
+- `/terms`, `/privacy` and `/credits`, with links from the footer and the sign-up and club-registration forms.
+- Company number, address and governing law come from `LEGAL` in `src/lib/brand.ts`. Until they are filled in, the pages say they will be published.
+- **A lawyer must review both texts before launch.**
+
+**Credits**
+- Every stock photo is listed, with the photographer and licence where known.
+- The old footer said "Photography via Pexels", which was wrong for most photos. That line is removed.
+
+## Example clubs (labelled)
+
+Migration 0062 adds `clubs.is_example` and six example clubs across football, netball, basketball, rugby, volleyball and futsal, owned by a no-login account. Each club site shows a banner saying it is an example and not a real club, and the /clubs list shows an "Example club" badge. Example clubs are left out of the landing-page counts. Payments (`createPayment`), shop orders and joining The Stand are refused for example clubs on the server. Example clubs without uploads use a photo of their own sport.
+
+## Landing: partnership-grade redesign
+
+Asked for a calmer, more organised landing that a major club's partnerships team would take seriously, with a slow-moving background pattern, a mature typeface and no card layouts. The page now uses Playfair Display (already loaded) for headlines at weight 500, open sections divided by hairlines instead of boxes, and an original `FieldPattern` background: playing-surface markings from five sports drawing in two layers that drift slowly, still for reduced motion. A new "Put your name behind the game" partners section lists what brands can sponsor (competitions, clubs, players, campaigns, reports — all existing features) with a "Partner with GSN" call to action that also appears in the hero and the closing section. The doors list on / and /join is now rows.
+
+## Landing for rights holders
+
+The owner chose to write the home page for professional clubs, leagues, federations and sponsors first. Fans, players and grassroots clubs keep their own pages (/for/*, /join, /register), linked from the closing section and the footer. The page now opens on a full-bleed stadium photograph with the field-markings pattern over it, states what GSN runs for a rights holder (each line a built feature), shows the sports, the sponsorship offer, safeguarding/identity/money governance, and how a partnership starts. The main call to action is "Talk to our partnerships team", a mailto to `LEGAL.partnershipsEmail` (partnerships@ the brand domain; that mailbox must be created). Live counts, user-generated tiles and the seasonal promo bar are not shown on the home page; no partner logos or figures are shown because none exist yet.

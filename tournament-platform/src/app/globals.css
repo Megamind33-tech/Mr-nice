@@ -197,3 +197,15 @@ html { scroll-behavior: smooth; }
   button, a, summary, [role=button], input, select, textarea, label { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+/* Landing: slow field-markings background and the editorial serif */
+.gsn-field { color: rgb(255 255 255 / .07); }
+.gsn-field-a { animation: gsn-drift-a 140s linear infinite; }
+.gsn-field-b { color: rgb(201 245 59 / .06); animation: gsn-drift-b 220s linear infinite; }
+@keyframes gsn-drift-a { from { transform: translate3d(0,0,0); } to { transform: translate3d(-800px,-640px,0); } }
+@keyframes gsn-drift-b { from { transform: translate3d(-1360px,0,0); } to { transform: translate3d(0,-1088px,0); } }
+@media (prefers-reduced-motion: reduce) { .gsn-field-a, .gsn-field-b { animation: none; } }
+.lp .mk-h { font-family: var(--font-serif), Georgia, serif; font-weight: 500; letter-spacing: -0.015em; line-height: 1.05; }
+.lp .lp-rule { border-top: 1px solid currentColor; opacity: .14; }
+/* The landing page carries no seasonal banner: the first thing a rights holder sees is the hero. */
+body:has(main.lp) aside[data-promo] { display: none; }

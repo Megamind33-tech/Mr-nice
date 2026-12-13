@@ -40,11 +40,18 @@ async function pageExists(kind: string, key: string, origin: string) {
   } catch { return true; }
 }
 
+/** Members-only areas of the network: the player marketplace and the transfer market. */
+const MEMBERS_ONLY = /^\/(market|transfers)(\/|$)/;
+
 export async function proxy(request: NextRequest) {
   const host = (request.headers.get("host") ?? "").split(":")[0].toLowerCase();
   const { pathname, search } = request.nextUrl;
   const origin = request.nextUrl.origin;
   const slug = PASS.some((p) => pathname.startsWith(p)) && pathname !== "/" ? null : await slugFor(host, origin);
+  if (!slug && MEMBERS_ONLY.test(pathname) && !request.cookies.has("rondo_session")) {
+    const login = request.nextUrl.clone(); login.pathname = "/login"; login.search = `?next=${encodeURIComponent(pathname + search)}&members=1`;
+    return NextResponse.redirect(login);
+  }
   // Check the page that will actually be served (a club domain serves /clubs/<slug>/...).
   const target = slug ? `/clubs/${slug}${pathname === "/" ? "" : pathname}` : pathname;
   for (const [re, kind] of CHECKED) {

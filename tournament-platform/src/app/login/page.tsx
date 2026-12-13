@@ -24,6 +24,11 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
 }
 
 async function WithNext({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { next } = await searchParams;
-  return <LoginForm next={typeof next === "string" ? next : undefined} />;
+  const { next, members } = await searchParams;
+  const to = typeof next === "string" ? next : undefined;
+  return <>
+    {members === "1" && <div className="mb-6 rounded-lg bg-black p-4 text-sm text-white"><p className="font-semibold">The marketplace and transfer market are for members.</p>
+      <p className="mt-1 text-white/70">Sign in, or <Link href={`/signup${to ? `?next=${encodeURIComponent(to)}` : ""}`} className="font-semibold text-[#c9f53b] underline">create a free account</Link> in a minute.</p></div>}
+    <LoginForm next={to} />
+  </>;
 }

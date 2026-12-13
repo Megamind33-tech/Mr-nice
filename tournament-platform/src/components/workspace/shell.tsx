@@ -17,7 +17,7 @@ export async function WorkspaceShell({ current, nav, children }: { current: Work
   const [own, unread, admin] = await Promise.all([myWorkspaces(user.id), unreadCount(user.id), requireAdmin()]);
   const spaces: Workspace[] = admin ? [...own, { kind: "admin", name: "GSN admin", href: "/admin", sub: "Platform" }] : own;
   return (
-    <Frame logo={<MkLogo className="text-lg" />} current={current} spaces={spaces} nav={nav} email={user.email} unread={unread} logout={logout}>
+    <Frame logo={<MkLogo className="h-9" />} current={current} spaces={spaces} nav={nav} email={user.email} unread={unread} logout={logout}>
       {children}
     </Frame>
   );

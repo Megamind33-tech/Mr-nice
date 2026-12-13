@@ -194,6 +194,11 @@ export async function createPayment(r: PaymentRequest): Promise<{ redirect: stri
   if (!Number.isInteger(r.amountMinor) || r.amountMinor < 0) return { error: "The amount is not valid." };
   if (r.amountMinor > 0 && !r.provider) return { error: "Choose a way to pay." };
   const db = await getDb();
+  // Example clubs exist only to show what a club looks like: they never take money.
+  if (r.beneficiary.type === "club" && r.beneficiary.id) {
+    const [c] = await db.select({ ex: S.clubs.isExample }).from(S.clubs).where(eq(S.clubs.id, r.beneficiary.id));
+    if (c?.ex) return { error: "This is an example club made by GSN to show how a club works. Nothing can be bought or paid here." };
+  }
   const feeKind = r.beneficiary.type === "gsn" ? null : PURPOSE_FEE[r.purpose];
   const commissionBp = feeKind ? await feeRate(feeKind) : null;
   const [pay] = await db.insert(S.billingPayments).values({

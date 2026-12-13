@@ -37,7 +37,7 @@ export default async function Billing() {
       <PageHead title="Plans and billing" sub="Your plans, payments and receipts." actions={<Link href="/pricing" className={btnGhost}>Compare plans</Link>} />
       {offer.length > 0 && <div className="mb-6 grid gap-3 md:grid-cols-2">{offer.map(([code, name, body]) => (
         <div key={code} className="flex flex-wrap items-center gap-3 rounded-lg border border-black/10 bg-white p-4"><div className="min-w-0 flex-1"><p className="font-semibold">{name}</p><p className="text-sm text-black/60">{body}</p></div>
-          <Link href={code === "club_premium" ? `/billing/checkout?plan=${code}` : `/pricing#${code.startsWith("fan") ? "fans" : "players"}`} className={btnLime}>{code === "club_premium" ? "See price" : "Compare"}</Link></div>))}</div>}
+          <Link href={code === "club_premium" ? `/billing/checkout?plan=${code}` : `/pricing?for=${code.startsWith("fan") ? "fans" : "players"}`} className={btnLime}>{code === "club_premium" ? "See price" : "Compare"}</Link></div>))}</div>}
 
       <Panel title="Your plans" pad={false} className="mb-6">
         {subs.length ? <ul className="divide-y divide-black/5">{subs.map(({ s, plan, interval, amountMinor, currency }) => {
