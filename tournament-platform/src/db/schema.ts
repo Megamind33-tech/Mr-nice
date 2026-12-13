@@ -2639,3 +2639,64 @@ export const clubPollVotes = pgTable("club_poll_votes", {
   optionId: uuid("option_id").notNull().references(() => clubPollOptions.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [primaryKey({ name: "club_poll_votes_pk", columns: [t.pollId, t.userId] })]);
+
+/** GSN Awards. An edition moves through stages; fans nominate, GSN shortlists, fans vote once per category, a jury adds its share. */
+export const awardEditions = pgTable("award_editions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull(),
+  name: text("name").notNull(),
+  intro: text("intro"),
+  stage: text("stage").notNull().default("draft"),
+  juryWeightBp: integer("jury_weight_bp").notNull().default(5000),
+  ceremonyAt: timestamp("ceremony_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("award_editions_slug_idx").on(t.slug),
+  check("award_editions_stage_chk", sql`${t.stage} in ('draft','nominations','shortlisting','voting','counting','results')`),
+  check("award_editions_weight_chk", sql`${t.juryWeightBp} between 0 and 10000`),
+]);
+export const awardCategories = pgTable("award_categories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  editionId: uuid("edition_id").notNull().references(() => awardEditions.id, { onDelete: "cascade" }),
+  slug: text("slug").notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  nomineeKind: text("nominee_kind").notNull().default("player"),
+  position: integer("position").notNull().default(0),
+}, (t) => [
+  uniqueIndex("award_categories_slug_idx").on(t.editionId, t.slug),
+  check("award_categories_kind_chk", sql`${t.nomineeKind} in ('player','club','person','moment')`),
+]);
+export const awardNominations = pgTable("award_nominations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  categoryId: uuid("category_id").notNull().references(() => awardCategories.id, { onDelete: "cascade" }),
+  nomineeKey: text("nominee_key").notNull(),
+  nomineeName: text("nominee_name").notNull(),
+  link: text("link"),
+  reason: text("reason").notNull(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  hidden: boolean("hidden").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("award_nominations_once_idx").on(t.categoryId, t.userId, t.nomineeKey),
+  index("award_nominations_cat_idx").on(t.categoryId, t.nomineeKey),
+]);
+export const awardFinalists = pgTable("award_finalists", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  categoryId: uuid("category_id").notNull().references(() => awardCategories.id, { onDelete: "cascade" }),
+  nomineeKey: text("nominee_key").notNull(),
+  name: text("name").notNull(),
+  link: text("link"),
+  blurb: text("blurb"),
+  juryPoints: integer("jury_points").notNull().default(0),
+  position: integer("position").notNull().default(0),
+}, (t) => [
+  uniqueIndex("award_finalists_key_idx").on(t.categoryId, t.nomineeKey),
+  check("award_finalists_jury_chk", sql`${t.juryPoints} >= 0`),
+]);
+export const awardVotes = pgTable("award_votes", {
+  categoryId: uuid("category_id").notNull().references(() => awardCategories.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  finalistId: uuid("finalist_id").notNull().references(() => awardFinalists.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ name: "award_votes_pk", columns: [t.categoryId, t.userId] })]);

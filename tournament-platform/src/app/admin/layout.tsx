@@ -34,6 +34,7 @@ async function Gate({ children }: { children: React.ReactNode }) {
         { href: "/admin/agencies", label: "Agencies", icon: "scout", badge: agencies.n },
         { href: "/admin/professionals", label: "Professionals", icon: "briefcase" },
         { href: "/admin/wallet", label: "GSN Wallet", icon: "coins" },
+        { href: "/admin/awards", label: "GSN Awards", icon: "trophy" },
         { href: "/admin/printers", label: "Print shops", icon: "shirt" },
       ] },
       { label: "Money", items: [{ href: "/admin/billing", label: "Billing", icon: "wallet" }, { href: "/admin/payments", label: "Payments", icon: "coins" }, { href: "/admin/finance", label: "Financial report", icon: "report" }, { href: "/admin/payouts", label: "Payouts", icon: "wallet" }, { href: "/admin/access-fund", label: "Access Fund", icon: "heart" }] },
