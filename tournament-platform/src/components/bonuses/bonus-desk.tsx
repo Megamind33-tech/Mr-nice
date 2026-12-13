@@ -7,6 +7,7 @@ import { providersFor } from "@/lib/billing/providers";
 import { formatMoney } from "@/lib/billing/rules";
 import { BONUS_REASONS, BONUS_STATUS, bonusTotals } from "@/lib/bonuses";
 import { bonusSquad, clubBonuses } from "@/lib/bonuses-data";
+import { feeRate } from "@/lib/sponsorship-data";
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const METHOD = { card: "card", mobile_money: "mobile money" } as const;
@@ -14,7 +15,7 @@ const PAY = { initiated: "with the provider", failed: "last attempt failed", aba
 
 /** Set bonuses for several players at once, then pay each one through GSN. Used by the club studio and the treasurer desk. */
 export async function BonusDesk({ club, email }: { club: { id: string; currency: string }; email: string }) {
-  const [squad, rows, country] = await Promise.all([bonusSquad(club.id), clubBonuses(club.id), buyerCountry(undefined)]);
+  const [squad, rows, country, bp] = await Promise.all([bonusSquad(club.id), clubBonuses(club.id), buyerCountry(undefined), feeRate("bonuses")]);
   const providers = await providersFor(country || null, club.currency, { includeSandbox: isAdminEmail(email) });
   const waiting = rows.filter((r) => r.b.status === "awaiting_payment");
   const totals = bonusTotals(rows.map((r) => ({ status: r.b.status, currency: r.b.currency, amountMinor: r.b.amountMinor })));
@@ -67,7 +68,7 @@ export async function BonusDesk({ club, email }: { club: { id: string; currency:
               <WsSelect label="For" name="reason" options={Object.entries(BONUS_REASONS)} />
               <WsField label="Note" name="note" maxLength={200} placeholder="3-1 v Lusaka City" hint="Required when the bonus is for something else." />
             </div>
-            <p className="text-xs text-black/55">No GSN fee on bonuses for now; the payment provider&apos;s own fee applies. Each player gets their bonus in their payouts after the 14-day refund hold.</p>
+            <p className="text-xs text-black/55">{bp ? `GSN keeps ${bp / 100}% of each bonus` : "No GSN fee on bonuses"}, and the payment provider&apos;s own fee applies; both come out of what the player receives. Each player gets their bonus in their payouts after the 14-day refund hold.</p>
           </WsForm>)}
       </Panel>
 

@@ -1171,7 +1171,7 @@ export const feeRules = pgTable("fee_rules", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
   index("fee_rules_kind_idx").on(t.kind, t.activeFrom),
-  check("fee_rules_kind_chk", sql`${t.kind} in ('sponsorship','equipment','services','tickets','advertising','experiences','media')`),
+  check("fee_rules_kind_chk", sql`${t.kind} in ('sponsorship','equipment','services','tickets','advertising','experiences','media','bonuses')`),
   check("fee_rules_bp_chk", sql`${t.basisPoints} between 0 and 3000`),
 ]);
 

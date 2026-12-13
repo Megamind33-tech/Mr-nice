@@ -21,8 +21,8 @@ export const PURPOSE_FEE: Record<Purpose, FeeKind | null> = {
   subscription: null, platform_service: null, donation: null,
   team_registration: "services", tournament_registration: "services", ticket: "tickets",
   merchandise: "equipment", equipment: "equipment", sponsorship: "sponsorship", marketplace: "services", experience: "experiences", access_fund: null, media: "media", commission: null,
-  // No GSN commission on a club paying its own players until fee levels are set; the provider fee still applies.
-  player_bonus: null,
+  // GSN's fee on club-to-player bonuses (2% at launch, set by admins under fee rules); the provider fee also applies.
+  player_bonus: "bonuses",
 };
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L: read aloud over the phone

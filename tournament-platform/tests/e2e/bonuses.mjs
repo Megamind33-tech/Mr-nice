@@ -78,7 +78,7 @@ await step("the bonus is paid through checkout and shows paid only after confirm
 await step("the player sees the bonus and the money in their payouts hold", async () => {
   await ann.goto(`${B}/player/earnings`); await settle(ann); const e = await body(ann);
   await ann.goto(`${B}/me/payouts?party=player`); await settle(ann); const p = await body(ann);
-  check("the player sees the bonus and the money in their payouts hold", /Win bonus: 3-1 v City .{0,20}250\.00 · Paid/.test(e) && /250\.00 still in the refund hold/.test(p), p.match(/[^ ]+ still in the refund hold/)?.[0]);
+  check("the player sees the bonus and the money in their payouts hold", /Win bonus: 3-1 v City .{0,20}250\.00 · Paid/.test(e) && /245\.00 still in the refund hold/.test(p), p.match(/[^ ]+ still in the refund hold/)?.[0]);
 });
 
 await step("a treasurer opening the club studio's payouts page is sent to the money desk", async () => {
@@ -101,13 +101,13 @@ await step("two bonuses waiting are paid in one payment; each player gets their 
   await cid.goto(`${B}/me/payouts?party=player`); await settle(cid); const c = await body(cid);
   await ann.goto(`${B}/me/payouts?party=player`); await settle(ann); const a = await body(ann);
   check("two bonuses waiting are paid in one payment; each player gets their own share", /200\.00/.test(amount) && t.includes("Nothing waiting") && (t.match(/Cup final .{0,20}100\.00 · Paid/g) ?? []).length === 2
-    && /100\.00 still in the refund hold/.test(c) && /(350|100)\.00 still in the refund hold/.test(a), `amt ${/200\.00/.test(amount)} nw ${t.includes("Nothing waiting")} paid ${(t.match(/Cup final .{0,20}100\.00 · Paid/g) ?? []).length} ${t.match(/History.{0,200}/)?.[0]} cid: ${c.match(/[^ ]+ still in the refund hold/)?.[0]} ann: ${a.match(/[^ ]+ still in the refund hold/)?.[0]}`);
+    && /98\.00 still in the refund hold/.test(c) && /(343|98)\.00 still in the refund hold/.test(a), `amt ${/200\.00/.test(amount)} nw ${t.includes("Nothing waiting")} paid ${(t.match(/Cup final .{0,20}100\.00 · Paid/g) ?? []).length} ${t.match(/History.{0,200}/)?.[0]} cid: ${c.match(/[^ ]+ still in the refund hold/)?.[0]} ann: ${a.match(/[^ ]+ still in the refund hold/)?.[0]}`);
 });
 
 await step("after the hold, a player's share is ready to pay out on its own", async () => {
   await new Promise((r) => setTimeout(r, 6000));
   await cid.goto(`${B}/me/payouts?party=player`); await settle(cid); const c = await body(cid);
-  check("after the hold, a player's share is ready to pay out on its own", /100\.00 ready to pay out/.test(c), c.match(/[^ ]+ ready to pay out|Nothing ready[^.]*/)?.[0]);
+  check("after the hold, a player's share is ready to pay out on its own", /98\.00 ready to pay out/.test(c), c.match(/[^ ]+ ready to pay out|Nothing ready[^.]*/)?.[0]);
 });
 
 await step("the player's share is paid out to their own account and settles", async () => {
@@ -116,7 +116,7 @@ await step("the player's share is paid out to their own account and settles", as
   await f.locator("[name=accountNumber]").fill("260971112233"); await f.locator("[name=accountName]").fill(`Cid ${tag}`); await f.locator("[name=confirm]").check();
   await f.locator("button[type=submit]").click(); await f.getByText(/Payouts to it start/).waitFor({ timeout: 15000 });
   await cid.reload(); await settle(cid);
-  at = "request"; await cid.getByRole("button", { name: /^Pay out \$100\.00/ }).click(); await cid.getByText("Waiting for GSN to approve").first().waitFor({ timeout: 15000 });
+  at = "request"; await cid.getByRole("button", { name: /^Pay out \$98\.00/ }).click(); await cid.getByText("Waiting for GSN to approve").first().waitFor({ timeout: 15000 });
   at = "admin"; const admin = await phone(); admin.on("dialog", (d) => d.accept());
   await admin.goto(`${B}/signup?next=/admin/payouts`);
   const s = formWith(admin, "[name=password]"); await s.locator("[name=email]").fill(process.env.E2E_ADMIN_EMAIL); await s.locator("[name=password]").fill("password123"); await s.locator("button[type=submit]").click();
@@ -126,7 +126,7 @@ await step("the player's share is paid out to their own account and settles", as
   await item.getByRole("button", { name: "Approve and send" }).click();
   await admin.getByText("Nothing waiting").or(admin.getByText(/Recent .{0,40}Cid/)).first().waitFor({ timeout: 20000 }).catch(() => {});
   await cid.reload(); await settle(cid); const t = await body(cid);
-  check("the player's share is paid out to their own account and settles", t.includes("· Paid") && !/\$100\.00 ready to pay out/.test(t), t.match(/Payout history.{0,160}|[^ ]+ ready to pay out/)?.[0]);
+  check("the player's share is paid out to their own account and settles", t.includes("· Paid") && !/\$98\.00 ready to pay out/.test(t), t.match(/Payout history.{0,160}|[^ ]+ ready to pay out/)?.[0]);
 });
 
 await step("phone width: the money desk and bonuses have no sideways scroll", async () => {

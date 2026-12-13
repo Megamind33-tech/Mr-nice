@@ -116,9 +116,28 @@ Coins do make spending feel lighter. That is exactly why app stores, regulators 
 6. **Minors and guardians:** limits, approvals.
 7. **End-to-end tests** for each step, following the existing e2e runners.
 
-## Open decisions for the owner
-- The coin price in each launch currency, and the bundle sizes.
-- Whether GSN or the fan pays the provider fee on top-ups.
-- Whether paying with coins earns a discount, and how much.
-- The GSN fee on bonuses (~1% capped, or free).
-- Which countries launch first, so legal advice can start there.
+## Decisions (owner, 2026-12-13)
+- **Name and price:** the coin is the **Grand**, written G. USD 1 = G10, so G1 = USD 0.10.
+  - Other currencies get a published, fixed equivalent at top-up time.
+  - The launch is global, so the per-currency table is set before each market opens.
+- **Top-up fee:** the fan pays the payment provider's fee, shown before they pay.
+- **Discount:** paying with Grands gives a 5% discount, funded by the provider fee GSN no longer pays on the spend.
+- **Bonus fee:** GSN keeps 2% of club-to-player bonuses.
+  - It is built (migration 0056, fee kind `bonuses`) and admins can change it under fee rules.
+
+## Asked, not adopted: a limited supply so the Grand gains value
+The owner asked whether limiting the number of Grands could make them gain value against major currencies as GSN grows. The design keeps a **fixed price** instead, for these reasons:
+- **Regulation.** A token sold with the expectation that it will rise in value is generally treated as an investment, a security or a crypto-asset.
+  - That brings licensing, prospectus or disclosure duties, and consumer-protection rules in most countries.
+  - A global launch would multiply that.
+- **It breaks the wallet's own accounting.** Sellers, clubs and players are paid in real money for what fans spend.
+  - If a Grand is worth more tomorrow than the fan paid for it today, GSN owes more than it received and has to cover the gap.
+- **It works against spending.** People hold an asset they expect to rise; they don't spend it. Prices in Grands would also keep changing.
+- **Exact refunds and payouts** depend on each Grand keeping the value it was bought at.
+
+Ways to reward fans as GSN grows, without those risks:
+- bonus Grands on larger top-ups;
+- loyalty levels with real perks (early tickets, exclusive content, meet-the-player draws where the law allows);
+- the 5% pay-with-Grands discount.
+
+If the owner still wants an appreciating token, it is a separate project needing specialist legal advice in each launch country first.
