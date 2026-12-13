@@ -133,6 +133,25 @@ await step("phone width: the wallet has no sideways scroll", async () => {
   check("phone width: the wallet has no sideways scroll", d <= 0, `+${d}px`);
 });
 
+await step("under 18: the child asks for G500, a guardian pays, the child gets G500 plus G25 bonus", async () => {
+  await wf.goto(`${B}/me/wallet`); await settle(wf);
+  const gf = formWith(wf, "[name=note]"); await gf.locator("[name=grands]").fill("500"); await gf.locator("[name=note]").fill("Season pass");
+  await gf.getByRole("button", { name: "Create a link for my guardian" }).click();
+  const linkEl = wf.getByTestId("guardian-link"); await linkEl.waitFor({ timeout: 15000 }); const link = (await linkEl.innerText()).trim();
+  const own = await wf.context().newPage(); await own.goto(link); await settle(own); const ownT = await body(own); await own.close();
+  const g = await phone(); await signup(g, `guardian-${tag}@example.test`, "/me");
+  await g.goto(link); await settle(g); const ask = await body(g);
+  const pf = formWith(g, "[name=token]"); await pf.locator('[name=provider][value="test"]').check(); await pf.locator("[name=adult]").check();
+  await pf.getByRole("button", { name: "Pay and add the Grands" }).click();
+  await g.waitForURL(/\/pay\/test\//, { timeout: 15000 }); await g.getByRole("button", { name: "Approve with mobile money" }).click(); await g.waitForURL(/\/billing\/return\//, { timeout: 15000 });
+  await g.goto(link); await settle(g); const after = await body(g);
+  await wf.goto(`${B}/me/wallet`); await settle(wf); const w = await body(wf);
+  check("under 18: the child asks for G500, a guardian pays, the child gets G500 plus G25 bonus", /asks for G500 \+G25 bonus/.test(ask) && /\$50\.00/.test(ask) && /Season pass/.test(ask)
+    && /Sign in to pay|Pay and add/.test(ownT) && /no longer open/.test(after) && /Balance in USD G596\.5/.test(w) && /Bonus Grands/.test(w) && /paid/.test(w),
+    `ask ${ask.match(/asks for.{0,40}/)?.[0]} after ${/no longer open/.test(after)} bal ${w.match(/Balance in USD.{0,20}/)?.[0]}`);
+  await g.close();
+});
+
 await step("clearing the price makes it free again", async () => {
   await owner.goto(`${B}/dashboard/videos`); await settle(owner);
   const li = owner.locator("li").filter({ has: owner.locator(`a[href="/watch/${VIDEO}"]`) }).first();

@@ -24,7 +24,7 @@ import { ProviderPay } from "@/components/workspace/provider-pay";
 import { WsArea } from "@/components/workspace/forms";
 import { isAdminEmail } from "@/lib/admin";
 import { buyerCountry } from "@/lib/billing/server";
-import { providersFor } from "@/lib/billing/providers";
+import { payChoices } from "@/lib/pay-choices";
 import { buyableProblem } from "@/lib/procurement";
 
 export const metadata: Metadata = { title: `Marketplace | ${BRAND.name}` };
@@ -46,7 +46,7 @@ async function Body({ params }: { params: PageProps<"/market/[id]">["params"] })
   const askable = needs.filter((n) => !asked.some((a) => a.needId === n.id));
   const canBuy = user && !buyableProblem(l, user.id);
   const country = canBuy ? await buyerCountry(undefined) : "";
-  const providers = canBuy ? await providersFor(country || null, l.currency, { includeSandbox: isAdminEmail(user.email) }) : [];
+  const providers = canBuy ? (await payChoices({ userId: user.id, country: country || null, currency: l.currency, includeSandbox: isAdminEmail(user.email), purpose: "marketplace", grossMinor: l.priceMinor ?? undefined })).map((p) => ({ ...p, methods: [], testMode: p.test })) : [];
   const cats: Record<string, string> = l.kind === "service" ? SERVICE_CATEGORIES : GEAR_CATEGORIES;
   return (
       <main className="mx-auto grid max-w-5xl gap-8 px-5 py-10 lg:grid-cols-[1.5fr_1fr]">

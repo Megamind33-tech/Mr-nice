@@ -168,10 +168,27 @@ If the owner still wants an appreciating token, it is a separate project needing
   - `/admin/wallet`: owed to fans by records against the ledger, and the Grand price per currency (USD 1 = G10 seeded).
 - **Tests:** `tests/wallet.test.ts`; wallet steps in `tests/e2e/ppv.mjs`.
 
+## Built: phase 2 (migration 0058)
+- **Grands everywhere a fan pays.** The club shop, club and organisation tickets, player experiences, the
+  second-hand marketplace and fan plans (which include lounges) offer Grands first, through `payChoices`
+  (`src/lib/pay-choices.ts`). The fan sees their balance and the price after the 5% discount. Grands are
+  selected only when the balance covers the price. Each server action accepts the wallet through
+  `providersWithWallet`, and the provider re-checks the balance, limit and purpose. Donations, the Access Fund,
+  bonuses and commissions still can't be paid with Grands.
+- **Bonus Grands.** G500 earns +5% (G25). G1,000 and more earns +10%. The bonus is a separate lot (origin
+  `bonus`). GSN pays for it: the ledger records `wallet_bonus` (an expense) against `wallet_liability`, so clubs
+  and players are still paid in full when bonus Grands are spent. Refunding the top-up takes the bonus back,
+  so a top-up whose bonus is partly spent can't be refunded until its purchases are.
+- **Guardian top-ups for under-18s.** The child asks from their wallet and gets a one-use link that lasts 7
+  days. GSN stores only its SHA-256 hash (`wallet_topup_requests`). The guardian signs in, sees the amount and
+  the child's message, confirms they are the parent or guardian, and pays. The payment is the guardian's, and
+  the beneficiary is `{wallet, child}`, so the lot goes to the child. The guardian can also decline. GSN keeps
+  no dates of birth, so the 18+ check is a declaration made on each top-up.
+- **Prices in other currencies.** Admins set the price of G1 per currency on `/admin/wallet`. That page shows
+  G1, G100 and when each price last changed. GSN uses no live exchange rate: a price stays until an admin
+  changes it, and applies to new top-ups only. Only USD (G1 = USD 0.10) is set so far.
+
 ## Not yet
-- Grands in the shop, tickets, experiences, lounges and subscriptions.
-- Guardian-approved top-ups for minors.
-- Bonus Grands on big bundles.
 - Showing the provider's fee before paying (the provider reports it only after payment).
 - Native app-store purchases.
 - Legal review in each launch country (still required before live use).

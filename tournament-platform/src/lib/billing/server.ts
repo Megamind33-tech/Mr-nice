@@ -6,14 +6,14 @@ import { getDb, schema as S } from "@/db";
 import { notifyUser } from "@/lib/notify";
 import { clubForUser } from "@/lib/club-studio";
 import { addInterval, ageOnDate, discountFor, entitled, fanTier, planClash, formatMoney, INTERVALS, ledgerLines, nextPeriod, pricesFor, receiptNo, voucherProblem, type Audience, type Feature, type Interval } from "./rules";
-import { providerById, providersFor, type ActiveProvider } from "./providers";
+import { providerById, providersWithWallet, type ActiveProvider } from "./providers";
 import { commissionFor, holdUntil, REFUND_WINDOW_DAYS } from "@/lib/shop-checkout";
 import { ABANDON_AFTER_MS, makeReference, nextCheckDue, paymentLines, PURPOSE_FEE, splitPayment, type Party, type Purpose } from "@/lib/payments/rules";
 import { feeRate } from "@/lib/sponsorship-data";
 import { giftRefundLines } from "@/lib/access-fund";
 import { makeTicketCode } from "@/lib/tickets";
 import { splitShares } from "@/lib/bonuses";
-import { WALLET_PROVIDER } from "@/lib/wallet";
+import { bonusGrands, WALLET_PROVIDER } from "@/lib/wallet";
 
 export type Subject = { type: "user" | "club" | "brand"; id: string; name: string };
 type Db = Awaited<ReturnType<typeof getDb>>;
@@ -133,7 +133,7 @@ export async function startCheckout(i: CheckoutInput): Promise<{ redirect: strin
     voucherId = v!.id; discount = discountFor(v!, price.amountMinor);
   }
   const amount = price.amountMinor - discount;
-  const provider = amount > 0 ? (await providersFor(i.country, price.currency, { includeSandbox: i.includeSandbox })).find((p) => p.id === i.providerId) ?? null : null;
+  const provider = amount > 0 ? (await providersWithWallet(i.country, price.currency, { includeSandbox: i.includeSandbox })).find((p) => p.id === i.providerId) ?? null : null;
   if (amount > 0 && !provider) return { error: "Choose a way to pay that works in your country." };
 
   // One subscription per subject and plan, reused across renewals.
@@ -365,10 +365,33 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
         .where(and(eq(S.playerBonuses.id, pay.sourceId), inArray(S.playerBonuses.status, ["awaiting_payment", "cancelled"])));
     }
     if (pay.purpose === "wallet_topup" && split.beneficiaryMinor > 0) {
-      // Grands bought: what reached GSN after the provider's fee becomes a lot behind this provider's balance.
-      const [lot] = await tx.insert(S.walletLots).values({ userId: pay.userId, currency: pay.currency, provider: pay.provider, providerMode: pay.providerMode,
+      // Grands bought: what reached GSN after the provider's fee becomes a lot behind this provider's balance. A guardian's
+      // top-up goes to the child named as the beneficiary, never to the guardian.
+      const holder = pay.beneficiaryId ?? pay.userId;
+      const [lot] = await tx.insert(S.walletLots).values({ userId: holder, currency: pay.currency, provider: pay.provider, providerMode: pay.providerMode,
         valueMinor: split.beneficiaryMinor, remainingMinor: split.beneficiaryMinor, origin: "topup", paymentId: pay.id }).onConflictDoNothing().returning();
-      if (lot) await tx.insert(S.walletEntries).values({ userId: pay.userId, lotId: lot.id, paymentId: pay.id, kind: "topup", amountMinor: split.beneficiaryMinor, currency: pay.currency, memo: pay.description });
+      if (lot) {
+        await tx.insert(S.walletEntries).values({ userId: holder, lotId: lot.id, paymentId: pay.id, kind: "topup", amountMinor: split.beneficiaryMinor, currency: pay.currency, memo: pay.description });
+        // Bonus Grands on a large bundle, at the published price: GSN's own cost, so clubs are paid in full when they are spent.
+        const [rate] = await tx.select().from(S.walletRates).where(eq(S.walletRates.currency, pay.currency));
+        const extra = rate ? bonusGrands(Math.round(pay.amountMinor / rate.minorPerGrand)) * rate.minorPerGrand : 0;
+        if (extra > 0) {
+          const [b] = await tx.insert(S.walletLots).values({ userId: holder, currency: pay.currency, provider: pay.provider, providerMode: pay.providerMode,
+            valueMinor: extra, remainingMinor: extra, origin: "bonus", paymentId: pay.id }).onConflictDoNothing().returning();
+          if (b) {
+            await tx.insert(S.walletEntries).values({ userId: holder, lotId: b.id, paymentId: pay.id, kind: "bonus", amountMinor: extra, currency: pay.currency, memo: "Bonus Grands" });
+            const eid = randomUUID();
+            await tx.insert(S.billingLedger).values([
+              { entryId: eid, paymentId: pay.id, account: "wallet_bonus", amountMinor: extra, currency: pay.currency, memo: "Bonus Grands" },
+              { entryId: eid, paymentId: pay.id, account: "wallet_liability", amountMinor: -extra, currency: pay.currency, memo: "Bonus Grands" },
+            ]);
+          }
+        }
+      }
+      if (pay.sourceType === "wallet_topup_request" && pay.sourceId) {
+        await tx.update(S.walletTopupRequests).set({ status: "paid", paymentId: pay.id, guardianUserId: pay.userId, answeredAt: now })
+          .where(and(eq(S.walletTopupRequests.id, pay.sourceId), inArray(S.walletTopupRequests.status, ["open", "cancelled", "declined"])));
+      }
     }
     if (pay.provider === WALLET_PROVIDER && pay.amountMinor > 0) {
       // Paid with Grands: no money came through a provider just now. The lines above took it as provider cash; this
@@ -586,20 +609,34 @@ export async function decideRefund(adminId: string, refundId: string, approve: b
   const provider = await providerById(r.pay.provider);
   if (!provider || !r.pay.providerRef) return "This payment's provider is not available, so it cannot be refunded here.";
   // A Grands top-up is refundable only from Grands not yet spent: take them out of the wallet first.
-  let topupLot: string | null = null, topupTake = 0;
+  let topupLot: string | null = null, topupTake = 0, bonusLot: typeof S.walletLots.$inferSelect | null = null;
   if (r.pay.purpose === "wallet_topup") {
     const [lot] = await db.select().from(S.walletLots).where(and(eq(S.walletLots.paymentId, r.pay.id), eq(S.walletLots.origin, "topup")));
     const take = Math.min(amount, lot?.valueMinor ?? 0);
     const done = lot && take > 0 ? await db.update(S.walletLots).set({ remainingMinor: sql`${S.walletLots.remainingMinor} - ${take}` }).where(and(eq(S.walletLots.id, lot.id), gte(S.walletLots.remainingMinor, take))).returning({ id: S.walletLots.id }) : [];
     if (!done.length) return "Part of these Grands is already spent, so this top-up can't be refunded for that amount. Refund what is left, or refund the purchases instead.";
     topupLot = lot!.id; topupTake = take;
-    await db.insert(S.walletEntries).values({ userId: r.pay.userId, lotId: lot!.id, paymentId: r.pay.id, kind: "topup_refund", amountMinor: -take, currency: r.pay.currency, memo: "Top-up refunded" });
+    // Bonus Grands came with the bundle: a refund takes them back, so they must still be unspent.
+    const [bl] = await db.select().from(S.walletLots).where(and(eq(S.walletLots.paymentId, r.pay.id), eq(S.walletLots.origin, "bonus")));
+    if (bl && bl.remainingMinor > 0) {
+      const got = await db.update(S.walletLots).set({ remainingMinor: 0 }).where(and(eq(S.walletLots.id, bl.id), eq(S.walletLots.remainingMinor, bl.valueMinor))).returning({ id: S.walletLots.id });
+      if (!got.length) {
+        await db.update(S.walletLots).set({ remainingMinor: sql`${S.walletLots.remainingMinor} + ${take}` }).where(eq(S.walletLots.id, lot!.id));
+        return "The bonus Grands from this bundle are already partly spent, so the top-up can't be refunded here. Refund the purchases instead.";
+      }
+      bonusLot = bl;
+    } else if (bl) {
+      await db.update(S.walletLots).set({ remainingMinor: sql`${S.walletLots.remainingMinor} + ${take}` }).where(eq(S.walletLots.id, lot!.id));
+      return "The bonus Grands from this bundle are already spent, so the top-up can't be refunded here. Refund the purchases instead.";
+    }
+    await db.insert(S.walletEntries).values({ userId: lot!.userId, lotId: lot!.id, paymentId: r.pay.id, kind: "topup_refund", amountMinor: -take, currency: r.pay.currency, memo: "Top-up refunded" });
   }
   try { await provider.refund(r.pay.providerRef, amount); } catch (e) {
     if (topupLot) { // the provider said no: the Grands go back
       const take = Math.min(amount, (await db.select({ v: S.walletLots.valueMinor }).from(S.walletLots).where(eq(S.walletLots.id, topupLot)))[0].v);
       await db.update(S.walletLots).set({ remainingMinor: sql`${S.walletLots.remainingMinor} + ${take}` }).where(eq(S.walletLots.id, topupLot));
-      await db.insert(S.walletEntries).values({ userId: r.pay.userId, lotId: topupLot, paymentId: r.pay.id, kind: "topup", amountMinor: take, currency: r.pay.currency, memo: "Top-up refund failed: Grands returned" });
+      if (bonusLot) await db.update(S.walletLots).set({ remainingMinor: bonusLot.valueMinor }).where(eq(S.walletLots.id, bonusLot.id));
+      await db.insert(S.walletEntries).values({ userId: r.pay.beneficiaryId ?? r.pay.userId, lotId: topupLot, paymentId: r.pay.id, kind: "topup", amountMinor: take, currency: r.pay.currency, memo: "Top-up refund failed: Grands returned" });
     }
     return `The provider refused the refund: ${(e as Error).message}`;
   }
@@ -609,6 +646,14 @@ export async function decideRefund(adminId: string, refundId: string, approve: b
       { entryId: eid, paymentId: r.pay.id, account: "refunds", amountMinor: -topupTake, currency: r.pay.currency, memo: "Grands top-up refunded" },
       { entryId: eid, paymentId: r.pay.id, account: "wallet_liability", amountMinor: topupTake, currency: r.pay.currency, memo: "Grands top-up refunded" },
     ]);
+    if (bonusLot) {
+      const bid = randomUUID();
+      await db.insert(S.walletEntries).values({ userId: bonusLot.userId, lotId: bonusLot.id, paymentId: r.pay.id, kind: "bonus_reversed", amountMinor: -bonusLot.valueMinor, currency: r.pay.currency, memo: "Bonus Grands taken back with the refund" });
+      await db.insert(S.billingLedger).values([
+        { entryId: bid, paymentId: r.pay.id, account: "wallet_liability", amountMinor: bonusLot.valueMinor, currency: r.pay.currency, memo: "Bonus Grands reversed" },
+        { entryId: bid, paymentId: r.pay.id, account: "wallet_bonus", amountMinor: -bonusLot.valueMinor, currency: r.pay.currency, memo: "Bonus Grands reversed" },
+      ]);
+    }
   }
   const full = already[0].n + amount >= r.pay.amountMinor;
   await db.transaction(async (tx) => {

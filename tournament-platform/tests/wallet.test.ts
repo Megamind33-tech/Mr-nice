@@ -51,3 +51,13 @@ test("gifts and Grands themselves are never paid with Grands", () => {
   for (const p of ["donation", "access_fund", "wallet_topup"]) assert.ok(WALLET_EXCLUDED.has(p));
   assert.ok(!WALLET_EXCLUDED.has("media"));
 });
+
+import { bonusGrands } from "../src/lib/wallet.ts";
+test("bonus Grands only on large bundles", () => {
+  assert.equal(bonusGrands(100), 0);
+  assert.equal(bonusGrands(250), 0);
+  assert.equal(bonusGrands(500), 25);
+  assert.equal(bonusGrands(999), 49);
+  assert.equal(bonusGrands(1000), 100);
+  assert.equal(bonusGrands(5000), 500);
+});

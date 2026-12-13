@@ -32,10 +32,12 @@ async function View() {
       </section>
       <section aria-label="Grand prices" className="grid gap-3">
         <h2 className="text-xl font-semibold">Grand price per currency</h2>
-        <ul className="text-sm">{rates.map((r) => <li key={r.currency}>{r.currency}: G1 = {formatMoney(r.minorPerGrand, r.currency)}</li>)}</ul>
+        <p className="max-w-2xl text-sm text-black/65">Grands are sold only in currencies listed here. GSN uses no live exchange rate: you set each price, and it stays until you change it. Review the prices when exchange rates move. A new price applies to new top-ups only, so Grands already bought keep what was paid for them.</p>
+        <table className="w-full max-w-xl text-sm"><thead><tr className="text-left text-black/55"><th className="py-1 font-medium">Currency</th><th className="font-medium">G1</th><th className="font-medium">G100</th><th className="font-medium">Last changed</th></tr></thead>
+          <tbody>{rates.map((r) => <tr key={r.currency} className="border-t border-black/10"><td className="py-1.5">{r.currency}</td><td className="tabular-nums">{formatMoney(r.minorPerGrand, r.currency)}</td><td className="tabular-nums">{formatMoney(r.minorPerGrand * 100, r.currency)}</td><td>{new Date(r.updatedAt).toISOString().slice(0, 10)}</td></tr>)}</tbody></table>
         <WsForm action={setWalletRate} submit="Publish price" saved="Published. It applies to new top-ups.">
           <div className="grid gap-3 sm:grid-cols-2">
-            <WsField label="Currency" name="currency" required placeholder="ZMW" maxLength={3} />
+            <WsField label="Currency" name="currency" required placeholder="ZMW" maxLength={3} hint="Enter an existing currency to change its price." />
             <WsField label="Price of G1 in the smallest unit" name="minorPerGrand" inputMode="numeric" required placeholder="10" hint="USD: 10 means G1 = USD 0.10." />
           </div>
         </WsForm>

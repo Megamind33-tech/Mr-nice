@@ -10,6 +10,17 @@ export const WALLET_DISCOUNT_BP = 500;
 /** Top-up bundles, in Grands. */
 export const BUNDLES = [50, 100, 250, 500, 1000] as const;
 export const MAX_TOPUP_GRANDS = 5000;
+/**
+ * Bonus Grands on larger bundles, in basis points of the Grands bought: G500 +5% (G25), G1,000 and more +10% (G100+).
+ * GSN pays for them from its own money (a marketing cost): clubs and players are paid in full whatever is spent.
+ */
+export const BONUS_TIERS = [{ from: 1000, bp: 1000 }, { from: 500, bp: 500 }] as const;
+export function bonusGrands(grands: number) {
+  const t = BONUS_TIERS.find((x) => grands >= x.from);
+  return t ? Math.floor((grands * t.bp) / 10000) : 0;
+}
+/** A guardian's top-up link lasts this long. */
+export const GUARDIAN_LINK_DAYS = 7;
 /** Purposes Grands cannot pay for: gifts stay on their own free path, and Grands never buy Grands. */
 export const WALLET_EXCLUDED = new Set(["wallet_topup", "donation", "access_fund", "player_bonus", "commission"]);
 

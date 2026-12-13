@@ -2530,7 +2530,8 @@ export const walletLots = pgTable("wallet_lots", {
   index("wallet_lots_user_idx").on(t.userId, t.currency, t.createdAt),
   uniqueIndex("wallet_lots_topup_idx").on(t.paymentId).where(sql`${t.origin} = 'topup'`),
   check("wallet_lots_amount_chk", sql`${t.remainingMinor} >= 0 AND ${t.remainingMinor} <= ${t.valueMinor}`),
-  check("wallet_lots_origin_chk", sql`${t.origin} in ('topup','refund')`),
+  check("wallet_lots_origin_chk", sql`${t.origin} in ('topup','refund','bonus')`),
+  uniqueIndex("wallet_lots_bonus_idx").on(t.paymentId).where(sql`${t.origin} = 'bonus'`),
 ]);
 
 /** Every movement of Grands, for the statement. amountMinor is positive in, negative out. */
@@ -2547,7 +2548,7 @@ export const walletEntries = pgTable("wallet_entries", {
 }, (t) => [
   index("wallet_entries_user_idx").on(t.userId, t.createdAt),
   index("wallet_entries_payment_idx").on(t.paymentId),
-  check("wallet_entries_kind_chk", sql`${t.kind} in ('topup','spend','refund','topup_refund')`),
+  check("wallet_entries_kind_chk", sql`${t.kind} in ('topup','spend','refund','topup_refund','bonus','bonus_reversed')`),
 ]);
 
 /** A user's own spending limit for Grands, per calendar month. */
@@ -2557,3 +2558,24 @@ export const walletSettings = pgTable("wallet_settings", {
   currency: text("currency"),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [check("wallet_settings_limit_chk", sql`${t.monthlyLimitMinor} is null or ${t.monthlyLimitMinor} > 0`)]);
+
+/** A child asks a parent or guardian to top up their GSN Wallet. The link goes to the guardian, who pays; never the child. */
+export const walletTopupRequests = pgTable("wallet_topup_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  childUserId: uuid("child_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  grands: integer("grands").notNull(),
+  currency: text("currency").notNull(),
+  note: text("note"),
+  tokenHash: text("token_hash").notNull(),
+  status: text("status").notNull().default("open"),
+  guardianUserId: uuid("guardian_user_id").references(() => users.id, { onDelete: "set null" }),
+  paymentId: uuid("payment_id").references(() => billingPayments.id, { onDelete: "set null" }),
+  expiresAt: timestamp("expires_at").notNull(),
+  answeredAt: timestamp("answered_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("wallet_topup_requests_token_idx").on(t.tokenHash),
+  index("wallet_topup_requests_child_idx").on(t.childUserId, t.createdAt),
+  check("wallet_topup_requests_status_chk", sql`${t.status} in ('open','paid','declined','cancelled')`),
+  check("wallet_topup_requests_grands_chk", sql`${t.grands} > 0`),
+]);

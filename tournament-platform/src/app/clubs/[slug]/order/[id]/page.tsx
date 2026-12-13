@@ -12,7 +12,8 @@ import { WsForm } from "@/components/workspace/forms";
 import { getUser } from "@/lib/auth";
 import { isAdminEmail } from "@/lib/admin";
 import { buyerCountry } from "@/lib/billing/server";
-import { providersFor } from "@/lib/billing/providers";
+import { payChoices } from "@/lib/pay-choices";
+import { ORDER_PURPOSE } from "@/lib/shop-checkout";
 
 export default async function Order({ params }: PageProps<"/clubs/[slug]/order/[id]">) {
   await connection(); // per-request data
@@ -39,8 +40,7 @@ export default async function Order({ params }: PageProps<"/clubs/[slug]/order/[
   const user = o.status === "requested" ? await getUser() : null;
   const mine = user && (o.userId ? o.userId === user.id : o.buyerEmail === user.email.toLowerCase());
   const country = mine ? await buyerCountry(undefined) : "";
-  const providers = mine && o.amountCents > 0 ? await providersFor(country || null, o.currency, { includeSandbox: isAdminEmail(user.email) }) : [];
-  const METHOD = { card: "Card", mobile_money: "Mobile money" } as const;
+  const providers = mine && o.amountCents > 0 ? await payChoices({ userId: user.id, country: country || null, currency: o.currency, includeSandbox: isAdminEmail(user.email), purpose: ORDER_PURPOSE[o.kind as keyof typeof ORDER_PURPOSE] ?? "merchandise", grossMinor: o.amountCents }) : [];
   const online = o.status === "requested" && (
     <section className="mt-10 p-6" style={{ background: "var(--card)", color: "var(--card-ink)" }} aria-labelledby="pay-h">
       <h2 id="pay-h" style={D(club.skinId)} className="text-2xl">Pay online through GSN</h2>
@@ -49,11 +49,11 @@ export default async function Order({ params }: PageProps<"/clubs/[slug]/order/[
         : o.amountCents === 0 ? <div className="mt-3"><WsForm action={payShopOrder.bind(null, o.id)} submit="Confirm free order" pendingText="Confirming..."><input type="hidden" name="country" value={country} /></WsForm></div>
         : providers.length ? <div className="mt-3"><WsForm action={payShopOrder.bind(null, o.id)} submit={`Pay ${money(o.amountCents, o.currency)}`} pendingText="Starting payment...">
             <input type="hidden" name="country" value={country} />
-            <fieldset className="grid gap-2"><legend className="mb-1 text-sm font-semibold">Pay with</legend>{providers.map((p, i) => (
+            <fieldset className="grid gap-2"><legend className="mb-1 text-sm font-semibold">Pay with</legend>{providers.map((p) => (
               <label key={p.id} className="flex cursor-pointer items-center gap-3 border p-3 text-sm" style={{ borderColor: "var(--line)" }}>
-                <input type="radio" name="provider" value={p.id} defaultChecked={i === 0} />
-                <span className="flex-1"><b>{p.methods.map((x) => METHOD[x]).join(" or ")}</b><span className="block text-xs opacity-70">Processed by {p.name}.</span></span>
-                {p.testMode && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{p.mode === "sandbox" ? "Sandbox" : "Test mode"}</span>}</label>))}</fieldset>
+                <input type="radio" name="provider" value={p.id} defaultChecked={p.checked} />
+                <span className="flex-1"><b>{p.title}</b><span className="block text-xs opacity-70">{p.sub}</span></span>
+                {p.test && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{p.mode === "sandbox" ? "Sandbox" : "Test mode"}</span>}</label>))}</fieldset>
           </WsForm><p className="mt-2 text-xs opacity-70">Your order counts as paid only once the payment provider confirms it.</p></div>
         : <p className="mt-2 opacity-75">Online payment in {o.currency} isn&apos;t open in your country yet. Pay the club directly below.</p>}
     </section>);

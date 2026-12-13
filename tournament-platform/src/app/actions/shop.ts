@@ -12,7 +12,7 @@ import { getDb, schema as S } from "@/db";
 import { isAdminEmail } from "@/lib/admin";
 import { getUser } from "@/lib/auth";
 import { audit, buyerCountry, createPayment } from "@/lib/billing/server";
-import { providersFor } from "@/lib/billing/providers";
+import { providersFor, providersWithWallet } from "@/lib/billing/providers";
 import { parseMajor } from "@/lib/billing/rules";
 import { requireClub } from "@/lib/guard";
 import { notifyUser } from "@/lib/notify";
@@ -48,7 +48,7 @@ export async function payShopOrder(orderId: string, _p: FormState, fd: FormData)
   if (open.some((p) => Date.now() - p.at.getTime() < 30 * 6e4)) return { error: "A payment for this order is already waiting for the provider. Try again in a few minutes." };
   if (await tooMany(`checkout:${user.id}`, 20, 36e5)) return { error: "Too many attempts. Please wait a few minutes." };
   const country = await buyerCountry(str(fd, "country") || undefined);
-  const provider = o.amountCents === 0 ? null : (await providersFor(country || null, o.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === fd.get("provider"));
+  const provider = o.amountCents === 0 ? null : (await providersWithWallet(country || null, o.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === fd.get("provider"));
   if (o.amountCents > 0 && !provider) return { error: "Choose a way to pay that works for this currency." };
   if (!o.userId) await db.update(S.orders).set({ userId: user.id }).where(eq(S.orders.id, o.id));
   const res = await createPayment({ purpose: ORDER_PURPOSE[o.kind as keyof typeof ORDER_PURPOSE] ?? "merchandise", userId: user.id, email: user.email,

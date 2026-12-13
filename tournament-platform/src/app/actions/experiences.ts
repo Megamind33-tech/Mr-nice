@@ -12,7 +12,7 @@ import { notifyUser } from "@/lib/notify";
 import { myPlayer } from "@/lib/player-studio";
 import { ageOnDate } from "@/lib/billing/rules";
 import { buyerCountry, createPayment } from "@/lib/billing/server";
-import { providersFor } from "@/lib/billing/providers";
+import { providersWithWallet } from "@/lib/billing/providers";
 import { toCents } from "@/lib/site-data";
 import { ADULT_AGE, bookingSchema, EXPERIENCE_KINDS, moveBooking, offerSchema, type BookingStatus, type ExperienceKind } from "@/lib/experiences";
 import { bookableOffer } from "@/lib/experiences-data";
@@ -139,7 +139,7 @@ export async function payBooking(id: string, _p: FormState, fd: FormData): Promi
   if (r.b.status !== "accepted") return { error: r.b.status === "paid" ? "This booking is already paid." : "Only an accepted booking can be paid." };
   if (await tooMany(`checkout:${user.id}`, 20, 36e5)) return { error: "Too many attempts. Please wait a few minutes." };
   const country = await buyerCountry(d.data.country || undefined);
-  const provider = (await providersFor(country || null, r.b.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === d.data.provider);
+  const provider = (await providersWithWallet(country || null, r.b.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === d.data.provider);
   if (!provider) return { error: "Choose a way to pay that works in your country." };
   const res = await createPayment({ purpose: "experience", userId: user.id, email: user.email, owner: { type: "user", id: user.id }, beneficiary: { type: "player", id: r.b.playerId },
     source: { type: "experience_booking", id: r.b.id }, amountMinor: r.b.priceMinor, currency: r.b.currency, description: `${r.title} with ${r.player}`, provider, baseUrl: await origin() });

@@ -407,6 +407,13 @@
       "when": 1797402546624,
       "tag": "0057_wallet",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797488946624,
+      "tag": "0058_wallet_bonus_guardian",
+      "breakpoints": true
     }
   ]
 }

@@ -10,7 +10,7 @@ import { isAdminEmail } from "@/lib/admin";
 import { tooMany } from "@/lib/rate";
 import { orgFor } from "@/lib/org-data";
 import { audit, buyerCountry, createPayment } from "@/lib/billing/server";
-import { providersFor } from "@/lib/billing/providers";
+import { providersWithWallet } from "@/lib/billing/providers";
 import { toCents } from "@/lib/site-data";
 import { orderProblem, orderTotal, seatsLeft } from "@/lib/tickets";
 import { seatsTaken } from "@/lib/tickets-data";
@@ -74,7 +74,7 @@ export async function buyOrgTickets(eventId: string, _p: FormState, fd: FormData
     .innerJoin(S.organizations, eq(S.organizations.id, S.orgTicketEvents.organizationId)).where(eq(S.orgTicketEvents.id, eventId));
   if (!ev || ev.suspended) return { error: "This event is not available." };
   const country = await buyerCountry(d.data.country || undefined);
-  const provider = (await providersFor(country || null, ev.e.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === d.data.provider);
+  const provider = (await providersWithWallet(country || null, ev.e.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === d.data.provider);
   if (!provider) return { error: "Choose a way to pay that works in your country." };
   const held = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`org_ticket_event:${eventId}`}))`);

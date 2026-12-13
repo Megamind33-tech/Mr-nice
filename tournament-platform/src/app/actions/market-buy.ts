@@ -8,7 +8,7 @@ import { getDb, schema as S } from "@/db";
 import { isAdminEmail } from "@/lib/admin";
 import { getUser } from "@/lib/auth";
 import { audit, buyerCountry, createPayment } from "@/lib/billing/server";
-import { providersFor } from "@/lib/billing/providers";
+import { providersWithWallet } from "@/lib/billing/providers";
 import { notifyUser } from "@/lib/notify";
 import { buyableProblem, canMoveMarketOrder, MARKET_ORDER_STATUS, type MarketOrderStatus } from "@/lib/procurement";
 import { tooMany } from "@/lib/rate";
@@ -38,7 +38,7 @@ export async function buyListing(listingId: string, _p: FormState, fd: FormData)
   if (held) return { error: "Someone is paying for this right now. Try again in half an hour." };
   if (await tooMany(`checkout:${user.id}`, 20, 36e5)) return { error: "Too many attempts. Please wait a few minutes." };
   const country = await buyerCountry(str(fd, "country") || undefined);
-  const provider = (await providersFor(country || null, l.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === fd.get("provider"));
+  const provider = (await providersWithWallet(country || null, l.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === fd.get("provider"));
   if (!provider) return { error: "Choose a way to pay that works for this currency." };
   const [o] = await db.insert(S.marketOrders).values({ listingId: l.id, buyerId: user.id, sellerId: l.sellerId, title: l.title, amountMinor: l.priceMinor!, currency: l.currency, delivery }).returning({ id: S.marketOrders.id });
   const res = await createPayment({ purpose: "marketplace", userId: user.id, email: user.email, owner: { type: "user", id: user.id }, beneficiary: { type: "seller", id: l.sellerId },
