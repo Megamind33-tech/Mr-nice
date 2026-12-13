@@ -95,6 +95,7 @@ export function MkHeader() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <Suspense fallback={null}><RegionChip /></Suspense>
           <Suspense fallback={<Guest />}><Auth /></Suspense>
         </div>
       </div>
@@ -103,6 +104,14 @@ export function MkHeader() {
       </nav>
     </header>
   );
+}
+
+/** The visitor's country and currency, linking to where they change it. */
+async function RegionChip() {
+  await connection();
+  const { visitorRegion } = await import("@/lib/region");
+  const r = await visitorRegion();
+  return <Link href="/region" className="hidden h-9 items-center rounded-full px-3 text-xs text-white/75 ring-1 ring-white/20 hover:text-white sm:inline-flex" title="Country and region">{r.country || "Intl"} · {r.currency}</Link>;
 }
 
 /** Dot-matrix icon: 3x3 grid, listed cells are dark. */
@@ -149,7 +158,7 @@ export function MkFooter() {
             <ul className="mt-3 text-sm text-white/70">{items.map(([n, l]) => <li key={n}><Link href={l} className="inline-flex min-h-9 items-center hover:text-white">{n}</Link></li>)}</ul></div>
         ))}
       </div>
-      <div className="border-t border-white/10 py-5 text-center text-xs text-white/45">© 2027 {BRAND.name} (working name). Photography via Pexels. Preview cards on this page show layout only, not real data.</div>
+      <div className="border-t border-white/10 py-5 text-center text-xs text-white/45"><Link href="/region" className="mr-3 underline hover:text-white">Country and region</Link>© 2027 {BRAND.name} (working name). Photography via Pexels. Preview cards on this page show layout only, not real data.</div>
     </footer>
   );
 }

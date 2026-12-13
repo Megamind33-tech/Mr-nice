@@ -14,7 +14,7 @@ const deny: FormState = { error: "Only platform admins can do this." };
 
 const priceSchema = z.object({
   plan: z.string().uuid("Choose a plan."), interval: z.enum(["month", "quarter", "year"]),
-  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Use a 3-letter currency code, like ZMW."),
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Use a 3-letter currency code, like USD or KES."),
   country: z.string().trim().toUpperCase().regex(/^([A-Z]{2})?$/, "Use a 2-letter country code, like ZM, or leave it empty for everywhere else."),
   amount: z.string().trim(), trialDays: z.coerce.number().int().min(0).max(90).default(0),
 });

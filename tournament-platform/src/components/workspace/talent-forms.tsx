@@ -184,7 +184,7 @@ export function ListingForm({ action, email, currency }: { action: Act; email: s
       <div className="grid gap-4 sm:grid-cols-3">
         <WsSelect key={`u${kind}`} label="Price" name="priceUnit" options={Object.entries(PRICE_UNITS).filter(([k]) => kind === "service" || k === "fixed" || k === "ask").map(([k, l]) => [k, k === "fixed" ? "Fixed price" : l])} />
         <WsField label="Amount" name="price" inputMode="decimal" placeholder="250" />
-        <WsField label="Currency" name="currency" required defaultValue={currency} maxLength={3} pattern="[A-Z]{3}" hint="Three letters, e.g. ZMW, USD." />
+        <WsField label="Currency" name="currency" required defaultValue={currency} maxLength={3} pattern="[A-Z]{3}" hint="Three letters, e.g. USD, EUR, KES." />
       </div>
       {kind === "gear" ? (
         <div className="grid gap-4 sm:grid-cols-2">

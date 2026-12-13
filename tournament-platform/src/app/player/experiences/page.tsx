@@ -59,7 +59,7 @@ export default async function PlayerExperiences() {
             <WsArea label="What fans get" name="description" rows={3} required />
             <WsField label={`Price (${me.currency})`} name="price" inputMode="decimal" required />
             <WsField label="Length in minutes" name="duration" inputMode="numeric" hint="Meet-and-greets and coaching only." />
-            <WsField label="Where" name="place" placeholder="Club ground, Lusaka" hint="Meet-and-greets and coaching only: your club's ground or another public place." />
+            <WsField label="Where" name="place" placeholder="Club ground" hint="Meet-and-greets and coaching only: your club's ground or another public place." />
           </WsForm>
           <p className="mt-4 text-xs text-black/55">You get {100 - rate / 100}% of each payment and GSN keeps {percentLabel(rate)}, before the payment provider&apos;s own fee. On {formatMoney(15000, me.currency)} that is {formatMoney(example.playerMinor, me.currency)} for you.</p>
         </Panel>

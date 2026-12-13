@@ -523,11 +523,9 @@ export async function remindRenewals() {
   return due.length;
 }
 
-/** The buyer's country: what they chose, else the CDN's guess, else Zambia (the launch market). */
+/** The buyer's country: what they chose on the form, else the visitor's region. Empty when unknown: no country is assumed. */
 export async function buyerCountry(chosen: string | string[] | undefined) {
   if (typeof chosen === "string") return /^[A-Z]{2}$/.test(chosen) ? chosen : "";
-  const { headers } = await import("next/headers");
-  const h = await headers();
-  const geo = (h.get("x-vercel-ip-country") ?? h.get("cf-ipcountry") ?? "").toUpperCase();
-  return /^[A-Z]{2}$/.test(geo) && geo !== "XX" ? geo : "ZM";
+  const { visitorRegion } = await import("@/lib/region");
+  return (await visitorRegion()).country;
 }

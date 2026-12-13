@@ -3,7 +3,7 @@ import { PLACEMENTS, placementsFor, type Placement, type TargetKind } from "@/li
 import type { FormState } from "@/app/actions/auth";
 import { WsArea, WsField, WsForm, WsSelect } from "./forms";
 
-const CURRENCIES = ["USD", "EUR", "GBP", "ZMW", "ZAR", "KES", "NGN", "GHS", "UGX", "TZS", "MWK", "BWP"];
+import { CURRENCIES } from "@/lib/locale";
 
 type Defaults = { title?: string; placements?: string[]; brief?: string; amount?: string };
 

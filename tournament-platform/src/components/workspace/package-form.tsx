@@ -3,7 +3,7 @@ import type { FormState } from "@/app/actions/auth";
 import { PERIODS, PLACEMENTS, placementsFor, type Placement, type TargetKind } from "@/lib/sponsor";
 import { WsArea, WsField, WsForm, WsSelect } from "./forms";
 
-const CURRENCIES = ["USD", "EUR", "GBP", "ZMW", "ZAR", "KES", "NGN", "GHS", "UGX", "TZS", "MWK", "BWP"];
+import { CURRENCIES } from "@/lib/locale";
 type Pkg = { title: string; placements: string[]; description: string; priceMinor: number | null; currency: string; period: string; slots: number };
 
 export function PackageForm({ action, kind, currency, pkg }: { action: (p: FormState, fd: FormData) => Promise<FormState>; kind: TargetKind; currency: string; pkg?: Pkg }) {

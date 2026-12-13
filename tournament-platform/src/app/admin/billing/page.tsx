@@ -79,7 +79,7 @@ async function Body() {
             <WsForm action={addPrice} submit="Add price" saved="Price added." className="grid gap-3 sm:grid-cols-2">
               <WsSelect label="Plan" name="plan" options={plans.map((p) => [p.id, p.name])} />
               <WsSelect label="Every" name="interval" options={[["month", "Month"], ["quarter", "3 months"], ["year", "Year"]]} />
-              <WsField label="Currency" name="currency" defaultValue="ZMW" maxLength={3} required />
+              <WsField label="Currency" name="currency" defaultValue="USD" maxLength={3} required />
               <WsField label="Country" name="country" maxLength={2} hint="Empty means every other country." />
               <WsField label="Price" name="amount" inputMode="decimal" required placeholder="45.00" />
               <WsField label="Free trial days" name="trialDays" type="number" min={0} max={90} defaultValue="0" />

@@ -2024,3 +2024,25 @@ export const agreementAcceptances = pgTable("agreement_acceptances", {
   userAgent: text("user_agent"),
   acceptedAt: timestamp("accepted_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("agreement_acceptances_party_idx").on(t.agreementId, t.partyType)]);
+
+/** Seasonal and national promotions shown across the site and app, by country. Managed by GSN admins. */
+export const sitePromotions = pgTable("site_promotions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** christmas | new_year | halloween | national_day | eid | diwali | lunar_new_year | custom (see THEMES) */
+  theme: text("theme").notNull(),
+  headline: text("headline").notNull(),
+  body: text("body"),
+  ctaLabel: text("cta_label"),
+  ctaHref: text("cta_href"),
+  /** Empty: worldwide. Two-letter codes. */
+  countries: text("countries").array().notNull().default(sql`'{}'::text[]`),
+  excludeCountries: text("exclude_countries").array().notNull().default(sql`'{}'::text[]`),
+  /** Repeat every year on the same month and day window. */
+  yearly: boolean("yearly").notNull().default(false),
+  startsOn: date("starts_on").notNull(),
+  endsOn: date("ends_on").notNull(),
+  priority: integer("priority").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});

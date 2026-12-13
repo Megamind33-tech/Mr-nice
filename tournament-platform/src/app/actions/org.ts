@@ -122,7 +122,7 @@ const editionSchema = z.object({
   competitionId: z.string().uuid("Choose a competition."),
   maxTeams: z.string().regex(/^(\d{1,3})?$/, "Maximum teams must be a number."),
   fee: z.string().trim().regex(/^(\d+(\.\d{1,2})?)?$/, "Entry fee must be a number."),
-  currency: z.string().trim().regex(/^[A-Z]{3}$/, "Use a three-letter currency code, for example ZMW."),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/, "Use a three-letter currency code, for example USD or KES."),
 });
 
 /** Adds a competition to a season with the sport's default rules. */

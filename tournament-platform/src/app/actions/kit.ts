@@ -75,7 +75,7 @@ export async function createOrder(_p: FormState, fd: FormData): Promise<FormStat
   const [design] = await db.select({ id: S.kitDesigns.id }).from(S.kitDesigns).where(and(eq(S.kitDesigns.id, d.data.design), eq(S.kitDesigns.clubId, club.id)));
   const [printer] = await db.select({ id: S.kitPrinters.id }).from(S.kitPrinters).where(and(eq(S.kitPrinters.id, d.data.printer), eq(S.kitPrinters.active, true)));
   if (!design || !printer) return { error: "Choose one of your designs and a listed printer.", values };
-  const [o] = await db.insert(S.kitOrders).values({ clubId: club.id, designId: design.id, printerId: printer.id, createdBy: user.id, neededBy: d.data.neededBy || null, note: d.data.note || null, currency: club.currency ?? "ZMW" }).returning({ id: S.kitOrders.id });
+  const [o] = await db.insert(S.kitOrders).values({ clubId: club.id, designId: design.id, printerId: printer.id, createdBy: user.id, neededBy: d.data.neededBy || null, note: d.data.note || null, currency: club.currency ?? "USD" }).returning({ id: S.kitOrders.id });
   await db.insert(S.kitOrderEvents).values({ orderId: o.id, status: "draft", by: "club" });
   refresh();
   redirect(`/dashboard/kit/orders/${o.id}`);
@@ -156,7 +156,7 @@ export async function printerMove(token: string, orderId: string, to: Status, _p
 
 const printerSchema = z.object({
   name: z.string().trim().min(2, "Enter the print shop's name.").max(80), city: z.string().trim().max(60).default(""),
-  country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Use a 2-letter country code.").default("ZM"),
+  country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Use a 2-letter country code."),
   email: z.union([z.literal(""), z.string().trim().email("Check the email.")]).default(""), phone: z.string().trim().max(30).default(""),
 });
 

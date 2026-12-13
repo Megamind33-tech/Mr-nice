@@ -323,6 +323,13 @@
       "when": 1797130620357,
       "tag": "0045_commercial_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797131910154,
+      "tag": "0046_site_promotions",
+      "breakpoints": true
     }
   ]
 }

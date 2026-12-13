@@ -28,9 +28,10 @@ const eventSchema = z.object({
   title: z.string().trim().min(3, "Name the event.").max(120), venue: z.string().trim().min(2, "Say where it is.").max(160),
   startsAt: z.string().min(1, "Choose the date and time."), price: z.string().trim().regex(/^\d{1,6}(\.\d{1,2})?$/, "Enter a price, for example 50."),
   capacity: z.coerce.number().int().min(1, "At least 1 seat.").max(200000), edition: z.string().optional(),
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Choose a currency."),
 });
 
-/** An association adds a ticketed event. Needs the right to run competitions. Prices are in kwacha. */
+/** An association adds a ticketed event. Needs the right to run competitions. Prices are in the currency the association chooses (its country's by default). */
 export async function createOrgEvent(slug: string, _p: FormState, fd: FormData): Promise<FormState> {
   const ctx = await orgFor(slug, "manage_competitions"); if (!ctx) return { error: "Your role cannot sell tickets." };
   const d = eventSchema.safeParse(vals(fd)); if (!d.success) return { error: d.error.issues[0].message };
@@ -45,7 +46,7 @@ export async function createOrgEvent(slug: string, _p: FormState, fd: FormData):
     if (!e) return { error: "Choose one of your own leagues or cups." };
     edition = e.id;
   }
-  const [ev] = await db.insert(S.orgTicketEvents).values({ organizationId: ctx.org.id, competitionSeasonId: edition, title: d.data.title, venue: d.data.venue, startsAt, priceMinor, currency: "ZMW", capacity: d.data.capacity }).returning();
+  const [ev] = await db.insert(S.orgTicketEvents).values({ organizationId: ctx.org.id, competitionSeasonId: edition, title: d.data.title, venue: d.data.venue, startsAt, priceMinor, currency: d.data.currency, capacity: d.data.capacity }).returning();
   await audit(ctx.user.id, "org_tickets.event_create", `org_ticket_event:${ev.id}`, { price: priceMinor, capacity: d.data.capacity });
   revalidatePath(`/org/${slug}/tickets`);
   return {};

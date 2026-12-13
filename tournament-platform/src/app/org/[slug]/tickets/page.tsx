@@ -1,3 +1,4 @@
+import { CURRENCIES, countryFrom } from "@/lib/locale";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -38,9 +39,10 @@ export default async function OrgTickets({ params }: PageProps<"/org/[slug]/tick
         <WsForm action={createOrgEvent.bind(null, slug)} submit="Put tickets on sale" pendingText="Saving..." saved="On sale.">
           <div className="grid gap-4 sm:grid-cols-2">
             <WsField label="Event" name="title" required maxLength={120} placeholder="Cup final" />
-            <WsField label="Where" name="venue" required maxLength={160} placeholder="Heroes Stadium, Lusaka" />
+            <WsField label="Where" name="venue" required maxLength={160} placeholder="City Stadium" />
             <WsField label="Starts" name="startsAt" type="datetime-local" required min={min} />
-            <WsField label="Price per ticket (ZMW)" name="price" inputMode="decimal" required placeholder="50" />
+            <WsField label="Price per ticket" name="price" inputMode="decimal" required placeholder="50" />
+            <WsSelect label="Currency" name="currency" defaultValue={countryFrom(ctx.org.country)?.currency ?? "USD"} options={CURRENCIES.map((c) => [c, c])} />
             <WsField label="Seats" name="capacity" type="number" min={1} max={200000} required placeholder="2000" />
             {editions.length > 0 && <WsSelect label="League or cup (optional)" name="edition" options={[["", "None"], ...editions.map((e) => [e.id, `${e.name}, ${e.season}`] as [string, string])]} />}
           </div>

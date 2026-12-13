@@ -37,7 +37,7 @@ async function Body() {
       <Panel title="Add a print shop" className="mt-6">
         <WsForm action={addPrinter} submit="Add shop" saved="Shop added. Send them their link." className="grid gap-3 sm:grid-cols-2">
           <WsField label="Name" name="name" required /><WsField label="City" name="city" />
-          <WsField label="Country" name="country" defaultValue="ZM" maxLength={2} /><WsField label="Email" name="email" type="email" hint="Gets an email when a club sends, accepts or cancels an order (if email is set up)." />
+          <WsField label="Country" name="country" required placeholder="KE" maxLength={2} /><WsField label="Email" name="email" type="email" hint="Gets an email when a club sends, accepts or cancels an order (if email is set up)." />
           <WsField label="Phone" name="phone" type="tel" />
         </WsForm>
       </Panel>

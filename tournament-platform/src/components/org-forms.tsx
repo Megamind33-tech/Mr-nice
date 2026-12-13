@@ -22,7 +22,7 @@ export function OrganiserForm({ sports, signedInAs }: { sports: { id: string; na
   return (
     <form key={JSON.stringify(v)} action={action} className="grid gap-5">
       <FormError message={state?.error} />
-      <Field label="Organisation name" name="name" required defaultValue={v.name} placeholder="e.g. Lusaka Province Football Association" autoComplete="organization" />
+      <Field label="Organisation name" name="name" required defaultValue={v.name} placeholder="e.g. City Football Association" autoComplete="organization" />
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Short name" name="shortName" defaultValue={v.shortName} placeholder="e.g. LPFA" />
         <Field label="Country" name="country" defaultValue={v.country} autoComplete="country-name" />

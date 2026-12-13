@@ -69,7 +69,7 @@ async function Body() {
           <div className="mt-3"><WsForm action={saveTier} submit="Add status" saved="Status added." className="grid gap-3 sm:grid-cols-3">
             <WsSelect label="Category" name="category" required options={Object.entries(BUSINESS_CATEGORIES)} />
             <WsField label="Name" name="name" required placeholder="GSN Official Kit Partner" maxLength={60} />
-            <WsField label="Currency" name="currency" defaultValue="ZMW" maxLength={3} />
+            <WsField label="Currency" name="currency" defaultValue="USD" maxLength={3} />
             <WsField label="Minimum cash" name="minCash" inputMode="decimal" hint="Empty: not a requirement" />
             <WsField label="Minimum product value" name="minProduct" inputMode="decimal" hint="Empty: not a requirement" />
             <WsField label="Minimum discount %" name="minDiscountPct" inputMode="numeric" hint="Empty: not a requirement" />

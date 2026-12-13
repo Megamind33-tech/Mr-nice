@@ -52,7 +52,7 @@ export async function saveTier(_p: FormState, fd: FormData): Promise<FormState> 
   const admin = await requireAdmin(); if (!admin) return { error: "Only platform admins can set partnership tiers." };
   const num = (k: string) => { const v = opt(fd, k); return v === null ? null : toCents(v); };
   const pct = opt(fd, "minDiscountPct");
-  const t = { category: str(fd, "category"), name: str(fd, "name").slice(0, 60), description: opt(fd, "description"), currency: str(fd, "currency").toUpperCase() || "ZMW",
+  const t = { category: str(fd, "category"), name: str(fd, "name").slice(0, 60), description: opt(fd, "description"), currency: str(fd, "currency").toUpperCase() || "USD",
     minCashMinor: num("minCash"), minProductMinor: num("minProduct"), minDiscountPct: pct === null ? null : Number(pct), rule: str(fd, "rule") === "all" ? "all" : "any",
     termMonths: Math.min(Math.max(Number(fd.get("termMonths")) || 12, 1), 60) };
   const problem = tierProblem(t); if (problem) return { error: problem };
