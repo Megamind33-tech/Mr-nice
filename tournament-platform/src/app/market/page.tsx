@@ -17,7 +17,7 @@ export default function Market({ searchParams }: PageProps<"/market">) {
       <SiteHeader />
       <main className="mx-auto max-w-6xl px-5 py-10">
         <div className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="mk-h text-5xl md:text-6xl">Marketplace</h1>
-          <p className="mt-2 max-w-2xl text-black/65">Official club and player merch, people offering services to clubs and players, and second-hand gear. Services and gear are agreed directly with the seller; the platform takes no payment for them.</p></div>
+          <p className="mt-2 max-w-2xl text-black/65">Official club and player merch, people offering services to clubs and players, and second-hand gear. Services are agreed directly with the seller. Fixed-price gear can be bought through GSN, which holds the payment record.</p></div>
           <Link href="/market/new" className="mk-h bg-[#c9f53b] px-4 py-2 text-lg">List something</Link></div>
         <Suspense fallback={<p className="mt-8 text-black/60">Loading...</p>}><Body searchParams={searchParams} /></Suspense>
       </main>

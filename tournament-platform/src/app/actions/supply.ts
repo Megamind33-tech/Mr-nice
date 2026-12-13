@@ -44,7 +44,7 @@ export async function saveNeed(_p: FormState, fd: FormData): Promise<FormState> 
   if (await tooMany(`need:${c.club.id}`, 20, 864e5)) return fail("You have posted a lot of needs today. Please try again tomorrow.", fd);
   const [n] = await (await getDb()).insert(S.clubNeeds).values({
     clubId: c.club.id, kind: d.kind, title: d.title, detail: d.detail, budgetMinor: budget, currency: d.currency,
-    neededBy: d.neededBy || null, city: d.city || null, country: d.country || null, createdBy: c.user.id,
+    neededBy: d.neededBy || null, city: d.city || null, country: d.country || null, onBoard: fd.get("onBoard") === "on", createdBy: c.user.id,
   }).returning({ id: S.clubNeeds.id });
   touch();
   redirect(`/dashboard/needs/${n.id}`);
@@ -169,4 +169,13 @@ export async function decideQuote(requestId: string, action: "accept" | "reject"
 /** "Ask for a quote" on a listing page: the club picks which of its open needs the quote is for. */
 export async function requestQuoteForListing(listingId: string, p: FormState, fd: FormData): Promise<FormState> {
   return requestQuote(String(fd.get("needId") ?? ""), listingId, p, fd);
+}
+
+/** Show or hide a need on the public demand board (never with the club's name). */
+export async function setNeedOnBoard(needId: string, onBoard: boolean): Promise<FormState> {
+  const c = await club();
+  if (!c || !UUID.test(needId)) return fail("Only the club owner or a club admin can change this.");
+  await (await getDb()).update(S.clubNeeds).set({ onBoard }).where(and(eq(S.clubNeeds.id, needId), eq(S.clubNeeds.clubId, c.club.id)));
+  touch(needId); revalidatePath("/demand");
+  return saved();
 }

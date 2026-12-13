@@ -23,6 +23,7 @@ export function NeedForm({ action, currency, country }: { action: Act; currency:
         <WsField label="Town or city" name="city" />
         <WsField label="Country" name="country" defaultValue={country} />
       </div>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="onBoard" defaultChecked className="mt-0.5 accent-black" /><span>Show on GSN&apos;s public demand board, without our club&apos;s name, so more suppliers can price it.</span></label>
     </WsForm>
   );
 }

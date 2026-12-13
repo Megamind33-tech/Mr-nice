@@ -24,6 +24,7 @@ export default function BrandRegisterPage() {
             ))}
           </ul>
           <p className="mt-8 text-sm text-black/55">Players under 18 are never shown to sponsors.</p>
+          <p className="mt-3 text-sm"><Link href="/business" className="font-semibold underline">What GSN offers your industry</Link> · <Link href="/demand" className="font-semibold underline">What clubs need now</Link></p>
         </div>
         <div className="border border-black/10 bg-[#f4f5ef] p-8">
           <Suspense fallback={<p className="text-black/60">Loading...</p>}><Form /></Suspense>

@@ -1675,6 +1675,8 @@ export const clubNeeds = pgTable("club_needs", {
   city: text("city"),
   country: text("country"),
   status: text("status").notNull().default("open"), // open | filled | closed
+  /** Shown on the public demand board, without the club's name. The club can turn it off. */
+  onBoard: boolean("on_board").notNull().default(true),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
@@ -2254,3 +2256,24 @@ export const marketOrders = pgTable("market_orders", {
   check("market_orders_status_chk", sql`${t.status} in ('pending','paid','shipped','received','cancelled','refunded')`),
   check("market_orders_amount_chk", sql`${t.amountMinor} > 0`),
 ]);
+
+/** How GSN pitches one industry to businesses: editable configuration, not code. */
+export const industryTemplates = pgTable("industry_templates", {
+  key: text("key").primaryKey(),
+  name: text("name").notNull(),
+  offer: text("offer").notNull(),
+  businessBenefit: text("business_benefit").notNull(),
+  beneficiaryBenefit: text("beneficiary_benefit").notNull(),
+  /** sponsorship | purchase | advertising | commission */
+  model: text("model").notNull(),
+  /** Which fee rule the calculator uses (fee_rules.kind). */
+  feeKind: text("fee_kind").notNull(),
+  /** Club need kinds that count as demand for this industry. */
+  needKinds: text("need_kinds").array().notNull(),
+  metrics: text("metrics").notNull(),
+  /** Finance, insurance, medical: listings must carry a licence number; GSN quotes and underwrites nothing. */
+  licensed: boolean("licensed").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  sort: integer("sort").notNull().default(0),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [check("industry_templates_model_chk", sql`${t.model} in ('sponsorship','purchase','advertising','commission')`)]);

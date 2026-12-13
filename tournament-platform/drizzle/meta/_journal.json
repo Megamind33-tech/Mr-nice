@@ -365,6 +365,13 @@
       "when": 1797136506021,
       "tag": "0051_market_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797138095480,
+      "tag": "0052_demand_and_industries",
+      "breakpoints": true
     }
   ]
 }

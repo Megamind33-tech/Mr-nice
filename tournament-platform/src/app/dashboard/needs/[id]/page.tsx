@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
-import { decideQuote, requestQuote, setNeedStatus } from "@/app/actions/supply";
+import { decideQuote, requestQuote, setNeedOnBoard, setNeedStatus } from "@/app/actions/supply";
 import { listingPrice } from "@/components/talent-bits";
 import { ActButton } from "@/components/workspace/forms";
 import { AskQuoteForm } from "@/components/workspace/supply-forms";
@@ -37,7 +37,8 @@ export default async function Need({ params }: PageProps<"/dashboard/needs/[id]"
         sub={`${needLabel(need.kind)} · ${NEED_STATUS[need.status as NeedStatus]}${need.budgetMinor ? ` · budget ${formatMoney(need.budgetMinor, need.currency)}` : ""}${need.neededBy ? ` · needed by ${need.neededBy}` : ""}`}
         actions={<div className="flex flex-wrap gap-2">
           {need.status === "open" ? <><ActButton act={setNeedStatus.bind(null, need.id, "filled")}>Mark filled</ActButton><ActButton act={setNeedStatus.bind(null, need.id, "closed")} confirm="Close this need? Requests still waiting for a price are withdrawn.">Close</ActButton></>
-            : <ActButton act={setNeedStatus.bind(null, need.id, "open")}>Reopen</ActButton>}</div>} />
+            : <ActButton act={setNeedStatus.bind(null, need.id, "open")}>Reopen</ActButton>}
+          {need.status === "open" && <ActButton act={setNeedOnBoard.bind(null, need.id, !need.onBoard)}>{need.onBoard ? "Hide from demand board" : "Show on demand board"}</ActButton>}</div>} />
       <p className="mb-6 max-w-3xl whitespace-pre-line text-sm text-black/75">{need.detail}</p>
 
       <section aria-labelledby="q-h" className="mb-8">
