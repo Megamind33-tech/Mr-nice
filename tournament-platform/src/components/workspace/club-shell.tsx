@@ -35,6 +35,7 @@ export function clubNav(club: Club, c: Awaited<ReturnType<typeof studioCounts>>)
       { href: `${d}/payouts`, label: "Payouts", icon: "wallet" },
     ] },
     { label: "Partners", items: [
+      { href: `${d}/opportunities`, label: "Opportunities", icon: "inbox" },
       { href: "/offers", label: "Sponsorship offers", icon: "handshake", badge: c.offers, exact: true },
       { href: "/offers/brands", label: "Find sponsors", icon: "compass" },
       { href: "/offers/packages", label: "Sponsorship packages", icon: "layers" },

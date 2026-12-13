@@ -9,6 +9,9 @@ import { clubCompetitions, officialRecord, opportunityCounts } from "@/lib/club-
 import { IdentityHero, HeroLink } from "@/components/gsn/identity-hero";
 import { MoneyLedger } from "@/components/gsn/money-ledger";
 import { OpportunityGrid } from "@/components/gsn/opportunity-grid";
+import { ActivationPanel } from "@/components/gsn/activation-panel";
+import { showChecklist, dayOf } from "@/lib/activation";
+import { activationFacts } from "@/lib/opportunities-data";
 import { getClubMatches, getClubNames } from "@/lib/data";
 import { getClubLiveList, getClubOpenFixtures, getOrders, money } from "@/lib/site-data";
 import { compact } from "@/lib/sponsor";
@@ -27,12 +30,14 @@ export default async function StudioOverview() {
   const { club } = ctx;
   const [c, matches, orders, fixtures, lives, comps, record, earn, opp] = await Promise.all([studioCounts(club.id), getClubMatches(club.id, 5), getOrders(club.id, 5),
     getClubOpenFixtures(club.id), getClubLiveList(club.id), clubCompetitions(club.id), officialRecord(club.id), clubEarnings(club.id), opportunityCounts(club.id)]);
+  const facts = await activationFacts(club.id);
   const today = new Date();
   const next = fixtures[0];
   const onAir = lives.find((l) => l.status === "live");
   const nextLive = lives.filter((l) => l.status === "scheduled" && new Date(l.startsAt) >= today).sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))[0];
   const names = await getClubNames([...new Set(matches.flatMap((m) => [m.clubId, m.opponentClubId]).filter(Boolean) as string[])]);
   const todo = [
+    facts.invitesWaiting && { n: facts.invitesWaiting, text: `ad campaign invitation${facts.invitesWaiting > 1 ? "s" : ""} to answer`, href: "/dashboard/opportunities?kind=campaign" },
     c.orders && { n: c.orders, text: `order${c.orders > 1 ? "s" : ""} waiting for payment or delivery`, href: "/dashboard/site/orders" },
     c.offers && { n: c.offers, text: `sponsorship offer${c.offers > 1 ? "s" : ""} to answer`, href: "/offers" },
     c.transfers && { n: c.transfers, text: `transfer offer${c.transfers > 1 ? "s" : ""} waiting for you`, href: "/dashboard/transfers" },
@@ -55,6 +60,8 @@ export default async function StudioOverview() {
         lines={[place || null, comps.length ? comps.map((x) => x.name).join(", ") : "Not in a competition yet", <Link key="site" href={`/clubs/${club.slug}`} className="underline underline-offset-2">Public site</Link>]}
         actions={<><HeroLink href="/dashboard/squad">Add a player</HeroLink><HeroLink href="/dashboard/site/live" solid>Stream a match</HeroLink></>} />
 
+      {showChecklist(dayOf(club.createdAt, today), facts) && <ActivationPanel facts={facts} createdAt={club.createdAt} now={today} />}
+
       <MatchdayDesk club={club} next={next} onAir={onAir} nextLive={nextLive} form={form} today={today} />
 
       <dl className="-mt-2 grid grid-cols-2 gap-x-6 gap-y-3 border-y border-black/10 py-4 text-sm sm:grid-cols-4 xl:grid-cols-7">
@@ -65,7 +72,7 @@ export default async function StudioOverview() {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
-          <Panel title="Needs you" pad={false}>
+          <Panel title="Needs you" pad={false} action={<Link href="/dashboard/opportunities" className="text-sm text-black/60 hover:text-black hover:underline">All opportunities</Link>}>
             {todo.length ? <ul className="divide-y divide-black/5">{todo.map((t) => (
               <li key={t.text}><Link href={t.href} className="flex min-h-12 items-center gap-3 px-4 py-3 text-sm hover:bg-black/[0.02]">
                 <span className="flex size-7 items-center justify-center rounded-full bg-amber-100 text-xs font-bold tabular-nums text-amber-900">{t.n}</span>
