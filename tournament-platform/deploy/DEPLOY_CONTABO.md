@@ -85,3 +85,12 @@ The same Docker setup was built and started in a test environment:
 - the billing job authenticated;
 - certificate requests for unknown domains were refused;
 - the fake test checkout was switched off in production mode.
+
+## The Sportswear Studio (kit editor)
+
+Clubs design kits in the Sportswear Studio, the Okarin Kit Editor fork. It is a separate GPL-3.0 app, so it runs as its own service and GSN opens it full screen at `/kit-studio`.
+
+1. Clone it next to this repository: `git clone https://github.com/Megamind33-tech/sportswear-studio` (so it sits at `../../../sportswear-studio` from this folder, or set `STUDIO_DIR`).
+2. Add a DNS A record for `studio.<your domain>` pointing at the server.
+3. Set `KIT_STUDIO_URL=https://studio.<your domain>` in `.env`.
+4. `docker compose --env-file .env up -d --build`. The studio's first start installs and builds, which takes a few minutes.

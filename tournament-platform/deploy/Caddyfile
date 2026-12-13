@@ -14,6 +14,12 @@
 	reverse_proxy app:3000
 }
 
+# The Sportswear Studio, opened full screen from the club dashboard.
+studio.{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy studio:3000
+}
+
 https:// {
 	tls {
 		on_demand
