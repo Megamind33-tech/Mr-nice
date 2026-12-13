@@ -1,9 +1,11 @@
 import { moveOffer, postOfferMessage } from "@/app/actions/brand";
 import { offerMessages, type offerFor } from "@/lib/brand-data";
 import { money } from "@/lib/site-data";
-import { feeMinor, nextOfferMoves, percentLabel, PLACEMENTS, type OfferOrigin, type OfferStatus, type Placement } from "@/lib/sponsor";
+import { nextOfferMoves, PLACEMENTS, type OfferOrigin, type OfferStatus, type Placement } from "@/lib/sponsor";
 import { deliverablesOf, feeRate } from "@/lib/sponsorship-data";
 import { Deliverables } from "./deliverables";
+import { OfferMoney } from "./offer-money";
+import { CONTRIBUTION_KINDS, type ContributionKind } from "@/lib/sponsorship-money";
 import { ActButton, WsArea, WsForm } from "./forms";
 import { btnGhost, btnLime, OfferPill, Panel } from "./ui";
 
@@ -39,7 +41,8 @@ export async function OfferView({ ctx }: { ctx: Ctx }) {
           <div className="mt-4 flex flex-wrap gap-1.5">{(o.placements as Placement[]).map((p) => <span key={p} className="rounded-full bg-[#eef0e7] px-2.5 py-1 text-xs font-medium">{PLACEMENTS[p]}</span>)}</div>
           <h2 className="mt-5 text-sm font-semibold">{origin === "brand" ? "Brief" : "Pitch"}</h2>
           <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-black/80">{o.brief}</p>
-          {answering && <p className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">Ask questions below before you decide. Payment is arranged directly between the brand and {side === "brand" ? "them" : "you"}, not through this site.</p>}
+          {o.contributionKind !== "cash" && <p className="mt-4 text-sm"><b>Contribution:</b> {CONTRIBUTION_KINDS[o.contributionKind as ContributionKind] ?? o.contributionKind}, worth {money(o.amountCents, o.currency)}.</p>}
+          {answering && <p className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">Ask questions below before you decide. {o.contributionKind === "cash" ? "Once accepted, the sponsor pays through GSN and you are notified when each payment is confirmed." : "Once accepted, the sponsor marks the contribution delivered and you confirm it."}</p>}
         </Panel>
         {(o.status === "accepted" || o.status === "completed" || items.length > 0) && <Deliverables offerId={o.id} side={side} live={o.status === "accepted"} items={items} />}
         <Panel title={`Messages${msgs.length ? ` (${msgs.length})` : ""}`}>
@@ -59,10 +62,7 @@ export async function OfferView({ ctx }: { ctx: Ctx }) {
           <a href={`mailto:${offer.brandEmail}`} className="mt-2 block truncate text-sm underline">{offer.brandEmail}</a>
         </Panel>
         <Panel title={offer.clubName ? "Club" : offer.eventName ? (offer.o.tournamentId ? "Tournament" : "Competition") : "Player"}><p className="font-semibold">{offer.clubName ?? offer.eventName ?? offer.playerName}</p><p className="text-sm text-black/55">{offer.clubName ? "Club" : offer.eventName ? `Organised by ${offer.eventOrganiser}` : `Player · ${offer.playerClub}`}</p></Panel>
-        {bp != null && <Panel title="GSN fee">
-          <p className="text-sm text-black/70">{percentLabel(bp)} of a sponsorship paid through GSN, which would be {money(feeMinor(o.amountCents, bp), o.currency)} on this deal.</p>
-          <p className="mt-2 text-sm text-black/70">Sponsorship payments do not go through GSN yet, so <b className="text-black">no fee is charged</b> on this deal. The fee applies only to a payment GSN has taken and the provider has confirmed. GSN does not hold money for either side.</p>
-        </Panel>}
+        {(o.status === "accepted" || o.status === "completed") && <OfferMoney o={o} side={side} feeBp={bp} />}
         <Panel title="Timeline">
           <ul className="grid gap-2 text-sm"><li className="flex justify-between gap-2"><span className="text-black/55">{origin === "brand" ? "Sent" : `Applied by ${fromName}`}</span>{fmt(o.createdAt)}</li>
             {o.decidedAt && <li className="flex justify-between gap-2"><span className="text-black/55">Last change</span>{fmt(o.decidedAt)}</li>}</ul>

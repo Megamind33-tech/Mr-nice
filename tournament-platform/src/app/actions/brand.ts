@@ -130,7 +130,7 @@ export async function moveOffer(offerId: string, to: OfferStatus): Promise<FormS
   const { offer, side } = ctx;
   if (!canMoveOffer(offer.o.status as OfferStatus, to, side, offer.o.origin as OfferOrigin)) return { error: "This offer can no longer be changed that way. Refresh to see its latest state." };
   const db = await getDb();
-  const done = await db.update(S.sponsorshipOffers).set({ status: to, decidedBy: ctx.userId, decidedAt: new Date() })
+  const done = await db.update(S.sponsorshipOffers).set({ status: to, decidedBy: ctx.userId, decidedAt: new Date(), ...(to === "accepted" && offer.o.contributionKind !== "cash" ? { deliveryStatus: "pending" } : {}) })
     .where(and(eq(S.sponsorshipOffers.id, offerId), eq(S.sponsorshipOffers.status, offer.o.status))).returning({ id: S.sponsorshipOffers.id });
   if (!done.length) return { error: "Someone else changed this offer just now. Refresh to see its latest state." };
   await syncClubSponsor(offer.o, to);

@@ -63,7 +63,7 @@ export default async function ApplyToBrand({ params, searchParams }: PageProps<"
               <li>1. {brand.name}&apos;s team is notified and sees your application with your public profile.</li>
               <li>2. You can talk it through in the messages, and withdraw it until they answer.</li>
               <li>3. If they accept, you agree deliverables on the deal and the logo can go on your site.</li>
-              <li>4. Payment is arranged directly between you. {BRAND.name} takes no money and charges no fee on it.</li>
+              <li>4. The brand pays through {BRAND.name}, in full or in instalments. Each payment shows {BRAND.name}&apos;s programme fee and counts only once the payment provider confirms it.</li>
             </ol>
           </Panel>
         </div>

@@ -355,6 +355,17 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
     await notifyUser(result.pay.userId, { kind: "billing", title: result.tickets ? `Your ${result.tickets === 1 ? "ticket is" : `${result.tickets} tickets are`} ready` : "Payment received", body: result.pay.description, href: "/me/tickets" });
     return true;
   }
+  if (result.pay.sourceType === "sponsorship_offer" && result.pay.sourceId) {
+    // Sponsor and recipients both see the confirmed amount; "paid" on the deal is computed from confirmed payments only.
+    const { recipientsOf, brandMemberIds } = await import("@/lib/sponsorship-data");
+    const [o] = await (await getDb()).select().from(S.sponsorshipOffers).where(eq(S.sponsorshipOffers.id, result.pay.sourceId));
+    if (o) {
+      const amt = formatMoney(result.pay.amountMinor, result.pay.currency);
+      for (const u of await brandMemberIds(o.brandId)) await notifyUser(u, { kind: "billing", title: `Sponsorship payment confirmed: ${amt}`, body: o.title, href: `/billing/receipts/${result.pay.id}` });
+      for (const u of await recipientsOf(o)) await notifyUser(u, { kind: "offer", title: `Sponsorship payment received: ${amt}`, body: `${o.title}. GSN's programme fee and the provider's fee come off before payout.`, href: `/offers/${o.id}` });
+    }
+    return true;
+  }
   if (result.pay.sourceType === "video_pass") {
     const db2 = await getDb();
     const [vp] = await db2.select({ ends: S.videoPasses.endsAt, slug: S.clubs.slug, owner: S.clubs.ownerId }).from(S.videoPasses).innerJoin(S.clubs, eq(S.clubs.id, S.videoPasses.clubId)).where(eq(S.videoPasses.id, result.pay.sourceId!));

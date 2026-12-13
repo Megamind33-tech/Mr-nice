@@ -330,6 +330,13 @@
       "when": 1797131910154,
       "tag": "0046_site_promotions",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797132467606,
+      "tag": "0047_sponsorship_money",
+      "breakpoints": true
     }
   ]
 }

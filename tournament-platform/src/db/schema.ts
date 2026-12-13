@@ -1068,9 +1068,20 @@ export const sponsorshipOffers = pgTable("sponsorship_offers", {
   sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
   decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
   decidedAt: timestamp("decided_at"),
+  /** What the sponsorship is: cash (paid through GSN) or a material contribution (see CONTRIBUTION_KINDS). */
+  contributionKind: text("contribution_kind").notNull().default("cash"),
+  /** For non-cash contributions: pending | delivered | confirmed. Null for cash. */
+  deliveryStatus: text("delivery_status"),
+  deliveredAt: timestamp("delivered_at"),
+  confirmedAt: timestamp("confirmed_at"),
+  /** Part of a multi-beneficiary commitment, when made from one. */
+  commitmentId: uuid("commitment_id"),
+  /** The deal this one renews. */
+  renewsOfferId: uuid("renews_offer_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
   index("sponsorship_offers_brand_idx").on(t.brandId),
+  index("sponsorship_offers_commitment_idx").on(t.commitmentId),
   index("sponsorship_offers_club_idx").on(t.clubId),
   index("sponsorship_offers_player_idx").on(t.playerId),
   index("sponsorship_offers_tournament_idx").on(t.tournamentId),
@@ -2046,3 +2057,20 @@ export const sitePromotions = pgTable("site_promotions", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+/** One sponsor commitment split across several clubs or players. Each part is its own sponsorship offer. */
+export const sponsorshipCommitments = pgTable("sponsorship_commitments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  brandId: uuid("brand_id").notNull().references(() => brands.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  brief: text("brief").notNull(),
+  contributionKind: text("contribution_kind").notNull().default("cash"),
+  currency: text("currency").notNull(),
+  totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
+  /** The GSN programme allocation rate shown when it was made (the rate on each payment is fixed when paid). */
+  feeBpShown: integer("fee_bp_shown"),
+  startsOn: date("starts_on").notNull(),
+  endsOn: date("ends_on").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [check("sponsorship_commitments_total_chk", sql`${t.totalMinor} > 0`)]);
