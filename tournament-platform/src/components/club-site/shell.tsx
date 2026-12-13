@@ -9,7 +9,7 @@ import { Crest, D, Wrap, href } from "./blocks";
 import { themeVars, type SkinId } from "./theme";
 import type { SiteClub } from "./types";
 
-const NAV = [["", "Home"], ["/news", "News"], ["/live", "Live"], ["/team", "Team"], ["/tickets", "Tickets"], ["/shop", "Shop"], ["/support", "Support us"], ["/contact", "Contact"]] as const;
+const NAV = [["", "Home"], ["/news", "News"], ["/live", "Live"], ["/team", "Team"], ["/tickets", "Tickets"], ["/shop", "Shop"], ["/support", "Support us"], ["/members", "The Stand"], ["/contact", "Contact"]] as const;
 const SOC: [keyof SiteClub["social"], string][] = [["facebook", "f"], ["instagram", "ig"], ["x", "x"], ["youtube", "yt"], ["tiktok", "tt"], ["whatsapp", "wa"]];
 
 function Socials({ club, className = "" }: { club: SiteClub; className?: string }) {
@@ -82,7 +82,7 @@ function Footer({ club, skin }: { club: SiteClub; skin: SkinId }) {
       <Wrap className="grid gap-10 py-14 md:grid-cols-4 [&_h3]:border-[var(--accent)]">
         <div className="space-y-4"><Crest club={club} size={72} /><p style={D(skin)} className="text-2xl">{club.name}</p>{club.tagline && <p className="text-sm text-white/70">{club.tagline}</p>}<Socials club={club} /></div>
         {col("Club", [["/news", "News"], ["/team", "The team"], ["/contact", "About the club"]])}
-        {col("Fans", [["/tickets", "Tickets"], ["/shop", "Club shop"], ["/support", "Support the club"]])}
+        {col("Fans", [["/tickets", "Tickets"], ["/shop", "Club shop"], ["/support", "Support the club"], ["/members", "The Stand: members"]])}
         <div><h3 style={D(skin)} className="mb-3 border-b-2 pb-2 text-xl">Contact</h3><ul className="space-y-1.5 text-sm text-white/75">{club.address && <li>{club.address}</li>}{club.email && <li><a className="hover:text-white" href={`mailto:${club.email}`}>{club.email}</a></li>}{club.phone && <li>{club.phone}</li>}{!club.address && !club.email && !club.phone && <li>Contact details coming soon.</li>}</ul></div>
       </Wrap>
       <div className="border-t border-white/10"><Wrap className="flex flex-wrap items-center justify-between gap-3 py-5 text-xs text-white/55"><span>&copy; {new Date().getFullYear()} {club.name}. All rights reserved.</span><span className="flex items-center gap-5"><ReportButton type="club" id={club.id} />{!club.premium && <><Link href="/register" className="hover:text-white">Get a free club website on {BRAND.name}</Link><PoweredBy /></>}</span></Wrap></div>

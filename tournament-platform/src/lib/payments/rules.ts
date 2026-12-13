@@ -7,7 +7,7 @@ import { feeMinor, type FeeKind } from "../sponsor.ts";
 
 export const PURPOSES = {
   subscription: "Plan subscription", team_registration: "Team registration", tournament_registration: "Tournament registration", ticket: "Ticket",
-  merchandise: "Merchandise", equipment: "Equipment", sponsorship: "Sponsorship", donation: "Donation", platform_service: "GSN service", marketplace: "Marketplace", experience: "Player experience", access_fund: "Player Access Fund", media: "Fan support", commission: "Referral commission", player_bonus: "Player bonus", wallet_topup: "GSN Grands top-up",
+  merchandise: "Merchandise", equipment: "Equipment", sponsorship: "Sponsorship", donation: "Donation", platform_service: "GSN service", marketplace: "Marketplace", experience: "Player experience", access_fund: "Player Access Fund", media: "Fan support", commission: "Referral commission", player_bonus: "Player bonus", wallet_topup: "GSN Grands top-up", membership: "Club membership",
 } as const;
 export type Purpose = keyof typeof PURPOSES;
 /** "fund": money held in the Player Access Fund for players' plans. Not GSN revenue until a grant is drawn. */
@@ -24,6 +24,8 @@ export const PURPOSE_FEE: Record<Purpose, FeeKind | null> = {
   merchandise: "equipment", equipment: "equipment", sponsorship: "sponsorship", marketplace: "services", experience: "experiences", access_fund: null, media: "media", commission: null,
   // GSN's fee on club-to-player bonuses (2% at launch, set by admins under fee rules); the provider fee also applies.
   player_bonus: "bonuses", wallet_topup: null,
+  // Membership is fan support for the club: the same fee as fan support on channels.
+  membership: "media",
 };
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L: read aloud over the phone

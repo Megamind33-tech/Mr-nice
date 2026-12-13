@@ -414,6 +414,13 @@
       "when": 1797488946624,
       "tag": "0058_wallet_bonus_guardian",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797489946624,
+      "tag": "0059_the_stand",
+      "breakpoints": true
     }
   ]
 }

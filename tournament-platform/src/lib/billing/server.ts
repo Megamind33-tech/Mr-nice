@@ -14,6 +14,8 @@ import { giftRefundLines } from "@/lib/access-fund";
 import { makeTicketCode } from "@/lib/tickets";
 import { splitShares } from "@/lib/bonuses";
 import { bonusGrands, WALLET_PROVIDER } from "@/lib/wallet";
+import { activateMember } from "@/lib/stand-server";
+import { nextPaidUntil } from "@/lib/stand";
 
 export type Subject = { type: "user" | "club" | "brand"; id: string; name: string };
 type Db = Awaited<ReturnType<typeof getDb>>;
@@ -413,6 +415,11 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
         await tx.insert(S.paymentSplits).values(run.map((b, i) => ({ paymentId: pay.id, partyType: "player", partyId: b.playerId, grossMinor: b.amountMinor, amountMinor: shares[i],
           sourceType: "player_bonus", sourceId: b.id }))).onConflictDoNothing();
       }
+    }
+    if (pay.sourceType === "club_membership" && pay.sourceId) {
+      // The Stand: a paid year starts (or extends) when the money is confirmed, and a first payment gives the member number.
+      const [m] = await tx.select().from(S.clubMembers).where(eq(S.clubMembers.id, pay.sourceId));
+      if (m) await activateMember(tx, m.id, { paidUntil: nextPaidUntil(m.paidUntil, now), paymentId: pay.id, now });
     }
     if (pay.sourceType === "shop_order" && pay.sourceId) {
       // Club shop, club tickets and donations: only a still-requested order becomes paid, and it records the payment.

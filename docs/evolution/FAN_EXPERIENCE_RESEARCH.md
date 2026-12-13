@@ -151,3 +151,39 @@ Fan-funded goals (A2) builds on the campaigns and verification already in GSN an
 - Wrexham: [FAW](https://faw.cymru/cff/news/wrexham-more-than-a-documentary/); [Soccerex](https://soccerex.com/?p=45141); [Goal](https://www.goal.com/en/news/welcome-to-wrexham-rob-mcelhenney-ryan-reynolds/blt7c22a71bf3869ba3)
 - Drive to Survive: [Formula 1](https://www.formula1.com/en/latest/article/how-drive-to-survive-has-changed-f1-fandom-and-racing-culture.2sIawNwTgDiKRGGe9TZ3N9); [CNBC](https://www.cnbc.com/2024/04/30/f1s-fanbase-is-shifting-and-the-netflix-effect-is-only-part-of-that.html); [Nielsen](https://www.nielsen.com/driven-to-watch-how-a-sports-docuseries-drove-u-s-fans-to-formula-1/)
 - Kings League fan-voted cards: [Kings League](https://kingsleague.pro/en/world-cup/news/vote-next-secret-card-kings)
+
+## Built: The Stand, step 1 (migration 0059)
+- **Membership.** Each club sets its Stand on `/dashboard/members`:
+  - free or a yearly fee in the club's currency;
+  - how many founders it has (100 by default);
+  - what members get, in the club's own words (only what it will deliver);
+  - whether it is open to new members.
+
+  A paid membership is purpose `membership`, with GSN's fan-support fee, and can be paid with Grands. It becomes
+  active, and gets its number, only when the provider confirms the payment. Renewing early adds a year to the
+  current end date.
+- **Member numbers for good.** The first time a membership becomes active it gets the club's next number, under a
+  per-club lock, so two fans never get the same number. A number is never reused or changed. `#00001` is shown
+  padded so early numbers read as early.
+- **Founders' wall.** The public page `/clubs/[slug]/members` lists founders apart from other members, in number
+  order. Each member can hide their name. Fans see their cards on `/me/memberships`.
+- **Members' vote.**
+  - Clubs open up to 3 votes at a time, with 2 to 6 choices each, open for 1 to 60 days, and either binding or
+    advisory.
+  - Questions on team selection, line-ups, signings, contracts or pay are refused (`pollProblem` in
+    `src/lib/stand.ts`).
+  - Only active members vote, once, and can't change their vote.
+  - Results show after voting or at close, so early totals don't sway later voters.
+  - A vote can be closed early but never edited or deleted, and its result stays public.
+- **Navigation.** "The Stand" is in the club site's menu and footer. "The Stand: members" is in the club
+  workspace. "My memberships" is in the fan workspace.
+- **Tests.** `tests/stand.test.ts` covers the rules. `tests/e2e/stand.mjs` covers:
+  - a free join giving founder #00001;
+  - a selection vote being refused;
+  - the members-only, one-time vote;
+  - a paid join getting #00002 only after the provider confirms;
+  - the wall and hiding a name;
+  - closing a vote and publishing its result;
+  - no sideways scroll at phone width.
+
+Next: the open book (A4), fan-funded goals on top of campaigns (A2), then predictions and levels.

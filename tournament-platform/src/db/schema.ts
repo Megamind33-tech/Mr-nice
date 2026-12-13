@@ -1326,7 +1326,7 @@ export const billingPayments = pgTable("billing_payments", {
   walletDiscountMinor: bigint("wallet_discount_minor", { mode: "number" }),
 }, (t) => [
   check("billing_payments_status_chk", sql`${t.status} in ('initiated','succeeded','failed','refunded','partially_refunded','abandoned')`),
-  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience','access_fund','media','commission','player_bonus','wallet_topup')`),
+  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience','access_fund','media','commission','player_bonus','wallet_topup','membership')`),
   check("billing_payments_payout_chk", sql`${t.payoutStatus} in ('not_applicable','pending','held_by_provider','settled')`),
   check("billing_payments_split_chk", sql`${t.commissionMinor} >= 0 and (${t.providerFeeMinor} is null or ${t.providerFeeMinor} >= 0)`),
   index("billing_payments_status_idx").on(t.status, t.createdAt),
@@ -2579,3 +2579,63 @@ export const walletTopupRequests = pgTable("wallet_topup_requests", {
   check("wallet_topup_requests_status_chk", sql`${t.status} in ('open','paid','declined','cancelled')`),
   check("wallet_topup_requests_grands_chk", sql`${t.grands} > 0`),
 ]);
+
+/** The Stand: a club's membership. Settings per club; null fee means joining is free. */
+export const clubStandSettings = pgTable("club_stand_settings", {
+  clubId: uuid("club_id").primaryKey().references(() => clubs.id, { onDelete: "cascade" }),
+  open: boolean("open").notNull().default(true),
+  feeMinor: integer("fee_minor"),
+  founderLimit: integer("founder_limit").notNull().default(100),
+  perks: text("perks"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  check("club_stand_settings_fee_chk", sql`${t.feeMinor} is null or ${t.feeMinor} > 0`),
+  check("club_stand_settings_founders_chk", sql`${t.founderLimit} between 0 and 100000`),
+]);
+
+/** A fan's membership. The member number is given once, when the membership first becomes active, and never changes. */
+export const clubMembers = pgTable("club_members", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  memberNo: integer("member_no"),
+  status: text("status").notNull().default("pending"),
+  onWall: boolean("on_wall").notNull().default(true),
+  paidUntil: timestamp("paid_until"),
+  lastPaymentId: uuid("last_payment_id").references(() => billingPayments.id, { onDelete: "set null" }),
+  joinedAt: timestamp("joined_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("club_members_user_idx").on(t.clubId, t.userId),
+  uniqueIndex("club_members_no_idx").on(t.clubId, t.memberNo).where(sql`${t.memberNo} is not null`),
+  check("club_members_status_chk", sql`${t.status} in ('pending','active','left')`),
+]);
+
+/** Members' votes on what fans should decide. Never team selection or contracts. */
+export const clubPolls = pgTable("club_polls", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  question: text("question").notNull(),
+  details: text("details"),
+  binding: boolean("binding").notNull().default(true),
+  status: text("status").notNull().default("open"),
+  closesAt: timestamp("closes_at").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  closedAt: timestamp("closed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("club_polls_club_idx").on(t.clubId, t.createdAt),
+  check("club_polls_status_chk", sql`${t.status} in ('open','closed')`),
+]);
+export const clubPollOptions = pgTable("club_poll_options", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  pollId: uuid("poll_id").notNull().references(() => clubPolls.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  position: integer("position").notNull(),
+});
+export const clubPollVotes = pgTable("club_poll_votes", {
+  pollId: uuid("poll_id").notNull().references(() => clubPolls.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  optionId: uuid("option_id").notNull().references(() => clubPollOptions.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ name: "club_poll_votes_pk", columns: [t.pollId, t.userId] })]);
