@@ -44,6 +44,7 @@ async function Directory() {
           <Link href={`/clubs/${c.slug}`} className="group flex h-full flex-col border-t-4 bg-[#f4f5ef] p-6 transition hover:bg-[#f4f5ef]" style={{ borderColor: c.accent }}>
             <span className="flex size-14 items-center justify-center rounded-full" style={{ background: c.accent, color: "#2a0a33" }}><Shield className="size-7" /></span>
             <span className="mk-h mt-4 text-3xl">{c.name}</span>
+            {c.isExample && <span className="mt-1 w-fit bg-black px-2 py-0.5 text-xs font-semibold text-white">Example club</span>}
             <span className="mt-1 text-sm text-black/60">{[c.city, c.country].filter(Boolean).join(", ") || "Independent club"}</span>
             <span className="mt-4 flex items-baseline gap-2 border-t border-black/10 pt-3"><b className="mk-h text-3xl text-black">{Math.round(ratings.get(c.id)?.rating ?? 1000)}</b><span className="text-xs uppercase tracking-widest text-black/50">{(ratings.get(c.id)?.games ?? 0) > 0 ? `Rating · ${ratings.get(c.id)!.games} rated games` : "Unrated"}</span></span>
           </Link>

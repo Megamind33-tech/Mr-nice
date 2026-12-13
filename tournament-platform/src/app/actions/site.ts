@@ -111,6 +111,8 @@ const buyer = z.object({
   phone: z.string().trim().max(40),
   note: z.string().trim().max(400),
 });
+const EXAMPLE_REFUSAL = "This is an example club made by GSN to show how a club works. Nothing can be bought or paid here.";
+
 export async function placeOrder(clubId: string, kind: "product" | "ticket" | "donation", itemId: string, _p: FormState, fd: FormData): Promise<FormState> {
   const values = rawValues(fd);
   const fail = (error: string): FormState => ({ error, values });
@@ -119,6 +121,7 @@ export async function placeOrder(clubId: string, kind: "product" | "ticket" | "d
   const db = await getDb();
   const [club] = await db.select().from(S.clubs).where(eq(S.clubs.id, clubId));
   if (!club) return fail("Club not found.");
+  if (club.isExample) return fail(EXAMPLE_REFUSAL);
   const hourAgo = new Date(Date.now() - 36e5);
   const [{ n: recent }] = await db.select({ n: sql<number>`count(*)::int` }).from(S.orders).where(and(eq(S.orders.clubId, clubId), eq(S.orders.buyerEmail, b.data.email), gt(S.orders.createdAt, hourAgo)));
   if (recent >= 5) return fail("Too many requests from this email address. Please try again later.");

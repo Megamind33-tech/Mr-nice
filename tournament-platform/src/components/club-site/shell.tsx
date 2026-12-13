@@ -93,6 +93,11 @@ function Footer({ club, skin }: { club: SiteClub; skin: SkinId }) {
 export function ClubShell({ club, skin, children }: { club: SiteClub; skin: SkinId; children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col" style={{ ...themeVars(skin, club.accent), background: "var(--ground)", color: "var(--ink)" }}>
+      {club.isExample && (
+        <p role="note" className="bg-[#c9f53b] px-4 py-2 text-center text-sm font-semibold text-black">
+          Example club. GSN made this page to show what a club gets. It is not a real club, and nothing here can be bought or joined. <a href="/register" className="underline">Put your real club on GSN</a>
+        </p>
+      )}
       <Header club={club} skin={skin} />
       <div className="flex-1">{children}</div>
       <Footer club={club} skin={skin} />

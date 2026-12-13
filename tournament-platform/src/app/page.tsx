@@ -220,9 +220,9 @@ export default function Home() {
 async function Pulse() {
   await connection();
   const db = await getDb();
-  const r = await db.execute(sql`select (select count(*) from ${S.clubs} where ${S.clubs.suspended} = false)::int as clubs,
+  const r = await db.execute(sql`select (select count(*) from ${S.clubs} where ${S.clubs.suspended} = false and ${S.clubs.isExample} = false)::int as clubs,
     (select count(*) from ${S.players} where ${S.players.userId} is not null)::int as players,
-    (select count(*) from ${S.matches} where ${S.matches.status} = 'confirmed')::int as matches,
+    (select count(*) from ${S.matches} where ${S.matches.status} = 'confirmed' and ${S.matches.clubId} not in (select ${S.clubs.id} from ${S.clubs} where ${S.clubs.isExample}))::int as matches,
     (select count(*) from ${S.clubMembers} where ${S.clubMembers.status} = 'active')::int as members`);
   const row = ((Array.isArray(r) ? r : (r as unknown as { rows: unknown[] }).rows) as Record<string, number>[])[0] ?? {};
   const items = ([["clubs", "clubs"], ["players", "players with profiles"], ["members", "club members"], ["matches", "confirmed results"]] as const).filter(([k]) => Number(row[k]) >= 25);

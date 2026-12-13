@@ -52,7 +52,7 @@ function Hero({ d, tall }: { d: HomeData; tall?: boolean }) {
   const { club, skin } = d;
   return (
     <section className={`relative isolate flex items-center justify-center overflow-hidden text-center text-white ${tall ? "min-h-[78vh]" : "min-h-[62vh]"}`}>
-      <img src={img(club.heroKey, STOCK.hero)} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" />
+      <img src={img(club.heroKey, club.heroFallback ?? STOCK.hero)} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" />
       <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,.35),rgba(0,0,0,.8))]" />
       <div className="px-5 py-20">
         <h1 style={{ ...D(skin), textShadow: "0 4px 30px rgba(0,0,0,.6)" }} className="text-6xl leading-[.95] sm:text-8xl md:text-[9rem]">{club.name}</h1>
@@ -82,7 +82,7 @@ export function BroadcastHome(d: HomeData) {
     <section style={{ background: "var(--ground)" }} className="py-8 md:py-10">
       <Wrap className="grid gap-5 lg:grid-cols-[1.7fr_1fr_1fr]">
         <Link href={lead ? href(club, `/news/${lead.id}`) : href(club, "/news")} className="group relative isolate flex min-h-[420px] items-end overflow-hidden text-white lg:row-span-1">
-          <img src={img(lead?.imageKey ?? club.heroKey, STOCK.hero)} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+          <img src={img(lead?.imageKey ?? club.heroKey, club.heroFallback ?? STOCK.hero)} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover transition duration-700 group-hover:scale-105" />
           <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
           <div className="p-6 md:p-8"><span className="px-3 py-1 text-xs font-bold uppercase tracking-widest" style={{ background: "var(--accent)", color: "var(--on-accent)" }}>{lead?.category ?? "Welcome"}</span>
             <h1 style={D("broadcast")} className="mt-3 text-4xl leading-none md:text-6xl">{lead?.title ?? club.name}</h1>{!lead && club.tagline && <p className="mt-2 text-lg text-white/85">{club.tagline}</p>}</div>

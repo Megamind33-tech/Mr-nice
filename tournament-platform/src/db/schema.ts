@@ -54,6 +54,8 @@ export const clubs = pgTable("clubs", {
   /** Premium custom domain: set by the club, activated only after DNS verification on a premium plan. */
   domainToken: text("domain_token"),
   domainVerified: boolean("domain_verified").notNull().default(false),
+  /** An example club made by GSN to show what a club looks like. Labelled everywhere it appears and left out of live counts. */
+  isExample: boolean("is_example").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

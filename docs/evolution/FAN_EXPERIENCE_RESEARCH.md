@@ -279,3 +279,7 @@ Next: the open book (A4), fan-funded goals on top of campaigns (A2), then predic
 **Credits**
 - Every stock photo is listed, with the photographer and licence where known.
 - The old footer said "Photography via Pexels", which was wrong for most photos. That line is removed.
+
+## Example clubs (labelled)
+
+Migration 0062 adds `clubs.is_example` and six example clubs across football, netball, basketball, rugby, volleyball and futsal, owned by a no-login account. Each club site shows a banner saying it is an example and not a real club, and the /clubs list shows an "Example club" badge. Example clubs are left out of the landing-page counts. Payments (`createPayment`), shop orders and joining The Stand are refused for example clubs on the server. Example clubs without uploads use a photo of their own sport.
