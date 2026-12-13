@@ -283,3 +283,7 @@ Next: the open book (A4), fan-funded goals on top of campaigns (A2), then predic
 ## Example clubs (labelled)
 
 Migration 0062 adds `clubs.is_example` and six example clubs across football, netball, basketball, rugby, volleyball and futsal, owned by a no-login account. Each club site shows a banner saying it is an example and not a real club, and the /clubs list shows an "Example club" badge. Example clubs are left out of the landing-page counts. Payments (`createPayment`), shop orders and joining The Stand are refused for example clubs on the server. Example clubs without uploads use a photo of their own sport.
+
+## Landing: partnership-grade redesign
+
+Asked for a calmer, more organised landing that a major club's partnerships team would take seriously, with a slow-moving background pattern, a mature typeface and no card layouts. The page now uses Playfair Display (already loaded) for headlines at weight 500, open sections divided by hairlines instead of boxes, and an original `FieldPattern` background: playing-surface markings from five sports drawing in two layers that drift slowly, still for reduced motion. A new "Put your name behind the game" partners section lists what brands can sponsor (competitions, clubs, players, campaigns, reports — all existing features) with a "Partner with GSN" call to action that also appears in the hero and the closing section. The doors list on / and /join is now rows.

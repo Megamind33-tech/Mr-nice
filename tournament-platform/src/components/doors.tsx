@@ -12,14 +12,14 @@ export const DOORS = [
 
 export function Doors() {
   return (
-    <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      {DOORS.map((d, i) => { const Icon = d.icon; return (
+    <ul className="mt-10 border-b border-black/10">
+      {DOORS.map((d) => { const Icon = d.icon; return (
         <li key={d.who}>
-          <Link href={d.href} className={`group flex h-full flex-col rounded-[1.5rem] p-6 transition focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black ${i === 0 ? "bg-black text-white" : "bg-[#f4f5ef] hover:bg-[#ebeee2]"}`}>
-            <Icon className={`size-7 ${i === 0 ? "text-[#c9f53b]" : ""}`} aria-hidden />
-            <span className="mk-h mt-6 text-3xl">{d.who}</span>
-            <span className={`mt-3 flex-1 text-[15px] ${i === 0 ? "text-white/70" : "text-black/60"}`}>{d.get}</span>
-            <span className={`mt-6 inline-flex items-center gap-2 font-semibold ${i === 0 ? "text-[#c9f53b]" : ""}`}>{d.cta}<ArrowRight className="size-4 transition group-hover:translate-x-1" aria-hidden /></span>
+          <Link href={d.href} className="group grid items-center gap-3 border-t border-black/10 py-6 transition hover:bg-[#f2efe8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black md:grid-cols-[3rem_1fr_1.4fr_auto] md:gap-8 md:px-3">
+            <Icon className="size-7" aria-hidden />
+            <span className="mk-h text-3xl">{d.who}</span>
+            <span className="text-[15px] text-black/60">{d.get}</span>
+            <span className="inline-flex items-center gap-2 font-semibold">{d.cta}<ArrowRight className="size-4 transition group-hover:translate-x-1" aria-hidden /></span>
           </Link></li>); })}
     </ul>
   );
