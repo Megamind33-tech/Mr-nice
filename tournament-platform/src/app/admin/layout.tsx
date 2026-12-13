@@ -28,13 +28,13 @@ async function Gate({ children }: { children: React.ReactNode }) {
   return (
     <WorkspaceShell current={{ kind: "admin", name: "GSN admin", href: "/admin", sub: "Platform" }} nav={[
       { items: [{ href: "/admin", label: "Overview", icon: "dashboard", exact: true }] },
-      { label: "Safety", items: [{ href: "/admin/reports", label: "Reports", icon: "shield", badge: reports.n }] },
+      { label: "Safety", items: [{ href: "/admin/reports", label: "Reports", icon: "shield", badge: reports.n }, { href: "/admin/disputes", label: "Disputes", icon: "approvals" }] },
       { label: "Partners", items: [
         { href: "/admin/commerce", label: "Businesses", icon: "building", badge: biz.n + apps.n },
         { href: "/admin/agencies", label: "Agencies", icon: "scout", badge: agencies.n },
         { href: "/admin/printers", label: "Print shops", icon: "shirt" },
       ] },
-      { label: "Money", items: [{ href: "/admin/billing", label: "Billing", icon: "wallet" }, { href: "/admin/payments", label: "Payments", icon: "coins" }, { href: "/admin/access-fund", label: "Access Fund", icon: "heart" }] },
+      { label: "Money", items: [{ href: "/admin/billing", label: "Billing", icon: "wallet" }, { href: "/admin/payments", label: "Payments", icon: "coins" }, { href: "/admin/finance", label: "Financial report", icon: "report" }, { href: "/admin/access-fund", label: "Access Fund", icon: "heart" }] },
       { label: "Site", items: [{ href: "/admin/promotions", label: "Promotions", icon: "growth" }, { href: "/admin/industries", label: "Industries", icon: "report" }] },
     ]}>{children}</WorkspaceShell>
   );

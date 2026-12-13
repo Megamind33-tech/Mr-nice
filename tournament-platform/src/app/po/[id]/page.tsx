@@ -21,7 +21,7 @@ import { BRAND } from "@/lib/brand";
 export const metadata: Metadata = { title: `Purchase order | ${BRAND.name}`, robots: { index: false } };
 const PAY_STATUS: Record<string, string> = { succeeded: "Confirmed", partially_refunded: "Partly refunded", refunded: "Refunded", pending: "Waiting for the provider", failed: "Failed", cancelled: "Cancelled" };
 const METHOD = { card: "Card", mobile_money: "Mobile money" } as const;
-const EVENT: Record<string, string> = { ...PO_STATUS, issued: "Order sent", paid_outside: "Recorded as paid directly", rated: "Supplier rated" };
+const EVENT: Record<string, string> = { ...PO_STATUS, issued: "Order sent", paid_outside: "Recorded as paid directly", rated: "Supplier rated", admin_received: "GSN closed the dispute for the supplier", admin_cancelled: "GSN closed the dispute for the club; GSN payments sent for refund" };
 
 export default function PoPage({ params }: PageProps<"/po/[id]">) {
   return <div className="min-h-screen bg-white text-black"><SiteHeader /><Suspense fallback={<p className="mx-auto max-w-4xl px-5 py-16 text-black/60">Loading order...</p>}><Body params={params} /></Suspense></div>;
