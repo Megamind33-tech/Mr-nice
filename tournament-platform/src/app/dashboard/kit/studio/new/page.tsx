@@ -8,6 +8,7 @@ import { getUser } from "@/lib/auth";
 import { clubForUser } from "@/lib/club-studio";
 import { garmentById, GARMENTS, SPORTS } from "@/lib/kit/garments";
 import { BRAND } from "@/lib/brand";
+import { kitStudioUrl } from "@/lib/kit/studio-url";
 
 export const metadata: Metadata = { title: `Kit studio | ${BRAND.name}` };
 
@@ -16,6 +17,8 @@ export default async function NewStudio({ searchParams }: PageProps<"/dashboard/
   const user = await getUser();
   const ctx = user && await clubForUser(user.id);
   if (!ctx) redirect("/login?next=/dashboard/kit/studio/new");
+  // New designs are made in the Sportswear Studio; this older designer stays for designs already made in it.
+  if (kitStudioUrl()) redirect("/kit-studio");
   const sp = await searchParams;
   const gid = typeof sp.garment === "string" ? sp.garment : null;
   if (!gid || !GARMENTS.some((g) => g.id === gid)) return (

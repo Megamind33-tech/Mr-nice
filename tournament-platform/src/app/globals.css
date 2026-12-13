@@ -209,3 +209,4 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .lp .lp-rule { border-top: 1px solid currentColor; opacity: .14; }
 /* The landing page carries no seasonal banner: the first thing a rights holder sees is the hero. */
 body:has(main.lp) aside[data-promo] { display: none; }
+body:has(.kit-studio-shell) aside[data-promo] { display: none; }
