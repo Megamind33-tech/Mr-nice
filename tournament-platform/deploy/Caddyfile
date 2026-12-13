@@ -1,0 +1,26 @@
+{
+	email {$ACME_EMAIL}
+	# Club sites on <club>.{$DOMAIN} and clubs' own domains get a certificate the first time they are visited.
+	on_demand_tls {
+		ask http://app:3000/api/tls-ask
+	}
+}
+
+{$DOMAIN}, www.{$DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 600MB
+	}
+	reverse_proxy app:3000
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	request_body {
+		max_size 600MB
+	}
+	reverse_proxy app:3000
+}
