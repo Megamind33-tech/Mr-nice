@@ -38,7 +38,7 @@ export async function SupportForm({ kind, id, name, currency, back, ownerUserId 
           </fieldset>
           <fieldset className="grid gap-2"><legend className="mb-1 text-[13px] font-semibold text-black/75">Pay with</legend>{providers.map((p, i) => (
             <label key={p.id} className="flex cursor-pointer items-center gap-3 rounded-md border border-black/15 bg-white p-3 has-[:checked]:border-[#14160f]">
-              <input type="radio" name="provider" value={p.id} defaultChecked={i === 0} className="accent-black" />
+              <input type="radio" name="provider" value={p.id} defaultChecked={i === preferred(providers, wallet)} className="accent-black" />
               <ProviderLabel p={p} wallet={wallet} />
               {p.testMode && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{p.mode === "sandbox" ? "Sandbox: admins only" : "Test mode"}</span>}</label>))}</fieldset>
           <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="adult" required className="accent-black" />I am 18 or over</label>
@@ -63,6 +63,13 @@ async function walletInfo(userId: string | null, currency: string): Promise<Wall
   const [rate, balance, bp] = await Promise.all([walletRate(currency), walletBalance(userId, currency), feeRate("media")]);
   return rate ? { balance, rate, due: (gross) => gross - walletDiscount({ grossMinor: gross, commissionBp: bp ?? DEFAULT_MEDIA_BP, toGsn: false }) } : null;
 }
+/** Grands are chosen first only when the fan holds some; otherwise the first real provider. */
+function preferred(providers: Providers, wallet: WalletInfo) {
+  const w = providers.findIndex((p) => p.id === WALLET_PROVIDER);
+  if (w >= 0 && wallet && wallet.balance > 0) return w;
+  const other = providers.findIndex((p) => p.id !== WALLET_PROVIDER);
+  return other >= 0 ? other : 0;
+}
 function ProviderLabel({ p, wallet, gross }: { p: Providers[number]; wallet: WalletInfo; gross?: number }) {
   if (p.id !== WALLET_PROVIDER) return <span className="flex-1 text-sm"><b className="font-semibold">{p.methods.map((m) => METHOD[m]).join(" or ")}</b><span className="block text-xs text-black/55">Processed securely by {p.name}.</span></span>;
   return <span className="flex-1 text-sm"><b className="font-semibold">GSN Grands{gross && wallet ? `: ${formatGrands(wallet.due(gross), wallet.rate)}` : ""}</b>
@@ -76,7 +83,7 @@ function PayFields({ providers, country, wallet, gross }: { providers: Providers
     <input type="hidden" name="country" value={country} />
     <fieldset className="grid gap-2"><legend className="mb-1 text-[13px] font-semibold text-black/75">Pay with</legend>{providers.map((p, i) => (
       <label key={p.id} className="flex cursor-pointer items-center gap-3 rounded-md border border-black/15 bg-white p-3 has-[:checked]:border-[#14160f]">
-        <input type="radio" name="provider" value={p.id} defaultChecked={i === 0} className="accent-black" />
+        <input type="radio" name="provider" value={p.id} defaultChecked={i === preferred(providers, wallet)} className="accent-black" />
         <ProviderLabel p={p} wallet={wallet} gross={gross} />
         {p.testMode && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{p.mode === "sandbox" ? "Sandbox: admins only" : "Test mode"}</span>}</label>))}</fieldset>
     <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="adult" required className="accent-black" />I am 18 or over</label>

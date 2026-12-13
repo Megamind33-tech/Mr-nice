@@ -88,12 +88,12 @@ await step("GSN Wallet: a fan tops up G100 for 10.00; Grands arrive only after t
   const f = formWith(wf, "[name=grands]");
   await f.locator('[name=grands][value="100"]').check({ force: true }); await f.locator('[name=provider][value="test"]').check(); await f.locator("[name=adult]").check();
   await f.getByRole("button", { name: "Continue to payment" }).click();
-  await wf.waitForURL(/\/pay\/test\//, { timeout: 15000 }); const pay = await body(wf);
-  await wf.goto(`${B}/me/wallet`); await settle(wf); const pending = await body(wf);
-  await wf.goBack(); await wf.goBack(); await wf.getByRole("button", { name: "Approve with mobile money" }).click(); await wf.waitForURL(/\/billing\/return\//, { timeout: 15000 });
+  await wf.waitForURL(/\/pay\/test\//, { timeout: 15000 }); await wf.getByRole("button", { name: "Approve with mobile money" }).waitFor({ timeout: 15000 }); const pay = await body(wf);
+  const peek = await wf.context().newPage(); await peek.goto(`${B}/me/wallet`); await settle(peek); const pending = await body(peek); await peek.close();
+  await wf.getByRole("button", { name: "Approve with mobile money" }).click(); await wf.waitForURL(/\/billing\/return\//, { timeout: 15000 });
   await wf.goto(`${B}/me/wallet`); await settle(wf); const t = await body(wf);
   check("GSN Wallet: a fan tops up G100 for 10.00; Grands arrive only after the provider confirms", before.includes("G0") && /\$10\.00/.test(pay) && /Balance G0/.test(pending)
-    && /Balance in USD G100 Worth \$10\.00/.test(t) && /Top-up · G100 for your GSN Wallet/.test(t), t.match(/Balance in USD.{0,40}/)?.[0]);
+    && /Balance in USD G100 Worth \$10\.00/.test(t) && /Top-up · G100 for your GSN Wallet/.test(t), `before ${before.includes("G0")} pay ${/\$10\.00/.test(pay)} pending ${/Balance G0/.test(pending)} ${pending.match(/Balance.{0,30}/)?.[0]} stmt ${t.match(/Statement.{0,80}/)?.[0]}`);
 });
 
 await step("the fan pays for the video with Grands: 5% off, no provider, the video plays, the club still gets its full share", async () => {
@@ -114,9 +114,9 @@ await step("the fan pays for the video with Grands: 5% off, no provider, the vid
 await step("not enough Grands is refused with the reason, and a monthly limit is kept", async () => {
   const tryPass = async () => {
     await wf.goto(`${B}/watch/${VIDEO}`); await settle(wf);
-    const pf = formWith(wf, "button:has-text('Buy season pass')");
-    await pf.locator('[name=provider][value="gsn_wallet"]').check(); await pf.locator("[name=adult]").check();
-    await pf.getByRole("button", { name: /Buy season pass/ }).click(); await pf.locator("[role=alert]").first().waitFor({ timeout: 15000 });
+    const pf = formWith(wf, "button:has-text('Send support')"); // the video is bought, so support is what is left to pay for
+    await pf.locator('[name=amount][value="10"]').check({ force: true }); await pf.locator('[name=provider][value="gsn_wallet"]').check(); await pf.locator("[name=adult]").check();
+    await pf.getByRole("button", { name: "Send support" }).click(); await pf.locator("[role=alert]").first().waitFor({ timeout: 15000 });
     return (await pf.locator("[role=alert]").first().innerText()).replace(/\s+/g, " ");
   };
   const short = await tryPass();
@@ -124,7 +124,7 @@ await step("not enough Grands is refused with the reason, and a monthly limit is
   const lf = formWith(wf, "[name=limit]"); await lf.locator("[name=limit]").fill("50"); await lf.getByRole("button", { name: "Save limit" }).click(); await lf.getByText("Saved.").waitFor({ timeout: 15000 });
   const limited = await tryPass();
   await wf.goto(`${B}/me/wallet`); await settle(wf); const w = await body(wf);
-  check("not enough Grands is refused with the reason, and a monthly limit is kept", /You need G190 and have G71\.5/.test(short) && /monthly limit of G50 \(G21\.5 left\)/.test(limited) && /Balance in USD G71\.5/.test(w), `${short} | ${limited}`);
+  check("not enough Grands is refused with the reason, and a monthly limit is kept", /You need G95 and have G71\.5/.test(short) && /monthly limit of G50 \(G21\.5 left\)/.test(limited) && /Balance in USD G71\.5/.test(w), `${short} | ${limited}`);
 });
 
 await step("phone width: the wallet has no sideways scroll", async () => {
