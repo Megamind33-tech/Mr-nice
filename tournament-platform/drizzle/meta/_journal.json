@@ -351,6 +351,13 @@
       "when": 1797134839344,
       "tag": "0049_shop_checkout",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797135489078,
+      "tag": "0050_ad_distribution",
+      "breakpoints": true
     }
   ]
 }

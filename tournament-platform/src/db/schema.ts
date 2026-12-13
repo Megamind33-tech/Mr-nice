@@ -2189,3 +2189,42 @@ export const commissions = pgTable("commissions", {
   index("commissions_player_idx").on(t.playerId, t.status),
   check("commissions_status_chk", sql`${t.status} in ('pending','approved','paid','cancelled')`),
 ]);
+
+/** A business's advertising campaign, offered to clubs to publish on their own channels. */
+export const adCampaigns = pgTable("ad_campaigns", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  brandId: uuid("brand_id").notNull().references(() => brands.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  /** Where the tracked link sends people. Optional: some placements (a match-day screen) have no link. */
+  linkUrl: text("link_url"),
+  imageKey: text("image_key"),
+  channels: text("channels").array().notNull(),
+  startsOn: date("starts_on").notNull(),
+  endsOn: date("ends_on").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("ad_campaigns_brand_idx").on(t.brandId, t.createdAt)]);
+
+/** One club's part in a campaign: its answer, its proof, and what GSN measured through its tracked link. */
+export const adPlacements = pgTable("ad_placements", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  campaignId: uuid("campaign_id").notNull().references(() => adCampaigns.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("invited"),
+  /** Estimated: the club's GSN subscriber count when it approved. Never presented as measured. */
+  reachEstimated: integer("reach_estimated"),
+  /** Measured: visits through /go/<id>, counted by GSN. */
+  clicks: integer("clicks").notNull().default(0),
+  proofUrl: text("proof_url"),
+  proofNote: text("proof_note"),
+  reviewNote: text("review_note"),
+  approvedAt: timestamp("approved_at"),
+  publishedAt: timestamp("published_at"),
+  verifiedAt: timestamp("verified_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("ad_placements_campaign_club_uq").on(t.campaignId, t.clubId),
+  index("ad_placements_club_idx").on(t.clubId, t.status),
+  check("ad_placements_status_chk", sql`${t.status} in ('invited','approved','declined','published','verified','proof_rejected','withdrawn')`),
+]);
