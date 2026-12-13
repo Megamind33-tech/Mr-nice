@@ -14,6 +14,7 @@ import { clientIp, tooMany } from "@/lib/rate";
 import { money, toCents } from "@/lib/site-data";
 import { isReserved, slugify } from "@/lib/slug";
 import { brandSchema, canMoveOffer, offerSchema, placementsFit, placementsProblem, PLACEMENTS, type OfferOrigin, type OfferStatus, type TargetKind } from "@/lib/sponsor";
+import { INDUSTRY_TO_CATEGORY } from "@/lib/commerce";
 import type { FormState } from "./auth";
 
 const account = z.object({
@@ -45,7 +46,7 @@ export async function registerBrand(_p: FormState, fd: FormData): Promise<FormSt
     try {
       const userId = await db.transaction(async (tx) => {
         const uid = newAccount ? (await tx.insert(S.users).values(newAccount).returning({ id: S.users.id }))[0].id : user!.id;
-        const [b] = await tx.insert(S.brands).values({ slug: s, name: d.name, industry: d.industry, contactEmail: d.contactEmail, website: d.website || null, country: d.country || null, about: d.about || null }).returning({ id: S.brands.id });
+        const [b] = await tx.insert(S.brands).values({ slug: s, name: d.name, industry: d.industry, category: INDUSTRY_TO_CATEGORY[d.industry] ?? "other", contactEmail: d.contactEmail, website: d.website || null, country: d.country || null, about: d.about || null }).returning({ id: S.brands.id });
         await tx.insert(S.brandMembers).values({ brandId: b.id, userId: uid, role: "admin" });
         return uid;
       });

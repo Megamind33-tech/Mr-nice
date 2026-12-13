@@ -48,7 +48,7 @@ export default async function ApplyToBrand({ params, searchParams }: PageProps<"
         </div>
         <div className="grid min-w-0 content-start gap-6">
           <Panel title={brand.name}>
-            <p className="text-sm text-black/55">{brand.industry}{brand.country ? ` · ${brand.country}` : ""}</p>
+            <p className="text-sm text-black/55">{brand.industry}{brand.country ? ` · ${brand.country}` : ""}{brand.verifyStatus === "verified" && <span className="ml-1.5 font-semibold text-[#5f7f00]">· Verified by GSN</span>}</p>
             {brand.about && <p className="mt-2 whitespace-pre-line text-sm text-black/75">{brand.about}</p>}
             <dl className="mt-3 grid gap-2 text-sm">
               {brand.budgetCurrency && <div><dt className="text-black/55">Budget per deal</dt><dd className="font-medium">{brand.budgetMinMinor ? money(brand.budgetMinMinor, brand.budgetCurrency) : "Any"} to {brand.budgetMaxMinor ? money(brand.budgetMaxMinor, brand.budgetCurrency) : "any"}</dd></div>}

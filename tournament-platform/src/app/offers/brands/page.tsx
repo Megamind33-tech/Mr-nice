@@ -33,7 +33,7 @@ export default async function FindSponsors({ searchParams }: PageProps<"/offers/
           <li key={b.id} className="flex min-w-0 flex-col rounded-lg border border-black/10 bg-white p-4">
             <div className="flex items-center gap-3 [&>*:first-child]:size-11 [&>*:first-child]:shrink-0">
               <Avatar name={b.name} src={b.logoKey ? `/media/${b.logoKey}` : null} />
-              <div className="min-w-0"><p className="truncate font-semibold">{b.name}</p><p className="truncate text-sm text-black/55">{b.industry}{b.country ? ` · ${b.country}` : ""}</p></div>
+              <div className="min-w-0"><p className="truncate font-semibold">{b.name}{b.verified && <span className="ml-1.5 text-xs font-semibold text-[#5f7f00]">Verified by GSN</span>}</p><p className="truncate text-sm text-black/55">{b.industry}{b.country ? ` · ${b.country}` : ""}</p></div>
             </div>
             {b.about && <p className="mt-3 line-clamp-3 text-sm text-black/70">{b.about}</p>}
             <dl className="mt-3 grid gap-1 text-sm">

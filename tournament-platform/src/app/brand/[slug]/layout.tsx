@@ -27,7 +27,7 @@ async function Shell({ params, children }: { params: Promise<{ slug: string }>; 
         { href: `${b}/shortlist`, label: "Shortlist", icon: "star", badge: stats.shortlist },
       ] },
       { label: "Deals", items: [{ href: `${b}/offers`, label: "Offers", icon: "offers", badge: stats.sent }, { href: `${b}/offers?status=applications`, label: "Applications", icon: "inbox", badge: applications }] },
-      { label: "Brand", items: [{ href: `${b}/settings`, label: "Profile and team", icon: "settings" }] },
+      { label: "Brand", items: [{ href: `${b}/partnership`, label: "Verification and partnership", icon: "shield" }, { href: `${b}/settings`, label: "Profile and team", icon: "settings" }] },
     ]}>{children}</WorkspaceShell>
   );
 }

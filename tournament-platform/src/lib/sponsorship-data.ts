@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 import { offerTarget, recipientScope, TARGET_COL } from "@/lib/brand-data";
 import { brandFit, type FeeKind, type TargetKind } from "@/lib/sponsor";
@@ -34,7 +34,7 @@ export async function packagesForClubs(clubIds: string[]) {
 export async function brandDirectory(me: { country: string | null; placements: string[]; prices: { minor: number; currency: string }[] }) {
   const db = await getDb();
   const rows = await db.select({
-    id: S.brands.id, name: S.brands.name, industry: S.brands.industry, country: S.brands.country, about: S.brands.about, logoKey: S.brands.logoKey,
+    id: S.brands.id, name: S.brands.name, industry: S.brands.industry, country: S.brands.country, about: S.brands.about, logoKey: S.brands.logoKey, verified: sql<boolean>`${S.brands.verifyStatus} = 'verified'`,
     targetCountries: S.brands.targetCountries, wantedPlacements: S.brands.wantedPlacements, objectives: S.brands.objectives,
     budgetMinMinor: S.brands.budgetMinMinor, budgetMaxMinor: S.brands.budgetMaxMinor, budgetCurrency: S.brands.budgetCurrency,
   }).from(S.brands).where(and(eq(S.brands.suspended, false), eq(S.brands.openToApplications, true))).orderBy(asc(S.brands.name));

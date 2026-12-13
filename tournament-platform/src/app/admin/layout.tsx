@@ -19,15 +19,18 @@ async function Gate({ children }: { children: React.ReactNode }) {
   );
   const db = await getDb();
   const c = sql<number>`count(*)::int`;
-  const [[reports], [agencies]] = await Promise.all([
+  const [[reports], [agencies], [biz], [apps]] = await Promise.all([
     db.select({ n: c }).from(S.reports).where(eq(S.reports.status, "open")),
     db.select({ n: c }).from(S.agencies).where(isNull(S.agencies.verifiedAt)),
+    db.select({ n: c }).from(S.brands).where(eq(S.brands.verifyStatus, "pending")),
+    db.select({ n: c }).from(S.partnershipApplications).where(eq(S.partnershipApplications.status, "pending")),
   ]);
   return (
     <WorkspaceShell current={{ kind: "admin", name: "GSN admin", href: "/admin", sub: "Platform" }} nav={[
       { items: [{ href: "/admin", label: "Overview", icon: "dashboard", exact: true }] },
       { label: "Safety", items: [{ href: "/admin/reports", label: "Reports", icon: "shield", badge: reports.n }] },
       { label: "Partners", items: [
+        { href: "/admin/commerce", label: "Businesses", icon: "building", badge: biz.n + apps.n },
         { href: "/admin/agencies", label: "Agencies", icon: "scout", badge: agencies.n },
         { href: "/admin/printers", label: "Print shops", icon: "shirt" },
       ] },

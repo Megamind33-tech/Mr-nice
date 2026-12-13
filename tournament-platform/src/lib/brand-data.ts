@@ -158,7 +158,7 @@ export async function sponsorableEvents(q?: string) {
 /* ------------------------------------------------------------------ offers */
 
 const offerCols = {
-  o: S.sponsorshipOffers, brandName: S.brands.name, brandSlug: S.brands.slug, brandIndustry: S.brands.industry, brandEmail: S.brands.contactEmail, brandLogo: S.brands.logoKey,
+  o: S.sponsorshipOffers, brandName: S.brands.name, brandSlug: S.brands.slug, brandIndustry: S.brands.industry, brandEmail: S.brands.contactEmail, brandLogo: S.brands.logoKey, brandVerified: sql<boolean>`${S.brands.verifyStatus} = 'verified'`,
   clubName: sql<string | null>`(select name from clubs where id = ${S.sponsorshipOffers.clubId})`,
   playerName: sql<string | null>`(select name from players where id = ${S.sponsorshipOffers.playerId})`,
   playerClub: sql<string | null>`(select c.name from players p join clubs c on c.id = p.club_id where p.id = ${S.sponsorshipOffers.playerId})`,

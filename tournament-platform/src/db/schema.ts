@@ -1002,8 +1002,20 @@ export const brands = pgTable("brands", {
   wantedPlacements: text("wanted_placements").array().notNull().default(sql`'{}'::text[]`),
   objectives: text("objectives").array().notNull().default(sql`'{}'::text[]`),
   openToApplications: boolean("open_to_applications").notNull().default(true),
+  /** Commercial Exchange category (see BUSINESS_CATEGORIES). Filled from industry for older brands. */
+  category: text("category"),
+  /** Company registration or, for medical, finance and insurance, licence number. Checked by GSN before verifying. */
+  registrationNo: text("registration_no"),
+  /** unverified | pending | verified | rejected */
+  verifyStatus: text("verify_status").notNull().default("unverified"),
+  verifyNote: text("verify_note"),
+  verifyRequestedAt: timestamp("verify_requested_at"),
+  verifiedAt: timestamp("verified_at"),
+  verifiedBy: uuid("verified_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (t) => [
+  check("brands_verify_status_chk", sql`${t.verifyStatus} in ('unverified','pending','verified','rejected')`),
+]);
 
 export const brandMembers = pgTable("brand_members", {
   brandId: uuid("brand_id").notNull().references(() => brands.id, { onDelete: "cascade" }),
@@ -1921,3 +1933,94 @@ export const videoPasses = pgTable("video_passes", {
   check("video_passes_amount_chk", sql`${t.amountMinor} > 0 and ${t.days} > 0`),
   index("video_passes_lookup_idx").on(t.clubId, t.userId, t.status),
 ]);
+
+/** Commercial Exchange: a GSN partner status a business can reach in its category, set by admins. Each part optional. */
+export const partnershipTiers = pgTable("partnership_tiers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  category: text("category").notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  currency: text("currency").notNull().default("ZMW"),
+  minCashMinor: bigint("min_cash_minor", { mode: "number" }),
+  minProductMinor: bigint("min_product_minor", { mode: "number" }),
+  minDiscountPct: integer("min_discount_pct"),
+  /** any | all */
+  rule: text("rule").notNull().default("any"),
+  termMonths: integer("term_months").notNull().default(12),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [check("partnership_tiers_rule_chk", sql`${t.rule} in ('any','all')`)]);
+
+/** A business asks for a partner status, stating what it commits. Commitments are not money received. */
+export const partnershipApplications = pgTable("partnership_applications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  brandId: uuid("brand_id").notNull().references(() => brands.id, { onDelete: "cascade" }),
+  tierId: uuid("tier_id").notNull().references(() => partnershipTiers.id, { onDelete: "restrict" }),
+  cashMinor: bigint("cash_minor", { mode: "number" }).notNull().default(0),
+  productMinor: bigint("product_minor", { mode: "number" }).notNull().default(0),
+  discountPct: integer("discount_pct").notNull().default(0),
+  currency: text("currency").notNull(),
+  note: text("note"),
+  /** pending | approved (agreement sent) | active (agreement accepted) | rejected | withdrawn */
+  status: text("status").notNull().default("pending"),
+  decisionNote: text("decision_note"),
+  agreementId: uuid("agreement_id"),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("partnership_applications_status_chk", sql`${t.status} in ('pending','approved','active','rejected','withdrawn')`),
+  index("partnership_applications_brand_idx").on(t.brandId, t.status),
+]);
+
+/** Reusable agreement text with {{placeholders}}. A new version is a new row; old agreements keep their own copy. */
+export const agreementTemplates = pgTable("agreement_templates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  version: integer("version").notNull().default(1),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/** One agreement between two parties, with a frozen copy of its terms. */
+export const agreements = pgTable("agreements", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull(),
+  templateId: uuid("template_id").references(() => agreementTemplates.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  /** gsn | brand | club | player | organization */
+  partyAType: text("party_a_type").notNull(),
+  partyAId: uuid("party_a_id"),
+  partyBType: text("party_b_type").notNull(),
+  partyBId: uuid("party_b_id"),
+  valueMinor: bigint("value_minor", { mode: "number" }),
+  currency: text("currency"),
+  startsOn: date("starts_on"),
+  endsOn: date("ends_on"),
+  terms: text("terms").notNull(),
+  termsHash: text("terms_hash").notNull(),
+  sourceType: text("source_type"),
+  sourceId: uuid("source_id"),
+  /** sent | accepted (by every party) | declined | withdrawn */
+  status: text("status").notNull().default("sent"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [check("agreements_status_chk", sql`${t.status} in ('sent','accepted','declined','withdrawn')`)]);
+
+/** A party's digital acceptance: who, when, from where, and the hash of the exact text they saw. */
+export const agreementAcceptances = pgTable("agreement_acceptances", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  agreementId: uuid("agreement_id").notNull().references(() => agreements.id, { onDelete: "cascade" }),
+  partyType: text("party_type").notNull(),
+  partyId: uuid("party_id"),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  signerName: text("signer_name").notNull(),
+  termsHash: text("terms_hash").notNull(),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  acceptedAt: timestamp("accepted_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("agreement_acceptances_party_idx").on(t.agreementId, t.partyType)]);
