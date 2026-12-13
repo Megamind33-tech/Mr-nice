@@ -20,6 +20,7 @@ export function fanNav(unread: number): NavGroup[] {
       { href: "/me/liked", label: "Liked clips", icon: "heart" },
     ] },
     { label: "Me", items: [
+      { href: "/me/wallet", label: "GSN Wallet", icon: "coins" },
       { href: "/me/following", label: "Following", icon: "star" },
       { href: "/me/tickets", label: "My tickets", icon: "ticket" },
       { href: "/me/orders", label: "Club tickets and orders", icon: "receipt" },

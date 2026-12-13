@@ -1319,9 +1319,14 @@ export const billingPayments = pgTable("billing_payments", {
   checks: integer("checks").notNull().default(0),
   /** The payout that carries this payment's beneficiary share (0053). Null while unpaid, or again after a failed payout. */
   payoutId: uuid("payout_id"),
+  /** Paid with Grands (provider gsn_wallet): the real provider and mode whose balance holds the money behind them. */
+  fundingProvider: text("funding_provider"),
+  fundingMode: text("funding_mode"),
+  /** The pay-with-Grands discount GSN gave on this payment, out of its own commission. */
+  walletDiscountMinor: bigint("wallet_discount_minor", { mode: "number" }),
 }, (t) => [
   check("billing_payments_status_chk", sql`${t.status} in ('initiated','succeeded','failed','refunded','partially_refunded','abandoned')`),
-  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience','access_fund','media','commission','player_bonus')`),
+  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience','access_fund','media','commission','player_bonus','wallet_topup')`),
   check("billing_payments_payout_chk", sql`${t.payoutStatus} in ('not_applicable','pending','held_by_provider','settled')`),
   check("billing_payments_split_chk", sql`${t.commissionMinor} >= 0 and (${t.providerFeeMinor} is null or ${t.providerFeeMinor} >= 0)`),
   index("billing_payments_status_idx").on(t.status, t.createdAt),
@@ -2494,3 +2499,61 @@ export const playerApproaches = pgTable("player_approaches", {
   check("player_approaches_status_chk", sql`${t.status} in ('open','accepted','declined','withdrawn','closed')`),
   check("player_approaches_wage_chk", sql`${t.wageMinor} is null or ${t.wageMinor} > 0`),
 ]);
+
+
+/* ------------------------------------------------------------------ 0057: GSN Wallet and the Grand */
+
+/** The fixed price of one Grand in each currency, in minor units (USD: 10 cents). Published, never floating. */
+export const walletRates = pgTable("wallet_rates", {
+  currency: text("currency").primaryKey(),
+  minorPerGrand: integer("minor_per_grand").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [check("wallet_rates_rate_chk", sql`${t.minorPerGrand} > 0`)]);
+
+/**
+ * Grands a user holds, lot by lot: each top-up (or refund back into the wallet) remembers its currency, the provider
+ * whose balance holds the money, and what is left. Spending takes from the oldest lots first.
+ */
+export const walletLots = pgTable("wallet_lots", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  currency: text("currency").notNull(),
+  provider: text("provider").notNull(),
+  providerMode: text("provider_mode"),
+  valueMinor: bigint("value_minor", { mode: "number" }).notNull(),
+  remainingMinor: bigint("remaining_minor", { mode: "number" }).notNull(),
+  origin: text("origin").notNull(),
+  paymentId: uuid("payment_id").references(() => billingPayments.id, { onDelete: "restrict" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("wallet_lots_user_idx").on(t.userId, t.currency, t.createdAt),
+  uniqueIndex("wallet_lots_topup_idx").on(t.paymentId).where(sql`${t.origin} = 'topup'`),
+  check("wallet_lots_amount_chk", sql`${t.remainingMinor} >= 0 AND ${t.remainingMinor} <= ${t.valueMinor}`),
+  check("wallet_lots_origin_chk", sql`${t.origin} in ('topup','refund')`),
+]);
+
+/** Every movement of Grands, for the statement. amountMinor is positive in, negative out. */
+export const walletEntries = pgTable("wallet_entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  lotId: uuid("lot_id").notNull().references(() => walletLots.id, { onDelete: "restrict" }),
+  paymentId: uuid("payment_id").references(() => billingPayments.id, { onDelete: "restrict" }),
+  kind: text("kind").notNull(),
+  amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+  currency: text("currency").notNull(),
+  memo: text("memo"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("wallet_entries_user_idx").on(t.userId, t.createdAt),
+  index("wallet_entries_payment_idx").on(t.paymentId),
+  check("wallet_entries_kind_chk", sql`${t.kind} in ('topup','spend','refund','topup_refund')`),
+]);
+
+/** A user's own spending limit for Grands, per calendar month. */
+export const walletSettings = pgTable("wallet_settings", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  monthlyLimitMinor: bigint("monthly_limit_minor", { mode: "number" }),
+  currency: text("currency"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [check("wallet_settings_limit_chk", sql`${t.monthlyLimitMinor} is null or ${t.monthlyLimitMinor} > 0`)]);

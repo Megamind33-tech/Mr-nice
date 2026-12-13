@@ -7,11 +7,12 @@ import { feeMinor, type FeeKind } from "../sponsor.ts";
 
 export const PURPOSES = {
   subscription: "Plan subscription", team_registration: "Team registration", tournament_registration: "Tournament registration", ticket: "Ticket",
-  merchandise: "Merchandise", equipment: "Equipment", sponsorship: "Sponsorship", donation: "Donation", platform_service: "GSN service", marketplace: "Marketplace", experience: "Player experience", access_fund: "Player Access Fund", media: "Fan support", commission: "Referral commission", player_bonus: "Player bonus",
+  merchandise: "Merchandise", equipment: "Equipment", sponsorship: "Sponsorship", donation: "Donation", platform_service: "GSN service", marketplace: "Marketplace", experience: "Player experience", access_fund: "Player Access Fund", media: "Fan support", commission: "Referral commission", player_bonus: "Player bonus", wallet_topup: "GSN Grands top-up",
 } as const;
 export type Purpose = keyof typeof PURPOSES;
 /** "fund": money held in the Player Access Fund for players' plans. Not GSN revenue until a grant is drawn. */
-export type Party = "gsn" | "club" | "player" | "organization" | "seller" | "fund";
+/** "wallet": money fans hold as Grands. Owed to them (wallet_liability) until spent; never GSN revenue. */
+export type Party = "gsn" | "club" | "player" | "organization" | "seller" | "fund" | "wallet";
 
 /**
  * Which commission applies when the money is for someone other than GSN. null: no commission.
@@ -22,7 +23,7 @@ export const PURPOSE_FEE: Record<Purpose, FeeKind | null> = {
   team_registration: "services", tournament_registration: "services", ticket: "tickets",
   merchandise: "equipment", equipment: "equipment", sponsorship: "sponsorship", marketplace: "services", experience: "experiences", access_fund: null, media: "media", commission: null,
   // GSN's fee on club-to-player bonuses (2% at launch, set by admins under fee rules); the provider fee also applies.
-  player_bonus: "bonuses",
+  player_bonus: "bonuses", wallet_topup: null,
 };
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L: read aloud over the phone
@@ -56,7 +57,7 @@ export function paymentLines(p: { grossMinor: number; providerFeeMinor: number; 
   if (p.beneficiary === "gsn") lines.push({ account: "revenue", amountMinor: -g });
   else {
     if (f) lines.push({ account: "provider_fees_recharged", amountMinor: -f });
-    lines.push({ account: p.beneficiary === "fund" ? "access_fund" : "beneficiary_payable", amountMinor: -(g - f - c) });
+    lines.push({ account: p.beneficiary === "fund" ? "access_fund" : p.beneficiary === "wallet" ? "wallet_liability" : "beneficiary_payable", amountMinor: -(g - f - c) });
     if (c) lines.push({ account: "gsn_commission", amountMinor: -c });
   }
   return lines.filter((l) => l.amountMinor !== 0);

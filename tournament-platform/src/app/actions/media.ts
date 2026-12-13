@@ -10,7 +10,7 @@ import { tooMany } from "@/lib/rate";
 import { getVideo, videoTitle } from "@/lib/library";
 import { ageOnDate } from "@/lib/billing/rules";
 import { buyerCountry, createPayment } from "@/lib/billing/server";
-import { providersFor } from "@/lib/billing/providers";
+import { providersWithWallet } from "@/lib/billing/providers";
 import { toCents } from "@/lib/site-data";
 import { ADULT_AGE, passLabel, passProblem, ppvPriceProblem, supportProblem } from "@/lib/media-earnings";
 import { videoAccess } from "@/lib/media-data";
@@ -52,7 +52,7 @@ export async function supportCreator(kind: "video" | "player", id: string, _p: F
   }
   if (target.owner === user.id) return { error: "You cannot support your own channel." };
   const country = await buyerCountry(d.data.country || undefined);
-  const provider = (await providersFor(country || null, target.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === d.data.provider);
+  const provider = (await providersWithWallet(country || null, target.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === d.data.provider);
   if (!provider) return { error: "Choose a way to pay that works in your country." };
   const res = await createPayment({ purpose: "media", userId: user.id, email: user.email, owner: { type: "user", id: user.id }, beneficiary: target.beneficiary,
     source: target.source, amountMinor: amount, currency: target.currency, description: target.description, provider, baseUrl: await origin() });
@@ -75,7 +75,7 @@ export async function buyVideo(videoId: string, _p: FormState, fd: FormData): Pr
   const db = await getDb();
   const [c] = await db.select({ currency: S.clubs.currency }).from(S.clubs).where(eq(S.clubs.id, v.clubId));
   const country = await buyerCountry(d.data.country || undefined);
-  const provider = (await providersFor(country || null, c.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === d.data.provider);
+  const provider = (await providersWithWallet(country || null, c.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === d.data.provider);
   if (!provider) return { error: "Choose a way to pay that works in your country." };
   // The price is fixed into the purchase now, so a later price change doesn't touch it.
   const [p] = await db.insert(S.videoPurchases).values({ videoId: v.id, userId: user.id, amountMinor: v.priceMinor, currency: c.currency }).returning();
@@ -110,7 +110,7 @@ export async function buyPass(clubId: string, _p: FormState, fd: FormData): Prom
   if (c.owner === user.id) return { error: "You already watch your own videos." };
   if (await tooMany(`checkout:${user.id}`, 20, 36e5)) return { error: "Too many attempts. Please wait a few minutes." };
   const country = await buyerCountry(d.data.country || undefined);
-  const provider = (await providersFor(country || null, c.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === d.data.provider);
+  const provider = (await providersWithWallet(country || null, c.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === d.data.provider);
   if (!provider) return { error: "Choose a way to pay that works in your country." };
   const [p] = await db.insert(S.videoPasses).values({ clubId: c.id, userId: user.id, amountMinor: c.price, currency: c.currency, days: c.days }).returning();
   const res = await createPayment({ purpose: "media", userId: user.id, email: user.email, owner: { type: "user", id: user.id }, beneficiary: { type: "club", id: c.id },

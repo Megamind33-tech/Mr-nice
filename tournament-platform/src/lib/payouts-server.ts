@@ -72,14 +72,14 @@ export async function payables(party: Party, tx?: Parameters<Parameters<Awaited<
   const rows = await db.select({ p: P, refunded }).from(P).where(and(eq(P.beneficiaryType, party.type), eq(P.beneficiaryId, party.id),
     inArray(P.status, PAYABLE_STATUS), eq(P.payoutStatus, "held_by_provider"), isNull(P.payoutId)));
   const own = rows.filter((r) => r.p.confirmedAt).map(({ p, refunded }) => ({
-    id: p.id, paymentId: p.id, provider: p.provider, providerMode: p.providerMode, currency: p.currency, description: p.description,
+    id: p.id, paymentId: p.id, provider: p.fundingProvider ?? p.provider, providerMode: p.fundingProvider ? p.fundingMode : p.providerMode, currency: p.currency, description: p.description,
     owed: owedFrom({ amountMinor: p.amountMinor, beneficiaryMinor: p.beneficiaryMinor, refundedMinor: Number(refunded) }), payableAt: payableAt(p.confirmedAt!, process.env),
   }));
   // This party's shares of payments made for several receivers at once (a squad's bonuses in one checkout).
   const shared = await db.select({ s: SP, p: P, refunded }).from(SP).innerJoin(P, eq(P.id, SP.paymentId)).where(and(eq(SP.partyType, party.type), eq(SP.partyId, party.id),
     eq(SP.status, "held_by_provider"), isNull(SP.payoutId), inArray(P.status, PAYABLE_STATUS)));
   return [...own, ...shared.filter((r) => r.p.confirmedAt).map(({ s, p, refunded }) => ({
-    id: SPLIT + s.id, paymentId: p.id, provider: p.provider, providerMode: p.providerMode, currency: p.currency, description: p.description,
+    id: SPLIT + s.id, paymentId: p.id, provider: p.fundingProvider ?? p.provider, providerMode: p.fundingProvider ? p.fundingMode : p.providerMode, currency: p.currency, description: p.description,
     owed: owedFrom({ amountMinor: p.amountMinor, beneficiaryMinor: s.amountMinor, refundedMinor: Number(refunded) }), payableAt: payableAt(p.confirmedAt!, process.env),
   }))];
 }

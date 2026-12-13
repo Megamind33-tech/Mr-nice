@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { passWindow } from "@/lib/media-earnings";
 import { getDb, schema as S } from "@/db";
 import { notifyUser } from "@/lib/notify";
@@ -13,6 +13,7 @@ import { feeRate } from "@/lib/sponsorship-data";
 import { giftRefundLines } from "@/lib/access-fund";
 import { makeTicketCode } from "@/lib/tickets";
 import { splitShares } from "@/lib/bonuses";
+import { WALLET_PROVIDER } from "@/lib/wallet";
 
 export type Subject = { type: "user" | "club" | "brand"; id: string; name: string };
 type Db = Awaited<ReturnType<typeof getDb>>;
@@ -198,7 +199,7 @@ export async function createPayment(r: PaymentRequest): Promise<{ redirect: stri
     description: r.description, provider: r.provider?.id ?? "voucher", providerMode: r.provider?.mode ?? null,
     amountMinor: r.amountMinor, discountMinor: r.discountMinor ?? 0, currency: r.currency, reference: makeReference(), purpose: r.purpose,
     ownerType: r.owner.type, ownerId: r.owner.id, beneficiaryType: r.beneficiary.type, beneficiaryId: r.beneficiary.id,
-    sourceType: r.source.type, sourceId: r.source.id, commissionBp, payoutStatus: r.beneficiary.type === "gsn" || r.beneficiary.type === "fund" ? "not_applicable" : "pending",
+    sourceType: r.source.type, sourceId: r.source.id, commissionBp, payoutStatus: r.beneficiary.type === "gsn" || r.beneficiary.type === "fund" || r.beneficiary.type === "wallet" ? "not_applicable" : "pending",
   }).returning();
   await audit(r.userId, "checkout.start", `payment:${pay.id}`, { reference: pay.reference, purpose: r.purpose, amount: r.amountMinor, currency: r.currency, provider: r.provider?.id, mode: r.provider?.mode, ...r.auditData });
 
@@ -211,7 +212,9 @@ export async function createPayment(r: PaymentRequest): Promise<{ redirect: stri
     await db.update(S.billingPayments).set({ providerRef: res.providerRef }).where(eq(S.billingPayments.id, pay.id));
     return { redirect: res.redirectUrl, paymentId: pay.id };
   } catch (e) {
-    await db.update(S.billingPayments).set({ status: "failed", failureReason: "The payment provider could not start the payment. No money was taken." }).where(eq(S.billingPayments.id, pay.id));
+    const told = (e as { userMessage?: string }).userMessage; // e.g. not enough Grands: the customer reads it as it is
+    await db.update(S.billingPayments).set({ status: "failed", failureReason: told ?? "The payment provider could not start the payment. No money was taken." }).where(eq(S.billingPayments.id, pay.id));
+    if (told) return { error: told };
     await audit(null, "payment.start_failed", `payment:${pay.id}`, { provider: r.provider?.id, error: String((e as Error).message).slice(0, 300) });
     console.error("checkout start failed", e);
     return { error: "The payment could not be started. Please try again in a moment." };
@@ -296,7 +299,7 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
       status: "succeeded", confirmedAt: now, receiptNo: receiptNo(seq, now.getUTCFullYear()), method: v.method ?? pay.method,
       providerFeeMinor: fee, commissionMinor: split.commissionMinor, beneficiaryMinor: split.beneficiaryMinor,
       // the provider holds the money until it settles to GSN's account; nothing here is withdrawable by anyone
-      payoutStatus: pay.beneficiaryType === "gsn" || pay.beneficiaryType === "fund" ? "not_applicable" : "held_by_provider",
+      payoutStatus: pay.beneficiaryType === "gsn" || pay.beneficiaryType === "fund" || pay.beneficiaryType === "wallet" ? "not_applicable" : "held_by_provider",
     }).where(eq(S.billingPayments.id, pay.id));
     if (pay.amountMinor > 0) {
       const entryId = randomUUID();
@@ -360,6 +363,22 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
       // A late confirmation after the club cancelled the bonus still pays the player: the money was taken.
       await tx.update(S.playerBonuses).set({ status: "paid", paidAt: now, paymentId: pay.id })
         .where(and(eq(S.playerBonuses.id, pay.sourceId), inArray(S.playerBonuses.status, ["awaiting_payment", "cancelled"])));
+    }
+    if (pay.purpose === "wallet_topup" && split.beneficiaryMinor > 0) {
+      // Grands bought: what reached GSN after the provider's fee becomes a lot behind this provider's balance.
+      const [lot] = await tx.insert(S.walletLots).values({ userId: pay.userId, currency: pay.currency, provider: pay.provider, providerMode: pay.providerMode,
+        valueMinor: split.beneficiaryMinor, remainingMinor: split.beneficiaryMinor, origin: "topup", paymentId: pay.id }).onConflictDoNothing().returning();
+      if (lot) await tx.insert(S.walletEntries).values({ userId: pay.userId, lotId: lot.id, paymentId: pay.id, kind: "topup", amountMinor: split.beneficiaryMinor, currency: pay.currency, memo: pay.description });
+    }
+    if (pay.provider === WALLET_PROVIDER && pay.amountMinor > 0) {
+      // Paid with Grands: no money came through a provider just now. The lines above took it as provider cash; this
+      // moves it to what GSN owed the fan (wallet_liability) and the discount GSN gave (wallet_discounts).
+      const d = pay.walletDiscountMinor ?? 0, eid = randomUUID();
+      await tx.insert(S.billingLedger).values([
+        { entryId: eid, paymentId: pay.id, account: "provider_clearing", amountMinor: -pay.amountMinor, currency: pay.currency, memo: "Paid with GSN Grands" },
+        { entryId: eid, paymentId: pay.id, account: "wallet_liability", amountMinor: pay.amountMinor - d, currency: pay.currency, memo: "Paid with GSN Grands" },
+        { entryId: eid, paymentId: pay.id, account: "wallet_discounts", amountMinor: d, currency: pay.currency, memo: "Paid with GSN Grands" },
+      ].filter((l) => l.amountMinor !== 0));
     }
     if (pay.sourceType === "bonus_run") {
       // One checkout for a squad's bonuses: every bonus it carries is paid, and each player is owed their own share of
@@ -566,7 +585,31 @@ export async function decideRefund(adminId: string, refundId: string, approve: b
   }
   const provider = await providerById(r.pay.provider);
   if (!provider || !r.pay.providerRef) return "This payment's provider is not available, so it cannot be refunded here.";
-  try { await provider.refund(r.pay.providerRef, amount); } catch (e) { return `The provider refused the refund: ${(e as Error).message}`; }
+  // A Grands top-up is refundable only from Grands not yet spent: take them out of the wallet first.
+  let topupLot: string | null = null, topupTake = 0;
+  if (r.pay.purpose === "wallet_topup") {
+    const [lot] = await db.select().from(S.walletLots).where(and(eq(S.walletLots.paymentId, r.pay.id), eq(S.walletLots.origin, "topup")));
+    const take = Math.min(amount, lot?.valueMinor ?? 0);
+    const done = lot && take > 0 ? await db.update(S.walletLots).set({ remainingMinor: sql`${S.walletLots.remainingMinor} - ${take}` }).where(and(eq(S.walletLots.id, lot.id), gte(S.walletLots.remainingMinor, take))).returning({ id: S.walletLots.id }) : [];
+    if (!done.length) return "Part of these Grands is already spent, so this top-up can't be refunded for that amount. Refund what is left, or refund the purchases instead.";
+    topupLot = lot!.id; topupTake = take;
+    await db.insert(S.walletEntries).values({ userId: r.pay.userId, lotId: lot!.id, paymentId: r.pay.id, kind: "topup_refund", amountMinor: -take, currency: r.pay.currency, memo: "Top-up refunded" });
+  }
+  try { await provider.refund(r.pay.providerRef, amount); } catch (e) {
+    if (topupLot) { // the provider said no: the Grands go back
+      const take = Math.min(amount, (await db.select({ v: S.walletLots.valueMinor }).from(S.walletLots).where(eq(S.walletLots.id, topupLot)))[0].v);
+      await db.update(S.walletLots).set({ remainingMinor: sql`${S.walletLots.remainingMinor} + ${take}` }).where(eq(S.walletLots.id, topupLot));
+      await db.insert(S.walletEntries).values({ userId: r.pay.userId, lotId: topupLot, paymentId: r.pay.id, kind: "topup", amountMinor: take, currency: r.pay.currency, memo: "Top-up refund failed: Grands returned" });
+    }
+    return `The provider refused the refund: ${(e as Error).message}`;
+  }
+  if (topupLot) { // the money was owed to the fan as Grands, not GSN's: take it off what GSN owes
+    const eid = randomUUID();
+    await db.insert(S.billingLedger).values([
+      { entryId: eid, paymentId: r.pay.id, account: "refunds", amountMinor: -topupTake, currency: r.pay.currency, memo: "Grands top-up refunded" },
+      { entryId: eid, paymentId: r.pay.id, account: "wallet_liability", amountMinor: topupTake, currency: r.pay.currency, memo: "Grands top-up refunded" },
+    ]);
+  }
   const full = already[0].n + amount >= r.pay.amountMinor;
   await db.transaction(async (tx) => {
     await tx.update(S.billingRefunds).set({ status: "completed", amountMinor: amount, decidedBy: adminId, decidedAt: new Date() }).where(eq(S.billingRefunds.id, refundId));

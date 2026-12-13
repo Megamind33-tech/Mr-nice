@@ -5,6 +5,8 @@ import { open } from "@/lib/payments/secrets";
 import { flutterwave } from "./flutterwave";
 import { lenco } from "./lenco";
 import { testProvider } from "./test";
+import { walletProvider } from "./wallet";
+import { WALLET_PROVIDER } from "@/lib/wallet";
 import type { AdapterDef, PaymentProvider, ProviderMode } from "./types";
 
 /**
@@ -44,6 +46,7 @@ export async function providers(opts: { includeSandbox?: boolean } = {}): Promis
  * and providers switched off since the payment began (an existing payment must still be verifiable and refundable).
  */
 export async function providerById(id: string): Promise<ActiveProvider | null> {
+  if (id === WALLET_PROVIDER) return walletOption();
   if (id === "test") return testAllowed() ? { ...testProvider, mode: "test" } : null;
   const a = adapterById(id);
   if (!a) return null;
@@ -57,4 +60,16 @@ export async function providerById(id: string): Promise<ActiveProvider | null> {
 /** Providers that can take this currency from this country, for a checkout. */
 export async function providersFor(country: string | null, currency: string, opts: { includeSandbox?: boolean } = {}) {
   return (await providers(opts)).filter((p) => p.currencies.includes(currency) && (p.countries === "*" || (country !== null && p.countries.includes(country))));
+}
+
+/** GSN Grands, in every currency that has a published Grand price. */
+export async function walletOption(): Promise<ActiveProvider> {
+  const rates = await (await getDb()).select({ c: S.walletRates.currency }).from(S.walletRates);
+  return { ...walletProvider(rates.map((r) => r.c)), mode: "live" };
+}
+
+/** A checkout's providers with GSN Grands first, where Grands can pay. Used where pay-with-Grands is switched on. */
+export async function providersWithWallet(country: string | null, currency: string, opts: { includeSandbox?: boolean } = {}) {
+  const w = await walletOption();
+  return [...(w.currencies.includes(currency) ? [w] : []), ...await providersFor(country, currency, opts)];
 }

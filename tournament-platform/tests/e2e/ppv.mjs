@@ -80,6 +80,59 @@ await step("the club sells a 30-day season pass; a second fan buys it and can wa
   await fan2.context().close();
 });
 
+let wf;
+await step("GSN Wallet: a fan tops up G100 for 10.00; Grands arrive only after the provider confirms", async () => {
+  wf = await phone(); wf.on("dialog", (d) => d.accept()); await signup(wf, `walletfan-${tag}@example.test`, "/me");
+  await wf.goto(`${B}/me/wallet`); await settle(wf);
+  const before = await body(wf);
+  const f = formWith(wf, "[name=grands]");
+  await f.locator('[name=grands][value="100"]').check({ force: true }); await f.locator('[name=provider][value="test"]').check(); await f.locator("[name=adult]").check();
+  await f.getByRole("button", { name: "Continue to payment" }).click();
+  await wf.waitForURL(/\/pay\/test\//, { timeout: 15000 }); const pay = await body(wf);
+  await wf.goto(`${B}/me/wallet`); await settle(wf); const pending = await body(wf);
+  await wf.goBack(); await wf.goBack(); await wf.getByRole("button", { name: "Approve with mobile money" }).click(); await wf.waitForURL(/\/billing\/return\//, { timeout: 15000 });
+  await wf.goto(`${B}/me/wallet`); await settle(wf); const t = await body(wf);
+  check("GSN Wallet: a fan tops up G100 for 10.00; Grands arrive only after the provider confirms", before.includes("G0") && /\$10\.00/.test(pay) && /Balance G0/.test(pending)
+    && /Balance in USD G100 Worth \$10\.00/.test(t) && /Top-up · G100 for your GSN Wallet/.test(t), t.match(/Balance in USD.{0,40}/)?.[0]);
+});
+
+await step("the fan pays for the video with Grands: 5% off, no provider, the video plays, the club still gets its full share", async () => {
+  await wf.goto(`${B}/watch/${VIDEO}`); await settle(wf);
+  const offer = await body(wf);
+  const f = formWith(wf, "[name=adult]");
+  await f.locator('[name=provider][value="gsn_wallet"]').check(); await f.locator("[name=adult]").check();
+  await f.getByRole("button", { name: /^Pay / }).click(); await wf.waitForURL(/\/billing\/return\//, { timeout: 15000 }); await settle(wf);
+  await wf.goto(`${B}/watch/${VIDEO}`); await settle(wf);
+  const players = await wf.locator("video").count(), st = await fileStatus(wf, key);
+  await wf.goto(`${B}/me/wallet`); await settle(wf); const w = await body(wf);
+  await owner.goto(`${B}/dashboard/earnings`); await settle(owner); const e = await body(owner);
+  // 3.00 bought earlier, 20.00 pass, 3.00 now in Grands: 26.00 given, club owed 23.40 (GSN pays the discount from its 10%).
+  check("the fan pays for the video with Grands: 5% off, no provider, the video plays, the club still gets its full share", /GSN Grands: G28\.5/.test(offer) && /Balance G100/.test(offer)
+    && players > 0 && [200, 206].includes(st) && /Balance in USD G71\.5/.test(w) && /Paid · Watch/.test(w) && /Owed to you \$?23\.40/.test(e), `${offer.match(/GSN Grands[^·]*/)?.[0]} | ${w.match(/Balance in USD.{0,20}/)?.[0]} | ${e.match(/Owed to you[^A-Z]{0,20}/)?.[0]}`);
+});
+
+await step("not enough Grands is refused with the reason, and a monthly limit is kept", async () => {
+  const tryPass = async () => {
+    await wf.goto(`${B}/watch/${VIDEO}`); await settle(wf);
+    const pf = formWith(wf, "button:has-text('Buy season pass')");
+    await pf.locator('[name=provider][value="gsn_wallet"]').check(); await pf.locator("[name=adult]").check();
+    await pf.getByRole("button", { name: /Buy season pass/ }).click(); await pf.locator("[role=alert]").first().waitFor({ timeout: 15000 });
+    return (await pf.locator("[role=alert]").first().innerText()).replace(/\s+/g, " ");
+  };
+  const short = await tryPass();
+  await wf.goto(`${B}/me/wallet`); await settle(wf);
+  const lf = formWith(wf, "[name=limit]"); await lf.locator("[name=limit]").fill("50"); await lf.getByRole("button", { name: "Save limit" }).click(); await lf.getByText("Saved.").waitFor({ timeout: 15000 });
+  const limited = await tryPass();
+  await wf.goto(`${B}/me/wallet`); await settle(wf); const w = await body(wf);
+  check("not enough Grands is refused with the reason, and a monthly limit is kept", /You need G190 and have G71\.5/.test(short) && /monthly limit of G50 \(G21\.5 left\)/.test(limited) && /Balance in USD G71\.5/.test(w), `${short} | ${limited}`);
+});
+
+await step("phone width: the wallet has no sideways scroll", async () => {
+  await wf.goto(`${B}/me/wallet`); await settle(wf);
+  const d = await wf.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check("phone width: the wallet has no sideways scroll", d <= 0, `+${d}px`);
+});
+
 await step("clearing the price makes it free again", async () => {
   await owner.goto(`${B}/dashboard/videos`); await settle(owner);
   const li = owner.locator("li").filter({ has: owner.locator(`a[href="/watch/${VIDEO}"]`) }).first();

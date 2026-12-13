@@ -141,3 +141,37 @@ Ways to reward fans as GSN grows, without those risks:
 - the 5% pay-with-Grands discount.
 
 If the owner still wants an appreciating token, it is a separate project needing specialist legal advice in each launch country first.
+
+## Built: phase 1 (migration 0057)
+- **Grands as a way to pay.** Grands are the payment provider `gsn_wallet`, so a payment made with Grands goes through the same `createPayment → verify → applySuccess` path as card or mobile money.
+  - `startCheckout` takes the Grands from the fan's lots in one locked transaction:
+    - oldest lots first;
+    - all from one provider balance;
+    - with conditional updates, so a lot is never spent twice.
+  - It also records `funding_provider` and `funding_mode`.
+  - `verify` confirms from GSN's own records.
+- **Top-ups:** purpose `wallet_topup`, beneficiary `wallet`.
+  - When the provider confirms, `applySuccess` creates a lot worth what reached GSN after the provider's fee (the fan pays that fee).
+  - Ledger: `provider_clearing` against `wallet_liability`. It is never GSN revenue.
+- **Spends with Grands:**
+  - the normal payment lines, plus a balancing entry that moves the cash from `provider_clearing` to `wallet_liability` (what the fan paid) and `wallet_discounts` (the 5% GSN gives);
+  - the club's or player's share is unchanged;
+  - the discount never exceeds GSN's commission on that payment (`walletDiscount`).
+- **Payouts** of money from Grands spends come from the provider balance behind the Grands (`funding_provider`), through the existing hold and approval.
+- **Refunds:**
+  - a purchase made with Grands goes back into the wallet as a new lot, in proportion to what was paid;
+  - a top-up is refundable only from Grands not yet spent (they are taken out before the provider is asked, and put back if it refuses).
+- **Limits:** a monthly spending limit chosen by the user, and 10 top-ups a day. Top-ups ask for an 18+ confirmation.
+- **Where Grands work now:** pay-per-view clips, season passes and fan support. Every other checkout keeps its current methods until it is switched on (`providersWithWallet`). Gifts (donations, Player Access Fund) and bonuses are excluded.
+- **Pages:**
+  - `/me/wallet`: balance in Grands and money, bundles, limit, statement.
+  - `/admin/wallet`: owed to fans by records against the ledger, and the Grand price per currency (USD 1 = G10 seeded).
+- **Tests:** `tests/wallet.test.ts`; wallet steps in `tests/e2e/ppv.mjs`.
+
+## Not yet
+- Grands in the shop, tickets, experiences, lounges and subscriptions.
+- Guardian-approved top-ups for minors.
+- Bonus Grands on big bundles.
+- Showing the provider's fee before paying (the provider reports it only after payment).
+- Native app-store purchases.
+- Legal review in each launch country (still required before live use).
