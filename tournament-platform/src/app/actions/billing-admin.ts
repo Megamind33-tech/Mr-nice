@@ -1,4 +1,5 @@
 "use server";
+import { releaseUnsentFor } from "@/lib/payouts-server";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -87,6 +88,10 @@ export async function decideRefundAction(id: string, approve: boolean, _p: FormS
     const m = r ? parseMajor(raw, r.cur) : null;
     if (!m || m <= 0) return { error: "Enter the amount as a number, or leave it empty for the full request." };
     amount = m;
+  }
+  if (approve) { // a payout that has not left yet gives the payment back first, so refunded money is never paid out too
+    const [r] = await (await getDb()).select({ pid: S.billingRefunds.paymentId }).from(S.billingRefunds).where(eq(S.billingRefunds.id, id));
+    if (r) await releaseUnsentFor(r.pid, admin.id);
   }
   const err = await decideRefund(admin.id, id, approve, amount);
   return err ? { error: err } : done();

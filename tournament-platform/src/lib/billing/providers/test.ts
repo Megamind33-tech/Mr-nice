@@ -38,6 +38,14 @@ export const testProvider: PaymentProvider = {
     if (!t) return { status: "failed", amountMinor: 0, currency: "", failureReason: "Unknown payment." };
     return { status: t.status === "succeeded" || t.status === "refunded" ? "succeeded" : t.status === "failed" ? "failed" : "pending", amountMinor: t.amountMinor, currency: t.currency, failureReason: t.status === "failed" ? "Declined in test mode." : undefined };
   },
+  payoutsConfirmed: true,
+  // Test payouts: an account number ending in 000 fails, anything else is paid on the first status check. No money moves.
+  async payout(p) { return { providerRef: `testpo_${p.accountNumber.endsWith("000") ? "fail" : "ok"}_${p.reference}` }; },
+  async payoutStatus(ref) {
+    if (ref.startsWith("testpo_fail_")) return { status: "failed", failureReason: "The test provider declined this account." };
+    if (ref.startsWith("testpo_ok_")) return { status: "succeeded", feeMinor: 0 };
+    return { status: "failed", failureReason: "Unknown test payout." };
+  },
   async refund(ref, amountMinor) {
     const db = await getDb();
     const [t] = await db.select().from(S.billingTestTransactions).where(eq(S.billingTestTransactions.ref, ref));

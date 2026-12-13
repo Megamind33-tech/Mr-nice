@@ -24,6 +24,17 @@ export type PaymentProvider = {
   verify(providerRef: string): Promise<{ status: ProviderStatus; amountMinor: number; currency: string; failureReason?: string; providerFeeMinor?: number; method?: string }>;
   /** Return money to the customer. Throws when the provider refuses. */
   refund(providerRef: string, amountMinor: number): Promise<void>;
+  /** Send money from this provider balance to a mobile money wallet or bank account. Absent: this provider cannot pay out. */
+  payout?(p: PayoutRequest): Promise<{ providerRef: string }>;
+  /** Ask the provider for the true state of a payout. A thrown error means "ask again later", never paid. */
+  payoutStatus?(providerRef: string): Promise<{ status: ProviderStatus; failureReason?: string; feeMinor?: number }>;
+  /** False while the payout calls are written from an SDK or partial docs and no sandbox payout has gone through. */
+  payoutsConfirmed?: boolean;
+};
+
+export type PayoutRequest = {
+  reference: string; amountMinor: number; currency: string; narration: string;
+  method: "mobile_money" | "bank"; network: string | null; accountNumber: string; accountName: string; bankCode: string | null; country: string | null;
 };
 
 /** sandbox | live for configured providers; test for the built-in test provider. */

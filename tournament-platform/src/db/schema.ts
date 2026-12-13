@@ -1301,6 +1301,8 @@ export const billingPayments = pgTable("billing_payments", {
   providerMode: text("provider_mode"), // sandbox | live | test
   lastCheckedAt: timestamp("last_checked_at"),
   checks: integer("checks").notNull().default(0),
+  /** The payout that carries this payment's beneficiary share (0053). Null while unpaid, or again after a failed payout. */
+  payoutId: uuid("payout_id"),
 }, (t) => [
   check("billing_payments_status_chk", sql`${t.status} in ('initiated','succeeded','failed','refunded','partially_refunded','abandoned')`),
   check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience','access_fund','media','commission')`),
@@ -2277,3 +2279,71 @@ export const industryTemplates = pgTable("industry_templates", {
   sort: integer("sort").notNull().default(0),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [check("industry_templates_model_chk", sql`${t.model} in ('sponsorship','purchase','advertising','commission')`)]);
+
+/** Where a club, player, seller or organisation is paid: one active account per party and currency (0053). */
+export const payoutAccounts = pgTable("payout_accounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  partyType: text("party_type").notNull(),
+  partyId: uuid("party_id").notNull(),
+  currency: text("currency").notNull(),
+  method: text("method").notNull(), // mobile_money | bank
+  network: text("network"),
+  accountNumber: text("account_number").notNull(),
+  accountName: text("account_name").notNull(),
+  bankCode: text("bank_code"),
+  country: text("country"),
+  autoPayout: boolean("auto_payout").notNull().default(false),
+  autoMinimumMinor: bigint("auto_minimum_minor", { mode: "number" }).notNull().default(0),
+  /** No payout to this account before this time: set on every create or change. */
+  usableFrom: timestamp("usable_from").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("payout_accounts_party_idx").on(t.partyType, t.partyId, t.currency),
+  check("payout_accounts_party_chk", sql`${t.partyType} in ('club','player','seller','organization')`),
+  check("payout_accounts_method_chk", sql`${t.method} in ('mobile_money','bank')`),
+]);
+
+/** Money sent out of a provider balance to a party. Applied only when the provider confirms the transfer. */
+export const payouts = pgTable("payouts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  partyType: text("party_type").notNull(),
+  partyId: uuid("party_id").notNull(),
+  accountId: uuid("account_id").notNull().references(() => payoutAccounts.id, { onDelete: "restrict" }),
+  /** Copy of the account at the time of sending, so later edits never rewrite history. */
+  method: text("method").notNull(),
+  network: text("network"),
+  accountNumber: text("account_number").notNull(),
+  accountName: text("account_name").notNull(),
+  bankCode: text("bank_code"),
+  provider: text("provider").notNull(),
+  providerMode: text("provider_mode"),
+  currency: text("currency").notNull(),
+  amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+  feeMinor: bigint("fee_minor", { mode: "number" }),
+  status: text("status").notNull(),
+  approvalReason: text("approval_reason"),
+  reference: text("reference").notNull().unique(),
+  providerRef: text("provider_ref"),
+  failureReason: text("failure_reason"),
+  auto: boolean("auto").notNull().default(false),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+  checks: integer("checks").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  sentAt: timestamp("sent_at"),
+  completedAt: timestamp("completed_at"),
+}, (t) => [
+  index("payouts_party_idx").on(t.partyType, t.partyId, t.createdAt),
+  index("payouts_status_idx").on(t.status),
+  check("payouts_status_chk", sql`${t.status} in ('awaiting_approval','queued','processing','succeeded','failed','cancelled')`),
+  check("payouts_amount_chk", sql`${t.amountMinor} > 0`),
+]);
+
+/** Which payments a payout carries, and how much of each. */
+export const payoutItems = pgTable("payout_items", {
+  payoutId: uuid("payout_id").notNull().references(() => payouts.id, { onDelete: "cascade" }),
+  paymentId: uuid("payment_id").notNull().references(() => billingPayments.id, { onDelete: "restrict" }),
+  amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+}, (t) => [primaryKey({ columns: [t.payoutId, t.paymentId] })]);

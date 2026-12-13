@@ -372,6 +372,13 @@
       "when": 1797138095480,
       "tag": "0052_demand_and_industries",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797139896198,
+      "tag": "0053_payouts",
+      "breakpoints": true
     }
   ]
 }

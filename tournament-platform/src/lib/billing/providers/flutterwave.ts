@@ -48,6 +48,7 @@ export const flutterwave: AdapterDef = {
   unconfirmed: [
     "Hosted checkout: POST v3/payments returning data.link (Flutterwave Standard).",
     "Webhook authentication: the verif-hash header matching the dashboard's secret hash.",
+    "Payouts: POST v3/transfers and GET v3/transfers/{id}, read from the Node SDK (services/transfers, documentation/transfers.md). The bank or mobile-money network code (account_bank) for Zambia is not in the SDK docs: the account must carry the code Flutterwave gives. Payouts through Flutterwave always need an admin until a sandbox payout has gone through.",
   ],
 
   build(creds, mode, allowed): PaymentProvider {
@@ -90,6 +91,28 @@ export const flutterwave: AdapterDef = {
         if (st === "successful") return { status: "succeeded", ...base };
         if (st === "failed" || st === "cancelled") return { status: "failed", ...base, failureReason: "The payment was declined or cancelled." };
         return { status: "pending", ...base };
+      },
+
+      payoutsConfirmed: false,
+      async payout(p) {
+        if (!p.bankCode) throw new Error("Flutterwave needs the bank or mobile-money network code (account_bank) for this account.");
+        const r = await call(secret, "v3/transfers", { method: "POST", body: {
+          account_bank: p.bankCode, account_number: p.accountNumber.replace(/\D/g, "") || p.accountNumber, amount: Number(toMajor(p.amountMinor)),
+          currency: p.currency, debit_currency: p.currency, narration: p.narration.slice(0, 100), reference: p.reference, beneficiary_name: p.accountName,
+        } });
+        const id = r.data?.id;
+        if (r.http >= 300 || r.status !== "success" || (typeof id !== "number" && typeof id !== "string")) throw new Error(`Flutterwave did not accept the payout (${r.http}): ${r.message ?? "no transfer id"}`);
+        return { providerRef: String(id) };
+      },
+      async payoutStatus(id) {
+        const r = await call(secret, `v3/transfers/${encodeURIComponent(id)}`);
+        const d = r.data;
+        if (r.http >= 500 || !d) throw new Error(`Flutterwave transfer check failed (${r.http})`);
+        const st = String(d.status ?? "").toUpperCase();
+        const fee = typeof d.fee === "number" ? toMinor(d.fee) : undefined;
+        if (st === "SUCCESSFUL") return { status: "succeeded", feeMinor: fee };
+        if (st === "FAILED") return { status: "failed", failureReason: String(d.complete_message ?? "The provider could not complete the transfer.") };
+        return { status: "pending" };
       },
 
       async refund(ref, amountMinor) {
