@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Handshake, Heart, Hourglass, ShoppingBag, Ticket } from "lucide-react";
+import { MediaEarningsPanel } from "@/components/media-earnings-panel";
 import { Empty, PageHead, Panel, Stat } from "@/components/workspace/ui";
 import { getUser } from "@/lib/auth";
 import { clubEarnings, clubForUser } from "@/lib/club-studio";
@@ -49,6 +50,7 @@ export default async function Earnings() {
           </div>
         </Panel>
       )}
+      <MediaEarningsPanel type="club" id={club.id} />
     </>
   );
 }

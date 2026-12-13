@@ -5,6 +5,9 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { BadgeCheck, CalendarDays, MapPin, ShieldAlert, Trophy } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
+import { SupportForm } from "@/components/support-form";
+import { eq } from "drizzle-orm";
+import { getDb, schema as S } from "@/db";
 import { Avatar, VideoCard, fmtDay, fmtViews } from "@/components/video-bits";
 import { CommentForm, ShareButton, ViewPing } from "@/components/watch-bits";
 import { VideoPlayer } from "@/components/video-player";
@@ -49,6 +52,7 @@ async function Watch({ params, searchParams }: Props) {
   if (!v) notFound();
   const user = await getUser();
   const myClub = user ? await getClubByOwner(user.id) : null;
+  const [{ currency: clubCurrency }] = await (await getDb()).select({ currency: S.clubs.currency }).from(S.clubs).where(eq(S.clubs.id, v.clubId));
   const [scorers, siblings, more, stats, playback, likes, sub, comments, commentCount] = await Promise.all([
     getMatchPlayers(v.matchId), videosForMatch(v.matchId), listVideos({ clubId: v.clubId, excludeId: v.id, limit: 12 }), clubVideoStats(v.clubId),
     getPlayback(v.id), getLikes(v.id, user?.id), getSubscription(v.clubId, user?.id), getComments(v.id, { userId: user?.id, sort: csort }), countComments(v.id),
@@ -92,6 +96,7 @@ async function Watch({ params, searchParams }: Props) {
           <div className="mt-4 flex flex-wrap gap-5 text-sm"><Link href={`/matches/${v.matchId}`} className="font-semibold underline">Full match page</Link><ReportButton type="match" id={v.matchId} className="text-black/55" /></div>
         </section>
 
+        {myClub?.id !== v.clubId && <div className="mt-6"><SupportForm kind="video" id={v.id} name={v.clubName} currency={clubCurrency} back={`/watch/${v.id}`} ownerUserId={null} /></div>}
         {myClub?.id === v.clubId && <ClipMaker videoId={v.id} clubId={v.clubId} startAt={startAt} />}
         <ClipStrip videoId={v.id} own={myClub?.id === v.clubId} />
 

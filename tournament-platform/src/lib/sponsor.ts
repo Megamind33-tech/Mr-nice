@@ -121,7 +121,7 @@ export function brandFit(b: { targetCountries: string[]; wantedPlacements: strin
 
 /* ------------------------------------------------------------------ commission */
 
-export const FEE_KINDS = { sponsorship: "Sponsorship", equipment: "Equipment and kit", services: "Services and accommodation", tickets: "Tickets", advertising: "Advertising", experiences: "Player experiences" } as const;
+export const FEE_KINDS = { sponsorship: "Sponsorship", equipment: "Equipment and kit", services: "Services and accommodation", tickets: "Tickets", advertising: "Advertising", experiences: "Player experiences", media: "Fan support on videos and channels" } as const;
 export type FeeKind = keyof typeof FEE_KINDS;
 
 /** The fee on an amount, rounded half up to a whole minor unit. Integers only: never floating-point money. */

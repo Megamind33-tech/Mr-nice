@@ -20,6 +20,7 @@ import { inkOn } from "@/lib/color";
 import { BRAND } from "@/lib/brand";
 import { SeasonTable } from "@/components/growth";
 import { ExperienceOffers } from "@/components/experience-offers";
+import { PlayerSupport } from "@/components/support-form";
 import { playerAgency } from "@/lib/talent-data";
 import { SOCIAL_SITES, type SocialSite } from "@/lib/player-rules";
 
@@ -112,6 +113,7 @@ async function Profile({ params }: Props) {
         </div>)}
 
       <ExperienceOffers playerId={p.id} firstName={p.name.split(" ")[0]} />
+      <PlayerSupport playerId={p.id} />
       <section aria-label="Season stats" className="mx-auto max-w-6xl px-5 pt-12"><h2 className="mk-h mb-4 text-4xl">Season by season</h2><SeasonTable playerId={p.id} /></section>
 
       <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 lg:grid-cols-[1.4fr_1fr]">

@@ -38,7 +38,7 @@ How to read the status column:
 4. **Paid lounges** (section 9). Lounge access through a fan tier or a pass.
 5. **Player experiences** (section 10). Bookings, the split and guardian approval. This is the most safeguarding-sensitive item, so it comes after the others.
 6. **Player Access Fund** (section 4). Done: see PLAYER_ACCESS_FUND.md.
-7. **Media** (section 12). This needs the rest of section 12 first.
+7. **Media** (section 12). Fan support with a 90% creator share is done: see MEDIA_EARNINGS.md. The rest of section 12 is still unknown.
 8. **Fan competitions** (section 11). This needs Zambian gaming and lottery rules confirmed first.
 
 Each step follows the standing rules: additive migrations, no invented integrations, and a document in `docs/evolution/`.

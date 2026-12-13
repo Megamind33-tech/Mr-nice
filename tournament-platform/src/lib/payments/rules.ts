@@ -7,7 +7,7 @@ import { feeMinor, type FeeKind } from "../sponsor.ts";
 
 export const PURPOSES = {
   subscription: "Plan subscription", team_registration: "Team registration", tournament_registration: "Tournament registration", ticket: "Ticket",
-  merchandise: "Merchandise", equipment: "Equipment", sponsorship: "Sponsorship", donation: "Donation", platform_service: "GSN service", marketplace: "Marketplace", experience: "Player experience", access_fund: "Player Access Fund",
+  merchandise: "Merchandise", equipment: "Equipment", sponsorship: "Sponsorship", donation: "Donation", platform_service: "GSN service", marketplace: "Marketplace", experience: "Player experience", access_fund: "Player Access Fund", media: "Fan support",
 } as const;
 export type Purpose = keyof typeof PURPOSES;
 /** "fund": money held in the Player Access Fund for players' plans. Not GSN revenue until a grant is drawn. */
@@ -20,7 +20,7 @@ export type Party = "gsn" | "club" | "player" | "organization" | "seller" | "fun
 export const PURPOSE_FEE: Record<Purpose, FeeKind | null> = {
   subscription: null, platform_service: null, donation: null,
   team_registration: "services", tournament_registration: "services", ticket: "tickets",
-  merchandise: "equipment", equipment: "equipment", sponsorship: "sponsorship", marketplace: "services", experience: "experiences", access_fund: null,
+  merchandise: "equipment", equipment: "equipment", sponsorship: "sponsorship", marketplace: "services", experience: "experiences", access_fund: null, media: "media",
 };
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I/L: read aloud over the phone

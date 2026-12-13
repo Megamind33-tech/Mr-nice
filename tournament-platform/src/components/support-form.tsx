@@ -1,0 +1,54 @@
+import Link from "next/link";
+import { HandHeart } from "lucide-react";
+import { supportCreator } from "@/app/actions/media";
+import { WsForm } from "@/components/workspace/forms";
+import { getUser } from "@/lib/auth";
+import { isAdminEmail } from "@/lib/admin";
+import { buyerCountry } from "@/lib/billing/server";
+import { providersFor } from "@/lib/billing/providers";
+import { ageOnDate, formatMoney } from "@/lib/billing/rules";
+import { eq } from "drizzle-orm";
+import { getDb, schema as S } from "@/db";
+import { feeRate } from "@/lib/sponsorship-data";
+import { ADULT_AGE, DEFAULT_MEDIA_BP, keepPercent, SUPPORT_PRESETS_MINOR } from "@/lib/media-earnings";
+
+const METHOD = { card: "Card", mobile_money: "Mobile money" } as const;
+
+/** "Support this club / player": a one-off payment through GSN, most of which goes to the creator. */
+export async function SupportForm({ kind, id, name, currency, back, ownerUserId }: { kind: "video" | "player"; id: string; name: string; currency: string; back: string; ownerUserId: string | null }) {
+  const [user, country, bp] = await Promise.all([getUser(), buyerCountry(undefined), feeRate("media")]);
+  const keep = keepPercent(bp ?? DEFAULT_MEDIA_BP);
+  if (user && user.id === ownerUserId) return null;
+  const providers = user ? await providersFor(country || null, currency, { includeSandbox: isAdminEmail(user.email) }) : [];
+  return (
+    <section aria-labelledby={`support-${id}`} className="rounded-2xl border border-black/10 bg-white p-5">
+      <h2 id={`support-${id}`} className="flex items-center gap-2 font-semibold"><HandHeart className="size-5" aria-hidden />Support {name}</h2>
+      <p className="mt-1 text-sm text-black/65">{name} keeps {keep}% of what you give. GSN keeps {100 - keep}%, and the payment provider takes its own small fee.</p>
+      {!user ? <p className="mt-3 text-sm"><Link href={`/login?next=${encodeURIComponent(back)}`} className="font-semibold underline">Sign in</Link> to send support.</p>
+        : !providers.length ? <p className="mt-3 text-sm text-black/60">Payments in {currency} aren&apos;t open in your country yet.</p>
+        : <div className="mt-4"><WsForm action={supportCreator.bind(null, kind, id)} submit="Send support" pendingText="Starting payment...">
+          <input type="hidden" name="country" value={country} />
+          <fieldset><legend className="mb-1.5 text-[13px] font-semibold text-black/75">Amount ({currency})</legend>
+            <div className="flex flex-wrap gap-2">{SUPPORT_PRESETS_MINOR.map((m, i) => (
+              <label key={m} className="cursor-pointer rounded-full px-3 py-1.5 text-sm ring-1 ring-black/15 has-[:checked]:bg-[#14160f] has-[:checked]:text-white has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[#7aa300]">
+                <input type="radio" name="amount" value={String(m / 100)} defaultChecked={i === 1} className="sr-only" />{formatMoney(m, currency)}</label>))}</div>
+          </fieldset>
+          <fieldset className="grid gap-2"><legend className="mb-1 text-[13px] font-semibold text-black/75">Pay with</legend>{providers.map((p, i) => (
+            <label key={p.id} className="flex cursor-pointer items-center gap-3 rounded-md border border-black/15 bg-white p-3 has-[:checked]:border-[#14160f]">
+              <input type="radio" name="provider" value={p.id} defaultChecked={i === 0} className="accent-black" />
+              <span className="flex-1 text-sm"><b className="font-semibold">{p.methods.map((m) => METHOD[m]).join(" or ")}</b><span className="block text-xs text-black/55">Processed securely by {p.name}.</span></span>
+              {p.testMode && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{p.mode === "sandbox" ? "Sandbox: admins only" : "Test mode"}</span>}</label>))}</fieldset>
+          <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="adult" required className="accent-black" />I am 18 or over</label>
+        </WsForm></div>}
+    </section>
+  );
+}
+
+/** Support on a player's channel: only for claimed profiles of players aged 18 and over. */
+export async function PlayerSupport({ playerId }: { playerId: string }) {
+  const db = await getDb();
+  const [p] = await db.select({ name: S.players.name, dob: S.players.dateOfBirth, userId: S.players.userId, currency: S.clubs.currency })
+    .from(S.players).innerJoin(S.clubs, eq(S.clubs.id, S.players.clubId)).where(eq(S.players.id, playerId));
+  if (!p?.userId || ageOnDate(p.dob) < ADULT_AGE) return null;
+  return <div className="mx-auto max-w-6xl px-5 py-8"><SupportForm kind="player" id={playerId} name={p.name} currency={p.currency} back={`/players/${playerId}`} ownerUserId={p.userId} /></div>;
+}

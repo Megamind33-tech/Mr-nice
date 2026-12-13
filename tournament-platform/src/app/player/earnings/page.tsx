@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Handshake, Shirt } from "lucide-react";
+import { MediaEarningsPanel } from "@/components/media-earnings-panel";
 import { PageHead, Panel, Stat } from "@/components/workspace/ui";
 import { getUser } from "@/lib/auth";
 import { myMerch, myPlayer, mySponsorship } from "@/lib/player-studio";
@@ -37,6 +38,7 @@ export default async function EarningsPage() {
           <li><b>Views:</b> there is no payout per view yet. Views and followers make your channel more attractive to sponsors.</li>
         </ul>
       </Panel>
+      <MediaEarningsPanel type="player" id={me.p.id} />
     </>
   );
 }

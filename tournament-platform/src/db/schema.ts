@@ -1121,7 +1121,7 @@ export const feeRules = pgTable("fee_rules", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
   index("fee_rules_kind_idx").on(t.kind, t.activeFrom),
-  check("fee_rules_kind_chk", sql`${t.kind} in ('sponsorship','equipment','services','tickets','advertising','experiences')`),
+  check("fee_rules_kind_chk", sql`${t.kind} in ('sponsorship','equipment','services','tickets','advertising','experiences','media')`),
   check("fee_rules_bp_chk", sql`${t.basisPoints} between 0 and 3000`),
 ]);
 
@@ -1269,7 +1269,7 @@ export const billingPayments = pgTable("billing_payments", {
   checks: integer("checks").notNull().default(0),
 }, (t) => [
   check("billing_payments_status_chk", sql`${t.status} in ('initiated','succeeded','failed','refunded','partially_refunded','abandoned')`),
-  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience','access_fund')`),
+  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience','access_fund','media')`),
   check("billing_payments_payout_chk", sql`${t.payoutStatus} in ('not_applicable','pending','held_by_provider','settled')`),
   check("billing_payments_split_chk", sql`${t.commissionMinor} >= 0 and (${t.providerFeeMinor} is null or ${t.providerFeeMinor} >= 0)`),
   index("billing_payments_status_idx").on(t.status, t.createdAt),

@@ -338,6 +338,16 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
     await notifyUser(result.pay.userId, { kind: "billing", title: result.tickets ? `Your ${result.tickets === 1 ? "ticket is" : `${result.tickets} tickets are`} ready` : "Payment received", body: result.pay.description, href: "/me/tickets" });
     return true;
   }
+  if (result.pay.purpose === "media") {
+    await notifyUser(result.pay.userId, { kind: "billing", title: "Thank you: your support arrived", body: result.pay.description, href: `/billing/receipts/${result.pay.id}` });
+    const db2 = await getDb();
+    const [to] = result.pay.beneficiaryType === "club"
+      ? await db2.select({ u: S.clubs.ownerId }).from(S.clubs).where(eq(S.clubs.id, result.pay.beneficiaryId!))
+      : await db2.select({ u: S.players.userId }).from(S.players).where(eq(S.players.id, result.pay.beneficiaryId!));
+    if (to?.u) await notifyUser(to.u, { kind: "video", title: `A fan sent you ${formatMoney(result.pay.amountMinor, result.pay.currency)}`, body: result.pay.description,
+      href: result.pay.beneficiaryType === "club" ? "/dashboard/earnings" : "/player/earnings" });
+    return true;
+  }
   if (result.pay.purpose === "access_fund") {
     await notifyUser(result.pay.userId, { kind: "billing", title: "Thank you: your gift reached the Player Access Fund", body: `${formatMoney(result.pay.amountMinor, result.pay.currency)} will pay for plans for players who cannot afford them.`, href: `/billing/receipts/${result.pay.id}` });
     return true;
