@@ -23,7 +23,7 @@ const VIDEO = process.env.E2E_VIDEO_ID, OWNER = process.env.E2E_VIDEO_OWNER;
 const login = async (p, email, next) => {
   await p.goto(`${B}/login?next=${encodeURIComponent(next)}`);
   const f = formWith(p, "[name=password]"); await f.locator("[name=email]").fill(email); await f.locator("[name=password]").fill("password123"); await f.locator("button[type=submit]").click();
-  await p.waitForURL((u) => new URL(u).pathname === next, { timeout: 30000 }); await settle(p);
+  await p.waitForURL((u) => new URL(u).pathname === next, { timeout: 30000, waitUntil: "commit" }); await settle(p);
 };
 const fileStatus = (p, key) => p.evaluate(async (u) => (await fetch(u, { headers: { Range: "bytes=0-99" } })).status, `${B}/media/${key}`);
 
