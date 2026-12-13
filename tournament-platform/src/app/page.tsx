@@ -2,22 +2,38 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Award, BadgeCheck, Building2, Coins, Heart, Megaphone, Radio, ShieldCheck, Trophy, UserRound, Users } from "lucide-react";
+import { ArrowRight, ArrowLeftRight, Award, BadgeCheck, Coins, Heart, Lock, Radio, ShieldCheck, Shirt, Store, Users } from "lucide-react";
 import { sql } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 import { BRAND } from "@/lib/brand";
 import { PlayerTile } from "@/components/player-tile";
 import { getLeaderboard } from "@/lib/data";
-import { getLiveFeed } from "@/lib/site-data";
+import { getLiveFeed, money } from "@/lib/site-data";
 import { currentEdition } from "@/lib/awards-server";
 import { STAGE_LABEL } from "@/lib/awards";
 import { MkHeader, MkFooter } from "@/components/marketing";
+import { Doors } from "@/components/doors";
 
 import team from "../../public/img/team.jpg";
 import girl from "../../public/img/girl-ball.jpg";
 import womens from "../../public/img/womens-match.jpg";
 import fans from "../../public/img/crowd-10463656.jpg";
 import dust from "../../public/img/dust-pitch.jpg";
+import stadium from "../../public/img/scene/match-eswatini.jpg";
+import netball from "../../public/img/sports/netball.jpg";
+import basketball from "../../public/img/sports/basketball.jpg";
+import rugby from "../../public/img/sports/rugby.jpg";
+import volleyball from "../../public/img/sports/volleyball.jpg";
+
+/** The sports GSN runs competitions for today (see SPORT_PROFILES). Only these are named, so nothing is promised that isn't built. */
+const SPORTS = [
+  { name: "Football", img: stadium, pos: "50% 40%" },
+  { name: "Netball", img: netball, pos: "50% 35%" },
+  { name: "Basketball", img: basketball, pos: "50% 50%" },
+  { name: "Rugby", img: rugby, pos: "50% 50%" },
+  { name: "Volleyball", img: volleyball, pos: "50% 30%" },
+] as const;
+import stands from "../../public/img/scene/fan-shirt.jpg";
 
 const Mk = ({ children }: { children: React.ReactNode }) => <span className="mk-mark">{children}</span>;
 
@@ -25,45 +41,88 @@ const Mk = ({ children }: { children: React.ReactNode }) => <span className="mk-
  * The home page has one job: turn a visitor into a member of the network. Everyone picks the door that fits them
  * and joins free in one step. Every number shown is live; nothing is a placeholder.
  */
-const DOORS = [
-  { who: "I'm a fan", get: "Join your club's Stand, vote in the GSN Awards, watch clips and back players.", href: "/signup?next=/me", cta: "Join as a fan", icon: Heart },
-  { who: "I play", get: "Claim your profile, build a channel with video proof and get seen by clubs.", href: "/signup?next=/player", cta: "Join as a player", icon: UserRound },
-  { who: "I run a club", get: "A free website with a shop, tickets, memberships and payouts. Live today.", href: "/register", cta: "Register your club", icon: Building2 },
-  { who: "I organise competitions", get: "Seasons, leagues, cups, fixtures and official results for your association.", href: "/organisers/register", cta: "Register as an organiser", icon: Trophy },
-  { who: "I'm a brand", get: "Sponsor clubs, players and competitions, with proof of what your money did.", href: "/brands/register", cta: "Register your brand", icon: Megaphone },
-] as const;
+
 
 export default function Home() {
   return (
     <main className="mk bg-white text-black">
       <MkHeader />
 
-      {/* HERO: the network, and the five doors into it */}
-      <section id="join" className="mx-auto max-w-[90rem] scroll-mt-20 px-5 pb-16 pt-14 md:pt-20">
-        <div className="grid items-end gap-8 lg:grid-cols-[1.2fr_1fr]">
+      {/* HERO: every sport, and what a club gets the moment it joins */}
+      <section className="relative isolate overflow-hidden bg-[#06101f] text-white">
+        <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_15%_20%,rgba(27,138,58,.28),transparent_55%),radial-gradient(ellipse_at_90%_90%,rgba(20,45,110,.55),transparent_60%)]" />
+        <div className="mx-auto grid max-w-[90rem] items-center gap-12 px-5 pb-14 pt-14 md:pt-20 lg:grid-cols-[1.05fr_1fr] lg:pb-20">
           <div>
-            <h1 className="mk-h text-5xl sm:text-7xl md:text-[5.5rem]">Football&apos;s home, for <Mk>everyone</Mk> in it</h1>
-            <p className="mt-6 max-w-2xl text-lg text-black/60 md:text-xl">{BRAND.name} connects fans, players, clubs, organisers and brands in one network. Fans keep their clubs alive, players get seen, clubs get paid. Joining is free, with no card needed.</p>
+            <p className="flex flex-wrap gap-2" aria-label="Sports on GSN">{SPORTS.map((x) => <span key={x.name} className="rounded-full border border-white/20 px-3 py-1 text-sm font-medium text-white/85">{x.name}</span>)}</p>
+            <h1 className="mk-h mt-7 text-5xl sm:text-7xl md:text-[5.5rem]">Every sport. <span className="text-[#5fd17a]">One network.</span></h1>
+            <p className="mt-6 max-w-xl text-lg text-white/75 md:text-xl">{BRAND.fullName} gives clubs, leagues and associations their website, shop, tickets, live streams, memberships and payouts in one place, and gives their fans and players a home. Start free today.</p>
+            <div className="mt-9 flex flex-wrap gap-3">
+              <Link href="/register" className="inline-flex min-h-14 items-center gap-3 rounded-xl bg-[#c9f53b] px-8 text-lg font-semibold text-black hover:bg-white">Put your club on {BRAND.name}, free <ArrowRight className="size-5" aria-hidden /></Link>
+              <Link href="/signup?next=/me" className="inline-flex min-h-14 items-center gap-2 rounded-xl border border-white/30 px-7 text-lg font-medium hover:border-white hover:bg-white/10"><Heart className="size-5" aria-hidden />Join as a fan</Link>
+            </div>
+            <p className="mt-4 text-sm text-white/55">No card needed. Run a league or association? <Link href="/organisers/register" className="font-semibold text-white underline">Register as an organiser</Link></p>
+            <Suspense fallback={<div className="mt-10 h-16" />}><Pulse /></Suspense>
           </div>
-          <Suspense fallback={<div className="h-24" />}><Pulse /></Suspense>
+          <ul className="grid h-[26rem] grid-cols-6 grid-rows-2 gap-3 sm:h-[32rem]" aria-label="Sports on the network">
+            {SPORTS.map((x, i) => (
+              <li key={x.name} className={`relative overflow-hidden rounded-2xl ${["col-span-4","col-span-2","col-span-2","col-span-2","col-span-2"][i]} ${i === 0 ? "" : ""}`}>
+                <Image src={x.img} alt={`${x.name} on ${BRAND.name}`} fill priority={i < 2} sizes="(min-width:1024px) 30vw, 60vw" className="object-cover" style={{ objectPosition: x.pos }} />
+                <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-3 pt-10 text-sm font-semibold">{x.name}</span>
+              </li>))}
+          </ul>
         </div>
+        <div className="border-t border-white/10 bg-black/25">
+          <ul className="mx-auto grid max-w-[90rem] gap-3 px-5 py-5 md:grid-cols-3" aria-label="Inside the network">
+            {[
+              { i: Shirt, t: "Official replica kits", b: "Clubs sell their own shirts and merchandise.", href: "#shop", tag: "Open to all" },
+              { i: Store, t: "Marketplace", b: "Gear, coaching and services for every sport.", href: "/market", tag: "Members" },
+              { i: ArrowLeftRight, t: "Transfer market", b: "Offers between clubs, with the player's consent.", href: "/transfers", tag: "Members" },
+            ].map(({ i: Icon, t, b, href, tag }) => (
+              <li key={t}><Link href={href} className="group flex items-center gap-4 rounded-2xl p-3 transition hover:bg-white/5">
+                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/10 text-[#c9f53b]"><Icon className="size-5" aria-hidden /></span>
+                <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2 font-semibold">{t}
+                  <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${tag === "Members" ? "bg-white/10 text-white/80" : "bg-[#c9f53b]/15 text-[#c9f53b]"}`}>{tag === "Members" && <Lock className="size-3" aria-hidden />}{tag}</span></span>
+                  <span className="block text-sm text-white/60">{b}</span></span>
+              </Link></li>))}
+          </ul>
+        </div>
+      </section>
 
-        <h2 className="sr-only">Choose how you join</h2>
-        <ul className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {DOORS.map((d, i) => { const Icon = d.icon; return (
-            <li key={d.who}>
-              <Link href={d.href} className={`group flex h-full flex-col rounded-[1.5rem] p-6 transition focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black ${i === 0 ? "bg-black text-white" : "bg-[#f4f5ef] hover:bg-[#ebeee2]"}`}>
-                <Icon className={`size-7 ${i === 0 ? "text-[#c9f53b]" : ""}`} aria-hidden />
-                <span className="mk-h mt-6 text-3xl">{d.who}</span>
-                <span className={`mt-3 flex-1 text-[15px] ${i === 0 ? "text-white/70" : "text-black/60"}`}>{d.get}</span>
-                <span className={`mt-6 inline-flex items-center gap-2 font-semibold ${i === 0 ? "text-[#c9f53b]" : ""}`}>{d.cta}<ArrowRight className="size-4 transition group-hover:translate-x-1" aria-hidden /></span>
-              </Link></li>); })}
-        </ul>
+      {/* THE DOORS: pick who you are and join in one step */}
+      <section id="join" className="mx-auto max-w-[90rem] scroll-mt-20 px-5 py-16">
+        <h2 className="mk-h text-4xl md:text-5xl">Who are you <Mk>on GSN</Mk>?</h2>
+        <Doors />
         <p className="mt-4 text-sm text-black/50">Already a member? <Link href="/login" className="font-semibold text-black underline">Sign in</Link></p>
       </section>
 
       <Suspense fallback={null}><AwardsBand /></Suspense>
       <Suspense fallback={null}><LiveNow /></Suspense>
+
+      {/* REPLICA KITS: the club shops */}
+      <section id="shop" className="px-4 pb-6"><div className="relative isolate mx-auto grid max-w-[90rem] items-center gap-10 overflow-hidden rounded-[2rem] bg-[#0d1210] p-8 text-white md:p-14 lg:grid-cols-[1fr_1.1fr]">
+        <div>
+          <Shirt className="size-8 text-[#c9f53b]" aria-hidden />
+          <h2 className="mk-h mt-5 text-5xl md:text-6xl">Wear the <span className="mk-lime">real</span> shirt</h2>
+          <p className="mt-5 max-w-lg text-lg text-white/70">Official replica kits for every sport, sold by the clubs themselves in their own shops on {BRAND.name}. Every shirt you buy pays the club, and a player&apos;s own shirt pays the player too.</p>
+          <Link href="/clubs" className="mt-9 inline-flex min-h-14 items-center gap-3 rounded-xl bg-[#c9f53b] px-7 text-lg font-semibold text-black hover:bg-white">Find your club&apos;s shop <ArrowRight className="size-5" aria-hidden /></Link>
+        </div>
+        <Suspense fallback={<div className="aspect-[4/3]" />}><Kits /></Suspense>
+      </div></section>
+
+      {/* MEMBERS ONLY: marketplace and transfer market */}
+      <section className="mx-auto grid max-w-[90rem] gap-4 px-5 py-16 lg:grid-cols-2">
+        {[
+          { i: Store, t: "The marketplace", b: "Buy and sell boots and kit, book coaches, physios, video analysts and kit makers. Clubs on GSN get member discounts.", next: "/market", cta: "Open the marketplace" },
+          { i: ArrowLeftRight, t: "The transfer market", b: "Clubs make offers and counter-offers in the open, and nothing moves without the player saying yes. Free agents are listed for clubs to find.", next: "/transfers", cta: "Open the transfer market" },
+        ].map(({ i: Icon, t, b, next, cta }) => (
+          <article key={t} className="flex flex-col rounded-[2rem] border border-black/10 p-8 md:p-10">
+            <div className="flex items-center justify-between"><Icon className="size-8" aria-hidden /><span className="inline-flex items-center gap-1.5 rounded-full bg-black px-3 py-1 text-sm font-semibold text-white"><Lock className="size-3.5" aria-hidden />Members only</span></div>
+            <h2 className="mk-h mt-6 text-4xl">{t}</h2>
+            <p className="mt-4 max-w-lg flex-1 text-[17px] text-black/60">{b}</p>
+            <div className="mt-8 flex flex-wrap items-center gap-4"><Link href={`/signup?next=${next}`} className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-black px-6 font-semibold text-white hover:bg-[#c9f53b] hover:text-black">Join free to open it <ArrowRight className="size-4" aria-hidden /></Link>
+              <Link href={next} className="font-semibold underline">{cta}</Link></div>
+          </article>))}
+      </section>
 
       {/* FANS: the reason to join first */}
       <section id="fans" className="px-4"><div className="mx-auto grid max-w-[90rem] gap-10 rounded-[2rem] bg-black p-8 text-white md:p-14 lg:grid-cols-2">
@@ -92,14 +151,14 @@ export default function Home() {
           </ul>
           <Link href="/signup?next=/player" className="mt-10 inline-flex items-center gap-3 rounded-xl bg-black px-7 py-4 text-lg font-medium text-white hover:bg-[#c9f53b] hover:text-black">Join as a player <ArrowRight className="size-5" aria-hidden /></Link>
         </div>
-        <div className="relative aspect-[4/3] overflow-hidden rounded-[2rem]"><Image src={girl} alt="A young player with a football" fill sizes="(min-width:1024px) 45vw, 100vw" className="object-cover object-[50%_35%]" /></div>
+        <div className="relative aspect-[4/3] overflow-hidden rounded-[2rem]"><Image src={girl} alt="A young player" fill sizes="(min-width:1024px) 45vw, 100vw" className="object-cover object-[50%_35%]" /></div>
       </section>
 
       <Suspense fallback={null}><TopPlayers /></Suspense>
 
       {/* CLUBS */}
       <section id="clubs" className="mx-auto grid max-w-[90rem] items-center gap-10 px-5 py-20 lg:grid-cols-2 lg:gap-16">
-        <div className="relative aspect-[4/3] overflow-hidden rounded-[2rem] lg:order-1"><Image src={team} alt="A football team posing on a pitch" fill sizes="(min-width:1024px) 45vw, 100vw" className="object-cover object-[50%_40%]" /></div>
+        <div className="relative aspect-[4/3] overflow-hidden rounded-[2rem] lg:order-1"><Image src={team} alt="A team posing on their pitch" fill sizes="(min-width:1024px) 45vw, 100vw" className="object-cover object-[50%_40%]" /></div>
         <div className="lg:order-2">
           <h2 className="mk-h text-5xl md:text-6xl">Your club, <Mk>funded by its fans</Mk></h2>
           <p className="mt-6 max-w-lg text-lg text-black/60">Register and your club website is live straight away. Sell kits and tickets, run memberships and campaigns, stream matches, and get paid out through {BRAND.name}.</p>
@@ -142,7 +201,7 @@ export default function Home() {
         <div className="mx-auto max-w-4xl px-5 py-24 text-center text-white">
           <h2 className="mk-h text-5xl md:text-7xl">Take your <span className="mk-lime">place</span></h2>
           <p className="mx-auto mt-5 max-w-xl text-lg text-white/75">Free to join, whoever you are in the game. Pick your door and you&apos;re in.</p>
-          <Link href="#join" className="mt-10 inline-flex items-center gap-3 rounded-xl bg-[#c9f53b] px-9 py-4 text-lg font-medium text-black hover:bg-white">Choose how you join <ArrowRight className="size-5" aria-hidden /></Link>
+          <Link href="/join" className="mt-10 inline-flex items-center gap-3 rounded-xl bg-[#c9f53b] px-9 py-4 text-lg font-medium text-black hover:bg-white">Choose how you join <ArrowRight className="size-5" aria-hidden /></Link>
         </div>
       </section>
 
@@ -150,14 +209,14 @@ export default function Home() {
 
       {/* Phone: the join action is always one tap away */}
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-black/10 bg-white/95 p-3 backdrop-blur sm:hidden">
-        <Link href="#join" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#c9f53b] text-base font-semibold text-black">Join {BRAND.name} free <ArrowRight className="size-4" aria-hidden /></Link>
+        <Link href="/join" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#c9f53b] text-base font-semibold text-black">Join {BRAND.name} free <ArrowRight className="size-4" aria-hidden /></Link>
       </div>
       <div className="h-20 sm:hidden" aria-hidden />
     </main>
   );
 }
 
-/** Live figures from the network. A figure is shown only once it is above zero: no made-up numbers. */
+/** Live figures from the network. A figure is shown only once it reaches 25, so the hero never shows a small number; nothing is made up. */
 async function Pulse() {
   await connection();
   const db = await getDb();
@@ -166,11 +225,11 @@ async function Pulse() {
     (select count(*) from ${S.matches} where ${S.matches.status} = 'confirmed')::int as matches,
     (select count(*) from ${S.clubMembers} where ${S.clubMembers.status} = 'active')::int as members`);
   const row = ((Array.isArray(r) ? r : (r as unknown as { rows: unknown[] }).rows) as Record<string, number>[])[0] ?? {};
-  const items = ([["clubs", "clubs"], ["players", "players with profiles"], ["members", "club members"], ["matches", "confirmed results"]] as const).filter(([k]) => Number(row[k]) > 0);
+  const items = ([["clubs", "clubs"], ["players", "players with profiles"], ["members", "club members"], ["matches", "confirmed results"]] as const).filter(([k]) => Number(row[k]) >= 25);
   if (!items.length) return null;
   return (
-    <dl className="grid grid-cols-2 gap-x-8 gap-y-5" aria-label="The network today">
-      {items.map(([k, label]) => <div key={k}><dt className="text-sm text-black/50">{label}</dt><dd className="mk-h text-4xl tabular-nums">{Number(row[k]).toLocaleString("en-US")}</dd></div>)}
+    <dl className="mt-10 flex flex-wrap gap-x-10 gap-y-4 border-t border-white/15 pt-6" aria-label="The network today">
+      {items.map(([k, label]) => <div key={k} className="flex flex-col-reverse"><dt className="text-sm text-white/55">{label}</dt><dd className="mk-h text-3xl tabular-nums">{Number(row[k]).toLocaleString("en-US")}</dd></div>)}
     </dl>
   );
 }
@@ -211,5 +270,22 @@ async function TopPlayers() {
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4"><h2 className="mk-h text-4xl md:text-5xl">Top players <span className="mk-lime">right now</span></h2><Link href="/players" className="font-semibold text-[#c9f53b] underline">See every player</Link></div>
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{top.map((p, i) => <PlayerTile key={p.id} p={p} rank={i + 1} />)}</div>
     </div></section>
+  );
+}
+
+/** Real shirts from club shops, once clubs have added photos. Until then, the stands. */
+async function Kits() {
+  await connection();
+  const db = await getDb();
+  const kits = await db.select({ id: S.products.id, name: S.products.name, price: S.products.priceCents, img: S.products.imageKey, club: S.clubs.name, slug: S.clubs.slug, currency: S.clubs.currency })
+    .from(S.products).innerJoin(S.clubs, sql`${S.clubs.id} = ${S.products.clubId}`)
+    .where(sql`${S.products.active} and ${S.products.imageKey} is not null and ${S.clubs.suspended} = false`).orderBy(sql`${S.products.createdAt} desc`).limit(4);
+  if (kits.length < 2) return <div className="relative aspect-[4/3] overflow-hidden rounded-[1.5rem]"><Image src={stands} alt="Fans in a stadium" fill sizes="(min-width:1024px) 45vw, 100vw" className="object-cover" /></div>;
+  return (
+    <ul className="grid grid-cols-2 gap-3">{kits.map((k) => (
+      <li key={k.id}><Link href={`/clubs/${k.slug}/shop/${k.id}`} className="group block overflow-hidden rounded-2xl bg-white text-black">
+        <span className="relative block aspect-square bg-[#f4f5ef]"><Image src={`/media/${k.img}`} alt={k.name} fill sizes="(min-width:1024px) 22vw, 45vw" className="object-cover transition group-hover:scale-[1.03]" /></span>
+        <span className="block p-4"><span className="block text-sm text-black/55">{k.club}</span><span className="block truncate font-semibold">{k.name}</span><span className="text-sm font-semibold">{money(k.price, k.currency)}</span></span>
+      </Link></li>))}</ul>
   );
 }

@@ -6,30 +6,28 @@ import { unreadCount } from "@/lib/notify";
 import { logout } from "@/app/actions/auth";
 import { ArrowRight, ArrowUpRight, Bell, ChevronDown, LogOut, User } from "lucide-react";
 import { BRAND } from "@/lib/brand";
-import { Mark } from "@/components/brand";
 import { cn } from "@/lib/utils";
+
+import Image from "next/image";
+import logoOnDark from "../../public/brand/gsn-logo-on-dark.png";
 
 export const LIME = "#c9f53b";
 
+/** The GSN logo (Global Sports Network). Every place it is drawn has a dark background, so the white-lettered version is used. */
 export function MkLogo({ className }: { className?: string }) {
-  return (
-    <span className={cn("mk-h flex items-center gap-2 text-2xl text-white", className)}>
-      <span className="flex size-9 items-center justify-center rounded-full bg-[#c9f53b] text-black"><Mark className="size-7" /></span>
-      {BRAND.name.toLowerCase()}
-    </span>
-  );
+  return <Image src={logoOnDark} alt={`${BRAND.name}: ${BRAND.fullName}`} priority className={cn("h-11 w-auto", className)} />;
 }
 
 type Item = { t: string; d: string; href: string };
 const MENUS: { label: string; items: Item[] }[] = [
   { label: "Products", items: [
-    { t: "Club websites", d: "A free site for every club", href: "/#clubs" },
-    { t: "Shop, tickets and donations", d: "Sell kits, matchdays and support", href: "/#clubs" },
-    { t: "Live matches", d: "Stream to YouTube and Facebook", href: "/live" },
-    { t: "Player market", d: "Video-backed player profiles", href: "/players" },
-    { t: "Team HQ", d: "Squad, training and nutrition", href: "/#clubs" },
-    { t: "Transfer market", d: "Offers, counter-offers and player consent", href: "/transfers" },
-    { t: "Marketplace", d: "Merch, services and second-hand gear", href: "/market" },
+    { t: "For clubs", d: "Website, shop, tickets, memberships and payouts", href: "/for/clubs" },
+    { t: "For leagues and associations", d: "Seasons, fixtures, officials and results", href: "/for/organisers" },
+    { t: "For fans", d: "Watch, belong and have a say", href: "/for/fans" },
+    { t: "For players", d: "A profile backed by results and video", href: "/for/players" },
+    { t: "For brands", d: "Sponsor clubs, players and competitions", href: "/for/brands" },
+    { t: "Transfer market", d: "Members: offers, counter-offers and player consent", href: "/transfers" },
+    { t: "Marketplace", d: "Members: merch, services and second-hand gear", href: "/market" },
     { t: "Agents and scouts", d: "Licensed agents and scouting reports", href: "/agencies/register" },
   ] },
   { label: "Competitions", items: [
@@ -51,7 +49,10 @@ const MENUS: { label: string; items: Item[] }[] = [
   ] },
   { label: "Company", items: [
     { t: "Pricing", d: "Free to start, Premium to grow", href: "/pricing" },
-    { t: "Partners and sponsors", d: "Put your brand beside the clubs", href: "/brands/register" },
+    { t: "Partners and sponsors", d: "Put your brand beside the clubs", href: "/for/brands" },
+    { t: "Terms of service", d: "The rules for using GSN", href: "/terms" },
+    { t: "Privacy policy", d: "What we collect and why", href: "/privacy" },
+    { t: "Credits", d: "Photographers and open source", href: "/credits" },
   ] },
 ];
 
@@ -59,7 +60,7 @@ const CTA = "inline-flex items-center gap-2 rounded-xl bg-[#c9f53b] px-4 py-2.5 
 function Guest() {
   return (
     <>
-      <Link href="/#join" className={CTA}>Join free <ArrowRight className="size-4" /></Link>
+      <Link href="/join" className={CTA}>Join free <ArrowRight className="size-4" /></Link>
       <Link href="/login" aria-label="Sign in" className="flex size-10 items-center justify-center rounded-full bg-white text-black hover:bg-[#c9f53b]"><User className="size-5" /></Link>
     </>
   );
@@ -82,7 +83,7 @@ export function MkHeader() {
   return (
     <header className="mk relative z-40 bg-black text-white">
       <div className="mx-auto flex h-16 max-w-[90rem] items-center gap-4 px-5 lg:gap-8">
-        <Link href="/" aria-label={`${BRAND.name} home`}><MkLogo /></Link>
+        <Link href="/" aria-label={`${BRAND.name} home`}><MkLogo className="h-14" /></Link>
         <nav className="hidden items-center lg:flex" aria-label="Main">
           {MENUS.map((m) => (
             <div key={m.label} className="group relative">
@@ -143,23 +144,23 @@ export function BtnPair({ a = "Find out more", ah = "/register", b = "Register f
 }
 
 const COLS: [string, [string, string][]][] = [
-  ["Products", [["Club websites", "/#clubs"], ["Shop and tickets", "/#clubs"], ["Live matches", "/live"], ["Player market", "/players"], ["Transfer market", "/transfers"], ["Marketplace", "/market"], ["Team HQ", "/#clubs"]]],
+  ["For you", [["Clubs", "/for/clubs"], ["Leagues and associations", "/for/organisers"], ["Fans", "/for/fans"], ["Players", "/for/players"], ["Brands", "/for/brands"], ["Transfer market", "/transfers"], ["Marketplace", "/market"]]],
   ["Competitions", [["Events", "/events"], ["Tournaments", "/tournaments"], ["Match library", "/matches"], ["Club ratings", "/clubs"], ["Run a tournament", "/tournaments/new"]]],
   ["Community", [["Videos", "/videos"], ["All clubs", "/clubs"], ["Top players", "/players"], ["Live now", "/live"]]],
-  ["Company", [["Pricing", "/pricing"], ["Partners", "/brands/register"], ["GSN Awards", "/awards"], ["Join free", "/#join"], ["Sign in", "/login"]]],
+  ["Company", [["Pricing", "/pricing"], ["GSN Awards", "/awards"], ["Join free", "/join"], ["Sign in", "/login"], ["Terms", "/terms"], ["Privacy", "/privacy"], ["Credits", "/credits"]]],
 ];
 
 export function MkFooter() {
   return (
     <footer className="mk bg-black text-white">
       <div className="mx-auto grid max-w-[90rem] gap-10 px-5 py-16 sm:grid-cols-2 lg:grid-cols-5">
-        <div><MkLogo /><p className="mt-4 max-w-xs text-sm text-white/55">Free websites, a video-backed player market, live streaming and tournaments for every football club.</p></div>
+        <div><MkLogo /><p className="mt-4 max-w-xs text-sm text-white/55">Free websites, a video-backed player market, live streaming and competitions for clubs in every sport.</p></div>
         {COLS.map(([h, items]) => (
           <div key={h}><h3 className="text-sm font-semibold text-[#c9f53b]">{h}</h3>
             <ul className="mt-3 text-sm text-white/70">{items.map(([n, l]) => <li key={n}><Link href={l} className="inline-flex min-h-9 items-center hover:text-white">{n}</Link></li>)}</ul></div>
         ))}
       </div>
-      <div className="border-t border-white/10 py-5 text-center text-xs text-white/45"><Link href="/region" className="mr-3 underline hover:text-white">Country and region</Link>© 2027 {BRAND.name} (working name). Photography via Pexels. Preview cards on this page show layout only, not real data.</div>
+      <div className="border-t border-white/10 py-5 text-center text-xs text-white/45"><Link href="/region" className="mr-3 underline hover:text-white">Country and region</Link>© 2027 {BRAND.fullName}. <Link href="/terms" className="mx-2 underline hover:text-white">Terms</Link><Link href="/privacy" className="mr-2 underline hover:text-white">Privacy</Link><Link href="/credits" className="underline hover:text-white">Credits</Link></div>
     </footer>
   );
 }

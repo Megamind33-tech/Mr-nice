@@ -47,5 +47,5 @@ async function Fan({ next, children }: { next: string; children: React.ReactNode
   const user = await getUser();
   if (!user) redirect(`/login?next=${next}`);
   const [unread, spaces] = await Promise.all([unreadCount(user.id), myWorkspaces(user.id)]);
-  return <MediaFrame logo={<MkLogo className="text-lg" />} email={user.email} unread={unread} spaces={spaces} logout={logout}>{children}</MediaFrame>;
+  return <MediaFrame logo={<MkLogo className="h-9" />} email={user.email} unread={unread} spaces={spaces} logout={logout}>{children}</MediaFrame>;
 }

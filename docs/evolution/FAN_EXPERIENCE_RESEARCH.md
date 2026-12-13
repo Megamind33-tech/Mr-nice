@@ -242,3 +242,40 @@ Next: the open book (A4), fan-funded goals on top of campaigns (A2), then predic
 - **Voting right after sign-up (2026-12-13):** a new account can now vote straight away, whether it was created from the awards site or the main site. Sign-up already brings the fan back to the award page they came from. The 24-hour wait is now off by default; an admin can switch it back on with `AWARDS_MIN_ACCOUNT_HOURS`. Ballot stuffing is still limited: each account gets one vote per award, which cannot be changed; sign-ups are capped at 10 per hour per connection; and votes are rate-limited.
 
 - **Only members holding Grands can take part (2026-12-13, owner decision):** nominating and voting need a wallet that holds Grands. Taking part does not spend them. A signed-in fan with no Grands sees a "Top up Grands" prompt instead of the forms, and the server refuses a nomination or vote from an empty wallet. Being free to sign up (with no waiting period) and needing Grands to take part work together: every voter is a paying member, which makes mass fake accounts expensive.
+
+## Landing page, brand and members-only (13 Dec 2026)
+
+**Brand**
+- GSN is the **Global Sports Network**, so it is not presented as a football site.
+- The owner's logo is used in every header and footer:
+  - `public/brand/gsn-logo.png` is the full-colour version;
+  - `gsn-logo-on-dark.png` has the navy lettering turned white for dark backgrounds.
+
+**Hero**
+- "Every sport. One network."
+- Lists only the sports the competition engine supports: football, futsal, netball, basketball, rugby and volleyball. Futsal is mentioned in the copy and on the clubs and organisers pages; the hero chips and photo mosaic show the other five.
+- The main call to action is for clubs, which are the paying clients. Fans come second, and organisers get a link.
+- A mosaic of licensed photos shows five sports.
+- The live counts appear only once each reaches 25.
+
+**Members only**
+- **Marketplace and transfer market:** visitors without a session cookie are redirected to sign in by `src/proxy.ts`. The sign-in page explains why.
+- **Live matches:** guests get a 20-minute preview per match (`LivePreviewGate`, counted while the tab is visible). The stream is then removed and replaced with a prompt to join, and guests are not shown the "Open on YouTube" link.
+  - **Limit:** this cannot be fully enforced while streams are public YouTube or Facebook embeds. GSN-hosted streams would be needed for that.
+- Following, comments, likes, lounge messages, fan support and votes were already refused by the server for guests.
+
+**Pricing**
+- Shows one audience at a time (Players, Fans or Clubs) as tabs, using `?for=`.
+
+**New pages**
+- `/for/clubs`, `/for/organisers`, `/for/brands`, `/for/fans`, `/for/players` and `/join`.
+- These replace menu and footer links that only jumped to sections of the home page.
+
+**Legal**
+- `/terms`, `/privacy` and `/credits`, with links from the footer and the sign-up and club-registration forms.
+- Company number, address and governing law come from `LEGAL` in `src/lib/brand.ts`. Until they are filled in, the pages say they will be published.
+- **A lawyer must review both texts before launch.**
+
+**Credits**
+- Every stock photo is listed, with the photographer and licence where known.
+- The old footer said "Photography via Pexels", which was wrong for most photos. That line is removed.

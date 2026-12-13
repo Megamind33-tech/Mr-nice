@@ -8,3 +8,18 @@ export const BRAND = {
   tagline: "Live matches, highlights and player connections",
   domain: "gsn.example",
 };
+
+/**
+ * The company behind GSN, as shown on the Terms and Privacy pages. Fill these in once the company is registered;
+ * until then the pages say so plainly rather than show invented details. Have a lawyer review both pages before launch.
+ */
+export const LEGAL = {
+  entity: "Global Sports Network",
+  /** Registered company number and address, for example "Company no. 123456, Plot 1, Cairo Road, Lusaka, Zambia". */
+  registration: null as string | null,
+  /** The country whose law governs the Terms, for example "Zambia". */
+  governingLaw: null as string | null,
+  contactEmail: `support@${BRAND.domain}`,
+  privacyEmail: `privacy@${BRAND.domain}`,
+  updated: "13 December 2026",
+};

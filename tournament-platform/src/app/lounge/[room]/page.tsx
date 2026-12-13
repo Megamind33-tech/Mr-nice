@@ -31,7 +31,7 @@ export default async function Room({ params }: PageProps<"/lounge/[room]">) {
       <p className="mt-3 max-w-md text-white/70">A members-only room for fans on {t.planName}{info.tier === "vip" ? "" : " or a higher plan"}. Members back the game and get a supporter badge next to their name.</p>
       <div className="mt-6 flex flex-wrap gap-3">{user ? <Link href={`/billing/checkout?plan=${t.plan}&country=ZM`} className="inline-flex h-11 items-center rounded-full bg-[#c9f53b] px-5 font-semibold text-black">Join with {t.planName}</Link>
         : <Link href={`/login?next=/lounge/tier-${info.tier}`} className="inline-flex h-11 items-center rounded-full bg-[#c9f53b] px-5 font-semibold text-black">Sign in</Link>}
-        <Link href="/pricing#fans" className="inline-flex h-11 items-center rounded-full bg-white/10 px-5 font-semibold">Compare fan plans</Link></div>
+        <Link href="/pricing?for=fans" className="inline-flex h-11 items-center rounded-full bg-white/10 px-5 font-semibold">Compare fan plans</Link></div>
       <p className="mt-6 text-xs text-white/45">Fan plans are for people aged 18 and over. The free lounges stay free.</p></div>;
   }
   const [messages, me] = await Promise.all([

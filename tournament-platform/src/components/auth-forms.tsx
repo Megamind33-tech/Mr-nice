@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import Link from "next/link";
 import { login, registerClub, requestReset, resetPassword, signup, type FormState } from "@/app/actions/auth";
 import { Field, FormError, Submit } from "@/components/form-bits";
 
@@ -16,6 +17,7 @@ export function RegisterForm() {
       </div>
       <Field label="Email" name="email" type="email" required defaultValue={v.email} autoComplete="email" />
       <Field label="Password" name="password" type="password" required autoComplete="new-password" hint="At least 8 characters." />
+      <p className="text-xs text-black/55">By continuing you agree to our <Link href="/terms" className="underline">Terms of service</Link> and <Link href="/privacy" className="underline">Privacy policy</Link>.</p>
       <Submit pendingText="Creating your club...">Create my club and website</Submit>
     </form>
   );
@@ -65,6 +67,7 @@ export function SignupForm({ next }: { next?: string }) {
       <FormError message={state?.error} />
       <Field label="Email" name="email" type="email" required defaultValue={state?.values?.email} autoComplete="email" />
       <Field label="Password" name="password" type="password" required autoComplete="new-password" hint="At least 8 characters." />
+      <p className="text-xs text-black/55">By continuing you agree to our <Link href="/terms" className="underline">Terms of service</Link> and <Link href="/privacy" className="underline">Privacy policy</Link>.</p>
       <Submit pendingText="Creating your account...">Create my account</Submit>
     </form>
   );

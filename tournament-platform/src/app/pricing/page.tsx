@@ -24,20 +24,30 @@ export default function Pricing({ searchParams }: PageProps<"/pricing">) {
   );
 }
 
+const AUDIENCES = [
+  { key: "players", label: "Players", who: "player", free: FREE_PLAYER, line: "Get seen by clubs and sponsors, and make your channel yours." },
+  { key: "fans", label: "Fans", who: "fan", free: FREE_FAN, line: "Back your club, get a supporter badge and the members-only lounges." },
+  { key: "clubs", label: "Clubs", who: "club", free: FREE_CLUB, line: "Your own web address and a featured spot when sponsors search." },
+] as const;
+
 async function Plans({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection();
   const sp = await searchParams;
   const country = await buyerCountry(sp.country);
-  const [players, fans, clubs, countries] = await Promise.all([plansFor("player", country || null), plansFor("fan", country || null), plansFor("club", country || null), pricedCountries()]);
+  const a = AUDIENCES.find((x) => x.key === sp.for) ?? AUDIENCES[0];
+  const [plans, countries] = await Promise.all([plansFor(a.who, country || null), pricedCountries()]);
+  const href = (k: string) => `/pricing?for=${k}${country ? `&country=${country}` : ""}`;
   return (
     <>
-      <div className="mt-6"><CountryPick countries={countries} value={country} /></div>
-      <h2 id="players" className="mt-10 text-lg font-semibold">For players</h2>
-      <div className="mt-3"><PlanCards free={FREE_PLAYER} plans={players} country={country} /></div>
-      <h2 id="fans" className="mt-10 text-lg font-semibold">For fans</h2>
-      <div className="mt-3"><PlanCards free={FREE_FAN} plans={fans} country={country} /></div>
-      <h2 id="clubs" className="mt-10 text-lg font-semibold">For clubs</h2>
-      <div className="mt-3"><PlanCards free={FREE_CLUB} plans={clubs} country={country} /></div>
+      <div className="mt-8 flex flex-wrap items-end justify-between gap-4">
+        <nav aria-label="Plans for" className="inline-flex rounded-full bg-black/[0.06] p-1">
+          {AUDIENCES.map((x) => <Link key={x.key} href={href(x.key)} scroll={false} aria-current={x.key === a.key ? "page" : undefined}
+            className={`rounded-full px-5 py-2.5 text-[15px] font-semibold transition ${x.key === a.key ? "bg-black text-white" : "text-black/60 hover:text-black"}`}>{x.label}</Link>)}
+        </nav>
+        <CountryPick countries={countries} value={country} hidden={{ for: a.key }} />
+      </div>
+      <p className="mt-6 text-lg text-black/70">{a.line}</p>
+      <div className="mt-5"><PlanCards free={a.free} plans={plans} country={country} /></div>
       <p className="mt-6 text-sm text-black/60">Already on a plan? <Link href="/billing" className="font-semibold text-black underline">Plans and billing</Link></p>
     </>
   );
