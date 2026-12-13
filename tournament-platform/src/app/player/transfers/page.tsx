@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { TransferList } from "@/components/transfer-view";
+import { ApproachInbox } from "@/components/approach-inbox";
 import { Empty, PageHead } from "@/components/workspace/ui";
 import { getUser } from "@/lib/auth";
 import { myPlayer } from "@/lib/player-studio";
@@ -19,6 +20,7 @@ export default async function PlayerTransfersPage() {
   return (
     <>
       <PageHead title="Transfers" sub="When two clubs agree a move for you, it waits here for your answer. Nothing completes without your consent." />
+      <div className="mb-6"><ApproachInbox playerId={me.p.id} freeAgent={!me.p.clubId} /></div>
       {rows.length ? <TransferList rows={rows} /> : <Empty title="No agreed moves" body="Offers show here once your club and the other club agree terms." />}
     </>
   );

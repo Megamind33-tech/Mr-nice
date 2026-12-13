@@ -29,6 +29,7 @@ export async function sendInquiry(playerId: string, _prev: FormState, formData: 
   const player = await getPlayerById(playerId); // only public-eligible players can be contacted
   if (!player || !player.openToOffers) return fail("This player is not open to offers.");
   if (player.clubId === club.id) return fail("This is your own player.");
+  if (!player.clubId) return fail("This player is a free agent. Approach them directly from their profile.");
 
   const db = await getDb();
   const weekAgo = new Date(Date.now() - 7 * 864e5);

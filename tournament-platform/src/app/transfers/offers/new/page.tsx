@@ -31,6 +31,7 @@ async function Form({ searchParams }: { searchParams: PageProps<"/transfers/offe
   if (!user) redirect(`/login?next=/transfers/offers/new?player=${id}`);
   const p = await getPlayerById(id);
   if (!p) notFound();
+  if (!p.clubId) redirect(`/players/${p.id}#approach`); // a free agent has no club to pay a fee to
   const me = await getClubByOwner(user.id);
   const db = await getDb();
   const [seller] = await db.select({ currency: S.clubs.currency }).from(S.clubs).where(eq(S.clubs.id, p.clubId));

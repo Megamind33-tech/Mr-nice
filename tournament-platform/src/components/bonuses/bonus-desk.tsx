@@ -1,4 +1,4 @@
-import { cancelBonus, createBonusRun, payBonus } from "@/app/actions/bonuses";
+import { cancelBonus, createBonusRun, payAllBonuses, payBonus } from "@/app/actions/bonuses";
 import { ActButton, WsField, WsForm, WsSelect } from "@/components/workspace/forms";
 import { Empty, Panel } from "@/components/workspace/ui";
 import { isAdminEmail } from "@/lib/admin";
@@ -19,9 +19,22 @@ export async function BonusDesk({ club, email }: { club: { id: string; currency:
   const waiting = rows.filter((r) => r.b.status === "awaiting_payment");
   const totals = bonusTotals(rows.map((r) => ({ status: r.b.status, currency: r.b.currency, amountMinor: r.b.amountMinor })));
   const payable = squad.filter((p) => p.userId);
+  const together = waiting.filter((r) => r.payStatus !== "initiated" && r.b.currency === club.currency);
+  const togetherTotal = together.reduce((a, r) => a + r.b.amountMinor, 0);
   return (
     <div className="grid gap-6">
       {Object.keys(totals).length > 0 && <p className="text-sm text-black/70">{Object.entries(totals).map(([cur, t]) => `${formatMoney(t.paid, cur)} paid, ${formatMoney(t.waiting, cur)} waiting`).join(" · ")}</p>}
+
+      {together.length >= 2 && providers.length > 0 && (
+        <Panel title="Pay all waiting bonuses at once">
+          <p className="mb-3 text-sm text-black/70">One payment of <b className="tabular-nums">{formatMoney(togetherTotal, club.currency)}</b> covers {together.length} bonuses. When the provider confirms it, each player&apos;s share goes to their own payouts.</p>
+          <WsForm action={payAllBonuses} submit={`Pay ${formatMoney(togetherTotal, club.currency)} in one payment`} pendingText="Starting payment..." className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="country" value={country} />
+            <label className="sr-only" htmlFor="prov-all">Pay with</label>
+            <select id="prov-all" name="provider" className="h-9 rounded-md border border-black/15 bg-white px-2 text-sm">{providers.map((p) => <option key={p.id} value={p.id}>{p.methods.map((m) => METHOD[m]).join(" or ")} ({p.name}{p.testMode ? `, ${p.mode === "sandbox" ? "sandbox" : "test"}` : ""})</option>)}</select>
+          </WsForm>
+        </Panel>
+      )}
 
       <Panel title="Waiting for payment" pad={false}>
         {!waiting.length ? <div className="p-4"><Empty title="Nothing waiting" body="Set a bonus below, then pay it here. A bonus counts as paid only when the payment provider confirms it." /></div> : (

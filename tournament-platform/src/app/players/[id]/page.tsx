@@ -6,6 +6,12 @@ import { notFound } from "next/navigation";
 import { BadgeCheck, Play } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { InquiryForm } from "@/components/inquiry-form";
+import { ApproachForm } from "@/components/approach-form";
+import { ActButton } from "@/components/workspace/forms";
+import { withdrawApproach } from "@/app/actions/approaches";
+import { APPROACH_KINDS, APPROACH_STATUS } from "@/lib/approaches";
+import { clubForUser } from "@/lib/club-studio";
+import { approachesFromClubTo } from "@/lib/approaches-data";
 import { initials } from "@/components/player-tile";
 import { ReportButton } from "@/components/report-button";
 import { getUser } from "@/lib/auth";
@@ -45,6 +51,8 @@ async function Profile({ params }: Props) {
   const user = await getUser();
   const [clips, me, x, shorts] = await Promise.all([getPlayerClips(p.id), user ? getClubByOwner(user.id) : null, getChannelExtras(p.id, p.clubId, user?.id ?? null), getPlayerFeedClips(p.id, user?.id ?? null, 24)]);
   const agency = await playerAgency(p.id);
+  const myClub = p.freeAgent && user ? await clubForUser(user.id) : null;
+  const sent = myClub ? await approachesFromClubTo(myClub.club.id, p.id) : [];
   const pin = shorts.findIndex((c) => c.id === x.pinnedClipId);
   if (pin > 0) shorts.unshift(...shorts.splice(pin, 1));
   shorts.splice(12);
@@ -60,7 +68,7 @@ async function Profile({ params }: Props) {
             {p.openToOffers && <span className="mk-h bg-[#c9f53b] px-3 py-1 text-lg text-black">Open to offers</span>}
             <h1 className="mk-h mt-3 text-6xl md:text-8xl">{p.name}</h1>
             {x.headline && <p className="mt-1 text-xl font-semibold text-white">{x.headline}</p>}
-            <p className="mt-2 text-lg text-black/85">{POS[p.position]} · Age {ageOn(p.dateOfBirth)} · <Link href={`/clubs/${p.clubSlug}`} className="underline hover:text-black">{p.clubName}</Link></p>
+            <p className="mt-2 text-lg text-black/85">{POS[p.position]} · Age {ageOn(p.dateOfBirth)} · {p.freeAgent ? <span className="font-semibold">Free agent</span> : <Link href={`/clubs/${p.clubSlug}`} className="underline hover:text-black">{p.clubName}</Link>}</p>
             {x.bio && <p className="mt-3 max-w-xl text-white/85">{x.bio}</p>}
             <div className="mt-4 flex flex-wrap items-center gap-3"><FollowPlayerButton playerId={p.id} following={x.following} count={x.followers} signedIn={Boolean(user)} />
               {links.map((k) => <a key={k} href={x.social[k]} target="_blank" rel="noopener noreferrer nofollow" className="rounded-full border border-white/30 px-3 py-1 text-sm text-white hover:bg-white hover:text-black">{SOCIAL_SITES[k][0]}</a>)}
@@ -143,8 +151,19 @@ async function Profile({ params }: Props) {
 
         <aside className="h-fit border border-black/10 bg-[#f4f5ef] p-6">
           <h2 className="mk-h text-3xl">Interested in {p.name.split(" ")[0]}?</h2>
-          <div className="mt-4">
-            {!p.openToOffers ? <p className="text-black/60">{p.clubName} has not opened this player to offers.</p>
+          <div className="mt-4" id="approach">
+            {p.freeAgent ? (
+              !user ? <p className="text-black/70">{p.name.split(" ")[0]} is a free agent: no club, no transfer fee. <Link href={`/login?next=/players/${p.id}`} className="font-semibold text-black underline">Sign in</Link> with your club account to approach them{agency ? ` or their agent at ${agency.name}` : ""}.</p>
+              : !myClub ? <p className="text-black/60">Only a club&apos;s owner or admin can approach a player. {agency ? `${p.name.split(" ")[0]} is represented by ${agency.name}.` : ""}</p>
+              : <>
+                  {sent.length > 0 && <ul className="mb-4 grid gap-2 text-sm">{sent.map((a) => (
+                    <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 border border-black/10 bg-white px-3 py-2">
+                      <span>{APPROACH_KINDS[a.kind as keyof typeof APPROACH_KINDS]} · {a.createdAt.toISOString().slice(0, 10)} · <b>{APPROACH_STATUS[a.status as keyof typeof APPROACH_STATUS]}</b></span>
+                      {a.status === "open" && <ActButton act={withdrawApproach.bind(null, a.id)} confirm="Withdraw this approach?">Withdraw</ActButton>}
+                    </li>))}</ul>}
+                  {!sent.some((a) => a.status === "open") && <ApproachForm playerId={p.id} firstName={p.name.split(" ")[0]} currency={myClub.club.currency} />}
+                </>
+            ) : !p.openToOffers ? <p className="text-black/60">{p.clubName} has not opened this player to offers.</p>
               : !user ? <p className="text-black/70"><Link href="/login" className="font-semibold text-black underline">Sign in</Link> with your club account to contact {p.clubName}. <Link href="/register" className="underline">Register free</Link> if you do not have one.</p>
               : me?.id === p.clubId ? <p className="text-black/60">This is your player.</p>
               : <><InquiryForm playerId={p.id} clubName={p.clubName} /><Link href={`/transfers/offers/new?player=${p.id}`} className="mk-h mt-4 inline-block bg-[#c9f53b] px-4 py-1.5 text-lg text-black">Make a transfer offer</Link></>}

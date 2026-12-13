@@ -2362,6 +2362,8 @@ export const payoutItems = pgTable("payout_items", {
   payoutId: uuid("payout_id").notNull().references(() => payouts.id, { onDelete: "cascade" }),
   paymentId: uuid("payment_id").notNull().references(() => billingPayments.id, { onDelete: "restrict" }),
   amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+  /** Set when the item is one receiver's share of a split payment (0055). */
+  splitId: uuid("split_id"),
 }, (t) => [primaryKey({ columns: [t.payoutId, t.paymentId] })]);
 
 
@@ -2443,4 +2445,52 @@ export const playerTeamMembers = pgTable("player_team_members", {
   uniqueIndex("player_team_one_open_idx").on(t.playerId, t.email, t.role).where(sql`${t.status} in ('invited','active')`),
   check("player_team_relation_chk", sql`${t.relation} in ('relative','hired')`),
   check("player_team_status_chk", sql`${t.status} in ('invited','active','declined','ended')`),
+]);
+
+
+/* ------------------------------------------------------------------ 0055: one payment, many receivers */
+
+/**
+ * A receiver's share of one payment: a squad bonus run paid in one checkout. Written only when the provider confirms
+ * the payment. amountMinor is the share of what reached GSN after the provider's fee; refunds scale it down.
+ */
+export const paymentSplits = pgTable("payment_splits", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  paymentId: uuid("payment_id").notNull().references(() => billingPayments.id, { onDelete: "restrict" }),
+  partyType: text("party_type").notNull(),
+  partyId: uuid("party_id").notNull(),
+  grossMinor: bigint("gross_minor", { mode: "number" }).notNull(),
+  amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+  sourceType: text("source_type"),
+  sourceId: uuid("source_id"),
+  payoutId: uuid("payout_id"),
+  status: text("status").notNull().default("held_by_provider"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("payment_splits_payment_party_idx").on(t.paymentId, t.partyType, t.partyId),
+  index("payment_splits_party_idx").on(t.partyType, t.partyId),
+  index("payment_splits_payout_idx").on(t.payoutId),
+  check("payment_splits_amount_chk", sql`${t.amountMinor} >= 0 AND ${t.grossMinor} > 0`),
+  check("payment_splits_status_chk", sql`${t.status} in ('held_by_provider','settled')`),
+]);
+
+/** A club approaching a free agent: a trial, a contract or a first enquiry. Only the player's acceptance moves them into the squad. */
+export const playerApproaches = pgTable("player_approaches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  message: text("message").notNull(),
+  wageMinor: bigint("wage_minor", { mode: "number" }),
+  currency: text("currency"),
+  status: text("status").notNull().default("open"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  answeredAt: timestamp("answered_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("player_approaches_open_idx").on(t.playerId, t.clubId).where(sql`${t.status} = 'open'`),
+  index("player_approaches_club_idx").on(t.clubId, t.createdAt),
+  check("player_approaches_kind_chk", sql`${t.kind} in ('trial','contract','enquiry')`),
+  check("player_approaches_status_chk", sql`${t.status} in ('open','accepted','declined','withdrawn','closed')`),
+  check("player_approaches_wage_chk", sql`${t.wageMinor} is null or ${t.wageMinor} > 0`),
 ]);

@@ -12,6 +12,7 @@ import { ABANDON_AFTER_MS, makeReference, nextCheckDue, paymentLines, PURPOSE_FE
 import { feeRate } from "@/lib/sponsorship-data";
 import { giftRefundLines } from "@/lib/access-fund";
 import { makeTicketCode } from "@/lib/tickets";
+import { splitShares } from "@/lib/bonuses";
 
 export type Subject = { type: "user" | "club" | "brand"; id: string; name: string };
 type Db = Awaited<ReturnType<typeof getDb>>;
@@ -360,6 +361,17 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
       await tx.update(S.playerBonuses).set({ status: "paid", paidAt: now, paymentId: pay.id })
         .where(and(eq(S.playerBonuses.id, pay.sourceId), inArray(S.playerBonuses.status, ["awaiting_payment", "cancelled"])));
     }
+    if (pay.sourceType === "bonus_run") {
+      // One checkout for a squad's bonuses: every bonus it carries is paid, and each player is owed their own share of
+      // what reached GSN, so each share goes to that player's payout balance and nowhere else.
+      const run = await tx.select().from(S.playerBonuses).where(and(eq(S.playerBonuses.paymentId, pay.id), inArray(S.playerBonuses.status, ["awaiting_payment", "cancelled"])));
+      if (run.length) {
+        await tx.update(S.playerBonuses).set({ status: "paid", paidAt: now }).where(inArray(S.playerBonuses.id, run.map((b) => b.id)));
+        const shares = splitShares(run.map((b) => b.amountMinor), split.beneficiaryMinor);
+        await tx.insert(S.paymentSplits).values(run.map((b, i) => ({ paymentId: pay.id, partyType: "player", partyId: b.playerId, grossMinor: b.amountMinor, amountMinor: shares[i],
+          sourceType: "player_bonus", sourceId: b.id }))).onConflictDoNothing();
+      }
+    }
     if (pay.sourceType === "shop_order" && pay.sourceId) {
       // Club shop, club tickets and donations: only a still-requested order becomes paid, and it records the payment.
       const [o] = await tx.update(S.orders).set({ status: "paid", paymentId: pay.id }).where(and(eq(S.orders.id, pay.sourceId), eq(S.orders.status, "requested"))).returning();
@@ -409,6 +421,13 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
     const amt = formatMoney(result.pay.amountMinor, result.pay.currency);
     await notifyUser(result.pay.userId, { kind: "billing", title: `Bonus payment confirmed: ${amt}`, body: result.pay.description, href: `/billing/receipts/${result.pay.id}` });
     if (b?.u) await notifyUser(b.u, { kind: "billing", title: `${b.club} paid you a bonus of ${amt}`, body: `${b.b.reason}. It reaches your payouts once the 14-day refund hold ends.`, href: "/me/payouts?party=player" });
+    return true;
+  }
+  if (result.pay.sourceType === "bonus_run") {
+    const run = await (await getDb()).select({ b: S.playerBonuses, u: S.players.userId, club: S.clubs.name }).from(S.playerBonuses)
+      .innerJoin(S.players, eq(S.players.id, S.playerBonuses.playerId)).innerJoin(S.clubs, eq(S.clubs.id, S.playerBonuses.clubId)).where(eq(S.playerBonuses.paymentId, result.pay.id));
+    await notifyUser(result.pay.userId, { kind: "billing", title: `Bonus payment confirmed: ${formatMoney(result.pay.amountMinor, result.pay.currency)} for ${run.length} players`, body: result.pay.description, href: `/billing/receipts/${result.pay.id}` });
+    for (const r of run) if (r.u) await notifyUser(r.u, { kind: "billing", title: `${r.club} paid you a bonus of ${formatMoney(r.b.amountMinor, r.b.currency)}`, body: `${r.b.reason}. It reaches your payouts once the 14-day refund hold ends.`, href: "/me/payouts?party=player" });
     return true;
   }
   if (result.pay.sourceType === "shop_order" && result.pay.sourceId) {

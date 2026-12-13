@@ -86,3 +86,40 @@ constraint, and makes `players.club_id` optional for free agents. Nothing is dro
   - Together they include phone-width checks of the new pages.
 - **Regression runs.** Payouts, media, marketplace and access fund passed.
 - **`journeys.mjs`.** One failure that was already there and is unrelated: it looks for the words "no fee is charged", which the sponsorship page has not shown since disclosed fees were added.
+
+## Bridging the gap (migration 0055)
+
+### One payment for a squad's bonuses
+- **Treasury → Bonuses** shows "Pay all waiting bonuses at once" whenever two or more bonuses are waiting in the club's currency (at most 40 per payment).
+- It creates one checkout: purpose `player_bonus`, source `bonus_run`, owned by the club. No single player is named as beneficiary.
+- Nothing is marked paid by the browser. When the provider confirms, `applySuccess`, in the same transaction:
+  - marks every bonus in the run paid;
+  - writes one `payment_splits` row per player.
+- **Each player's share** is what reached GSN after the provider's fee, split in proportion to their bonus. It uses integer minor units and the largest remainder, so the shares always add up exactly (`splitShares`, unit-tested).
+- **Payouts treat a share like a payment of the player's own:**
+  - `payables` lists the share;
+  - `requestPayout` claims it with a conditional update, so it can never be paid twice;
+  - `release` gives it back;
+  - `checkPayout` settles it;
+  - the parent payment is settled once every share is.
+- **Refunds:** `releaseUnsentFor` cancels any payout of a share that has not left yet, and refunds scale every share down.
+- **Fee:** still no GSN fee on bonuses. The provider's own fee applies.
+
+### Free agents
+- A player with no club who runs their own account now:
+  - has a public profile at `/players/[id]`;
+  - appears in the transfer market (always as open; `/transfers?free=1` filters to free agents only);
+  - shows as "Free agent" in rankings.
+- **Approaching a free agent:** a free agent has no club to pay a fee to, so a transfer offer is redirected to an approach instead.
+  - A club owner or admin sends a trial invite, a contract offer (with an optional monthly wage) or an enquiry.
+  - The `player_approaches` table holds the approach. A club can have one open approach per player, and can send at most 20 a day.
+- The player and their agency are notified.
+- **Only the player answers,** from **Player → Transfers**:
+  - accepting puts them in the club's squad only if they are still a free agent (a conditional update), and closes the other open approaches;
+  - declining or withdrawing changes nothing else.
+
+### Tests
+- **Unit:** `tests/splits-approaches.test.ts`.
+- **End to end:**
+  - `tests/e2e/bonuses.mjs`: pay all in one payment; each player's own share; ready after the hold; paid out to the player's own account and settled.
+  - `tests/e2e/identity.mjs`: free agent in the market and on a public profile; offer redirected; approach; accept and join.

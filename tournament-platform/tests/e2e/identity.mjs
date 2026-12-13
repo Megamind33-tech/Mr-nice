@@ -63,7 +63,7 @@ await step("the invited player claims with their own email", async () => {
   check("the invited player claims with their own email", new RegExp(`National ID from ZM, ending ${ID1.slice(-4)}`).test(t), t.match(/National ID[^.]*/)?.[0]);
 });
 
-let agent, slug;
+let agent, slug, fp, freeUrl;
 await step("a verified agent adds an adult free agent; a minor and a duplicate are refused", async () => {
   at = "agent signup"; agent = await phone(); await signup(agent, `agent-${tag}@example.test`, "/agencies/register");
   const f = formWith(agent, "[name=licenceNumber]");
@@ -89,7 +89,7 @@ await step("a verified agent adds an adult free agent; a minor and a duplicate a
 });
 
 await step("the free agent accepts: their account is made and the agency becomes their agent", async () => {
-  at = "free signup"; const fp = await phone(); await signup(fp, `free-${tag}@example.test`, "/me");
+  at = "free signup"; fp = await phone(); await signup(fp, `free-${tag}@example.test`, "/me");
   await fp.goto(invite); await settle(fp); const inv = await body(fp);
   await fp.getByRole("button", { name: "This is me: claim my profile" }).click(); await fp.waitForURL(/\/me/, { timeout: 20000 });
   await fp.goto(`${B}/player/channel`); await settle(fp); const ch = await body(fp);
@@ -109,9 +109,41 @@ await step("the professional side can search by ID; a fan cannot", async () => {
   check("the professional side can search by ID; a fan cannot", found.includes(clubName) && found.includes(`ending ${ID1.slice(-4)}`) && none && refused, `none ${none} refused ${refused}`);
 });
 
+await step("a free agent is listed in the transfer market and has a public profile", async () => {
+  await club.goto(`${B}/transfers?free=1&q=${encodeURIComponent(`Free Kid ${tag}`)}`); await settle(club);
+  const listed = await body(club);
+  await club.getByRole("link", { name: `Free Kid ${tag}` }).first().click(); await club.waitForURL(/\/players\/[0-9a-f-]{36}/, { timeout: 15000 }); freeUrl = club.url(); await settle(club); await club.locator("#ap-message").waitFor({ timeout: 15000 }).catch(() => {});
+  const t = await body(club);
+  check("a free agent is listed in the transfer market and has a public profile", new RegExp(`Free Kid ${tag}.{0,80}Free agent`).test(listed) && t.includes("Free agent") && t.includes("no club, no transfer fee") === false && (await club.locator("#ap-message").count()) === 1, listed.match(/Free Kid.{0,80}/)?.[0]);
+});
+
+await step("a transfer offer for a free agent is sent to the approach form instead", async () => {
+  const id = freeUrl.split("/players/")[1].split(/[?#]/)[0];
+  await club.goto(`${B}/transfers/offers/new?player=${id}`); await club.waitForURL(/\/players\/[0-9a-f-]{36}/, { timeout: 15000 });
+  check("a transfer offer for a free agent is sent to the approach form instead", (await club.locator("#ap-message").count()) === 1);
+});
+
+await step("the club approaches the free agent; a second approach waits for the first", async () => {
+  await club.locator("#ap-kind").selectOption("contract"); await club.locator("#ap-message").fill("We would like you to join our first team squad for the new season.");
+  await club.locator("#ap-wage").fill("1500"); await club.getByRole("button", { name: "Send approach" }).click();
+  at = "sent"; await club.getByText("Sent. Free answers from their GSN account").or(club.locator("[role=alert]")).first().waitFor({ timeout: 15000 });
+  const err = await club.locator("#approach [role=alert]").count() ? await club.locator("#approach [role=alert]").innerText() : ""; if (err) throw new Error(err);
+  await club.reload(); await settle(club); const t = await body(club);
+  check("the club approaches the free agent; a second approach waits for the first", t.includes("Offer a contract") && t.includes("Waiting for the player") && (await club.locator("#ap-message").count()) === 0);
+});
+
+await step("the free agent accepts and joins the club's squad; other ways in close", async () => {
+  await fp.goto(`${B}/player/transfers`); await settle(fp); const inbox = await body(fp);
+  await fp.getByRole("button", { name: `Accept and join ${clubName}` }).click();
+  await fp.getByText("Accepted").first().waitFor({ timeout: 15000 });
+  await club.goto(`${B}/dashboard/squad`); await settle(club); const squad = await body(club);
+  await club.goto(freeUrl); await settle(club); const prof = await body(club);
+  check("the free agent accepts and joins the club's squad; other ways in close", /1,?500\.00 a month/.test(inbox) && squad.includes(`Free Kid ${tag}`) && prof.includes(clubName) && (await club.locator("#ap-message").count()) === 0, inbox.match(/Approaches from clubs.{0,200}/)?.[0]);
+});
+
 await step("phone width: squad, add-a-player and claim pages have no sideways scroll", async () => {
   const over = [];
-  for (const [p, u] of [[club, "/dashboard/squad"], [agent, `/agency/${slug}/clients/new`], [agent, `/agency/${slug}/clients`]]) {
+  for (const [p, u] of [[club, "/dashboard/squad"], [agent, `/agency/${slug}/clients/new`], [agent, `/agency/${slug}/clients`], [club, "/transfers?free=1"], [fp, "/player/transfers"]]) {
     await p.goto(`${B}${u}`); await settle(p);
     const d = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth); if (d > 0) over.push(`${u} +${d}px`);
   }

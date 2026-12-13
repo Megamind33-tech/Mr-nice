@@ -91,7 +91,8 @@ import { sql } from "drizzle-orm";
 
 export type RankedPlayer = {
   id: string; name: string; position: string; shirtNumber: number | null; dateOfBirth: string; openToOffers: boolean; photoKey: string | null;
-  clubId: string; clubName: string; clubSlug: string; accent: string;
+  /** null for a free agent: a player with no club, who runs their own GSN account. */
+  clubId: string | null; clubName: string; clubSlug: string; accent: string; freeAgent: boolean;
   goals: number; assists: number; matches: number; clips: number; points: number;
 };
 
@@ -102,21 +103,23 @@ export type RankedPlayer = {
  */
 export async function getLeaderboard(opts: { position?: string; openOnly?: boolean; clubId?: string; playerId?: string; limit?: number } = {}): Promise<RankedPlayer[]> {
   const db = await getDb();
-  const where = [sql`(p.date_of_birth <= (current_date - interval '18 years') or p.guardian_consent)`, sql`not p.hidden`, sql`not c.suspended`];
+  const where = [sql`(p.date_of_birth <= (current_date - interval '18 years') or p.guardian_consent)`, sql`not p.hidden`,
+    // a free agent appears once they run their own account; a club's players only while the club is not suspended
+    sql`((c.id is null and p.user_id is not null) or not c.suspended)`];
   if (opts.position) where.push(sql`p.position = ${opts.position}`);
   if (opts.openOnly) where.push(sql`p.open_to_offers`);
   if (opts.clubId) where.push(sql`p.club_id = ${opts.clubId}`);
   if (opts.playerId) where.push(sql`p.id = ${opts.playerId}`);
   const res = await db.execute(sql`
     select p.id, p.name, p.position, p.shirt_number as "shirtNumber", p.date_of_birth::text as "dateOfBirth", p.open_to_offers as "openToOffers", p.photo_key as "photoKey",
-      c.id as "clubId", c.name as "clubName", c.slug as "clubSlug", c.accent,
+      c.id as "clubId", coalesce(c.name, 'Free agent') as "clubName", coalesce(c.slug, '') as "clubSlug", coalesce(c.accent, '#3a4030') as accent, (c.id is null) as "freeAgent",
       coalesce(sum(case when v.n > 0 and m.status <> 'disputed' then mp.goals else 0 end), 0)::int as goals,
       coalesce(sum(case when v.n > 0 and m.status <> 'disputed' then mp.assists else 0 end), 0)::int as assists,
       count(distinct case when v.n > 0 and m.status <> 'disputed' then m.id end)::int as clips,
       count(distinct m.id)::int as matches,
       coalesce(sum((3 * mp.goals + 2 * mp.assists) * (case when v.n > 0 then (case m.status when 'confirmed' then 1.0 when 'disputed' then 0 else 0.5 end) else 0 end)), 0)::float as points
     from players p
-    join clubs c on c.id = p.club_id
+    left join clubs c on c.id = p.club_id
     left join match_players mp on mp.player_id = p.id
     left join matches m on m.id = mp.match_id
     left join lateral (select count(*) as n from match_videos mv where mv.match_id = m.id and not mv.hidden) v on true

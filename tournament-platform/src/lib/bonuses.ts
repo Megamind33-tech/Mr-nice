@@ -45,3 +45,19 @@ export function bonusTotals(rows: { status: string; currency: string; amountMino
   }
   return out;
 }
+
+/**
+ * Share what reached GSN (`net`, after the provider's fee) between the receivers of one payment, in proportion to
+ * what each was owed (`gross`). Integer minor units, largest remainder, so the shares always add up to `net` exactly.
+ */
+export function splitShares(gross: number[], net: number) {
+  const total = gross.reduce((a, b) => a + b, 0);
+  if (!gross.length || total <= 0 || net <= 0) return gross.map(() => 0);
+  if (!Number.isInteger(net) || gross.some((g) => !Number.isInteger(g) || g < 0)) throw new Error("amounts must be non-negative integers");
+  const exact = gross.map((g) => (g * net) / total);
+  const out = exact.map(Math.floor);
+  let left = net - out.reduce((a, b) => a + b, 0);
+  const order = exact.map((e, i) => ({ i, r: e - Math.floor(e) })).sort((a, b) => b.r - a.r || a.i - b.i);
+  for (const o of order) { if (left <= 0) break; out[o.i]++; left--; }
+  return out;
+}

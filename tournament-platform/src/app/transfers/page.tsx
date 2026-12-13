@@ -28,11 +28,12 @@ async function Market({ searchParams }: { searchParams: PageProps<"/transfers">[
   await connection();
   const q = await searchParams;
   const one = (k: string) => (typeof q[k] === "string" ? (q[k] as string) : "");
-  const f = { q: one("q"), position: one("position"), country: one("country"), maxAge: Number(one("maxAge")) || undefined, minAge: Number(one("minAge")) || undefined, open: true };
+  const f = { q: one("q"), position: one("position"), country: one("country"), maxAge: Number(one("maxAge")) || undefined, minAge: Number(one("minAge")) || undefined, open: true, free: one("free") === "1" };
   const [rows, recent] = await Promise.all([findPlayers(f, 80), recentTransfers(8)]);
   return (
     <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_280px]">
-      <div className="min-w-0"><PlayerFilters f={f} showOpen={false} /><PlayerTable rows={rows} href={(id) => `/players/${id}`} /></div>
+      <div className="min-w-0"><PlayerFilters f={f} showOpen={false} />
+        <p className="mb-3 text-sm">{f.free ? <>Showing free agents only: players with no club, approached without a transfer fee. <Link href="/transfers" className="font-semibold underline">Show everyone</Link></> : <Link href="/transfers?free=1" className="font-semibold underline">Show free agents only</Link>}</p><PlayerTable rows={rows} href={(id) => `/players/${id}`} /></div>
       <aside className="h-fit rounded-lg border border-black/10 bg-white p-4">
         <h2 className="text-sm font-semibold">Recent transfers</h2>
         {recent.length ? <ul className="mt-2 divide-y divide-black/5 text-sm">{recent.map((t) => (

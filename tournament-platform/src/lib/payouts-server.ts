@@ -10,6 +10,11 @@ import { notifyUser } from "@/lib/notify";
 import { autoDue, balances, needsApproval, owedFrom, payableAt, payoutReference, type PartyType } from "@/lib/payouts";
 
 const P = S.billingPayments;
+const SP = S.paymentSplits;
+/** Ids in a balance: a payment's own id, or "s:" and a split id for one receiver's share of a shared payment. */
+const SPLIT = "s:";
+const splitIds = (ids: string[]) => ids.filter((i) => i.startsWith(SPLIT)).map((i) => i.slice(SPLIT.length));
+const paymentIds = (ids: string[]) => ids.filter((i) => !i.startsWith(SPLIT));
 export type Party = { type: PartyType; id: string };
 const PAYABLE_STATUS = ["succeeded", "partially_refunded"];
 
@@ -66,10 +71,17 @@ export async function payables(party: Party, tx?: Parameters<Parameters<Awaited<
   const refunded = sql<number>`coalesce((select sum(r.amount_minor) from billing_refunds r where r.payment_id = ${P.id} and r.status = 'completed'),0)::int`;
   const rows = await db.select({ p: P, refunded }).from(P).where(and(eq(P.beneficiaryType, party.type), eq(P.beneficiaryId, party.id),
     inArray(P.status, PAYABLE_STATUS), eq(P.payoutStatus, "held_by_provider"), isNull(P.payoutId)));
-  return rows.filter((r) => r.p.confirmedAt).map(({ p, refunded }) => ({
-    id: p.id, provider: p.provider, providerMode: p.providerMode, currency: p.currency, description: p.description,
+  const own = rows.filter((r) => r.p.confirmedAt).map(({ p, refunded }) => ({
+    id: p.id, paymentId: p.id, provider: p.provider, providerMode: p.providerMode, currency: p.currency, description: p.description,
     owed: owedFrom({ amountMinor: p.amountMinor, beneficiaryMinor: p.beneficiaryMinor, refundedMinor: Number(refunded) }), payableAt: payableAt(p.confirmedAt!, process.env),
   }));
+  // This party's shares of payments made for several receivers at once (a squad's bonuses in one checkout).
+  const shared = await db.select({ s: SP, p: P, refunded }).from(SP).innerJoin(P, eq(P.id, SP.paymentId)).where(and(eq(SP.partyType, party.type), eq(SP.partyId, party.id),
+    eq(SP.status, "held_by_provider"), isNull(SP.payoutId), inArray(P.status, PAYABLE_STATUS)));
+  return [...own, ...shared.filter((r) => r.p.confirmedAt).map(({ s, p, refunded }) => ({
+    id: SPLIT + s.id, paymentId: p.id, provider: p.provider, providerMode: p.providerMode, currency: p.currency, description: p.description,
+    owed: owedFrom({ amountMinor: p.amountMinor, beneficiaryMinor: s.amountMinor, refundedMinor: Number(refunded) }), payableAt: payableAt(p.confirmedAt!, process.env),
+  }))];
 }
 
 export async function balanceOf(party: Party) { return balances(await payables(party)); }
@@ -98,14 +110,17 @@ export async function requestPayout(o: { party: Party; currency: string; provide
   const res = await db.transaction(async (tx) => {
     const bucket = balances(await payables(o.party, tx)).find((b) => b.provider === o.provider && b.mode === o.mode && b.currency === o.currency);
     if (!bucket || bucket.available <= 0) return { error: "Nothing is ready to pay out in this balance yet." };
-    const owed = new Map((await payables(o.party, tx)).map((x) => [x.id, x.owed]));
-    const claimed = await tx.update(P).set({ payoutId: id }).where(and(inArray(P.id, bucket.ids), isNull(P.payoutId))).returning({ id: P.id });
-    if (claimed.length !== bucket.ids.length) throw new Error("race");
+    const rows = new Map((await payables(o.party, tx)).map((x) => [x.id, x]));
+    const pIds = paymentIds(bucket.ids), sIds = splitIds(bucket.ids);
+    const claimed = pIds.length ? await tx.update(P).set({ payoutId: id }).where(and(inArray(P.id, pIds), isNull(P.payoutId))).returning({ id: P.id }) : [];
+    const claimedS = sIds.length ? await tx.update(SP).set({ payoutId: id }).where(and(inArray(SP.id, sIds), isNull(SP.payoutId))).returning({ id: SP.id }) : [];
+    if (claimed.length !== pIds.length || claimedS.length !== sIds.length) throw new Error("race");
     const reason = needsApproval({ amount: bucket.available, accountPaidBefore: Number(prev?.n ?? 0) > 0, largestEarlier: Number(prev?.max ?? 0), providerConfirmed: prov.payoutsConfirmed === true });
     await tx.insert(S.payouts).values({ id, partyType: o.party.type, partyId: o.party.id, accountId: acct.id, method: acct.method, network: acct.network, accountNumber: acct.accountNumber,
       accountName: acct.accountName, bankCode: acct.bankCode, provider: o.provider, providerMode: o.mode, currency: o.currency, amountMinor: bucket.available,
       status: reason ? "awaiting_approval" : "queued", approvalReason: reason, reference: payoutReference(id), auto: o.auto, requestedBy: o.userId });
-    await tx.insert(S.payoutItems).values(bucket.ids.map((pid) => ({ payoutId: id, paymentId: pid, amountMinor: owed.get(pid) ?? 0 })));
+    await tx.insert(S.payoutItems).values(bucket.ids.map((k) => ({ payoutId: id, paymentId: rows.get(k)!.paymentId, amountMinor: rows.get(k)?.owed ?? 0,
+      splitId: k.startsWith(SPLIT) ? k.slice(SPLIT.length) : null })));
     return { id, queued: !reason };
   }).catch((e: Error) => e.message === "race" ? { error: "Another payout took part of this balance just now. Refresh." } : Promise.reject(e));
   if ("error" in res) return { error: res.error! };
@@ -121,6 +136,7 @@ async function release(payoutId: string, status: "failed" | "cancelled", reason:
     .where(and(eq(S.payouts.id, payoutId), inArray(S.payouts.status, ["awaiting_approval", "queued", "processing"]))).returning();
   if (!done.length) return;
   await db.update(P).set({ payoutId: null }).where(eq(P.payoutId, payoutId));
+  await db.update(SP).set({ payoutId: null }).where(eq(SP.payoutId, payoutId));
   const p = done[0];
   await tell({ type: p.partyType as PartyType, id: p.partyId }, status === "failed" ? `Payout of ${formatMoney(p.amountMinor, p.currency)} failed` : `Payout of ${formatMoney(p.amountMinor, p.currency)} cancelled`, `${reason} The money is back in your balance.`);
 }
@@ -163,6 +179,12 @@ export async function checkPayout(payoutId: string) {
     const done = await tx.update(S.payouts).set({ status: "succeeded", completedAt: new Date(), feeMinor: r.feeMinor ?? null }).where(and(eq(S.payouts.id, p.id), eq(S.payouts.status, "processing"))).returning({ id: S.payouts.id });
     if (!done.length) return false;
     await tx.update(P).set({ payoutStatus: "settled" }).where(eq(P.payoutId, p.id));
+    const settled = await tx.update(SP).set({ status: "settled" }).where(eq(SP.payoutId, p.id)).returning({ paymentId: SP.paymentId });
+    // A shared payment is settled once every receiver's share has been paid out.
+    for (const pid of new Set(settled.map((x) => x.paymentId))) {
+      const [open] = await tx.select({ n: sql<number>`count(*)::int` }).from(SP).where(and(eq(SP.paymentId, pid), eq(SP.status, "held_by_provider")));
+      if (!Number(open?.n)) await tx.update(P).set({ payoutStatus: "settled" }).where(eq(P.id, pid));
+    }
     // Money left the provider balance for the party: balanced pair, like every other ledger entry.
     await tx.insert(S.billingLedger).values([
       { entryId, account: "payouts", amountMinor: p.amountMinor, currency: p.currency, memo: `Payout ${p.reference}` },
@@ -195,10 +217,15 @@ export async function cancelPayout(actorId: string, payoutId: string, reason: st
 export async function releaseUnsentFor(paymentId: string, actorId: string) {
   const db = await getDb();
   const [p] = await db.select({ payoutId: P.payoutId }).from(P).where(eq(P.id, paymentId));
-  if (!p?.payoutId) return "none" as const;
-  const [po] = await db.select().from(S.payouts).where(eq(S.payouts.id, p.payoutId));
-  if (po && (po.status === "awaiting_approval" || po.status === "queued")) { await cancelPayout(actorId, po.id, "A payment in it is being refunded."); return "released" as const; }
-  return po?.status === "processing" || po?.status === "succeeded" ? "paid_out" as const : "none" as const;
+  const shares = await db.select({ payoutId: SP.payoutId }).from(SP).where(eq(SP.paymentId, paymentId));
+  const ids = [...new Set([p?.payoutId, ...shares.map((x) => x.payoutId)].filter(Boolean) as string[])];
+  if (!ids.length) return "none" as const;
+  let out: "none" | "released" | "paid_out" = "none";
+  for (const po of await db.select().from(S.payouts).where(inArray(S.payouts.id, ids))) {
+    if (po.status === "awaiting_approval" || po.status === "queued") { await cancelPayout(actorId, po.id, "A payment in it is being refunded."); if (out === "none") out = "released"; }
+    else if (po.status === "processing" || po.status === "succeeded") out = "paid_out";
+  }
+  return out;
 }
 
 /** The scheduled run: automatic payouts for accounts that asked for them, then status checks on payouts with a provider. */

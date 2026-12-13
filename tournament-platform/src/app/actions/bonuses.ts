@@ -10,7 +10,7 @@ import { getUser } from "@/lib/auth";
 import { audit, buyerCountry, createPayment } from "@/lib/billing/server";
 import { providersFor } from "@/lib/billing/providers";
 import { parseMajor } from "@/lib/billing/rules";
-import { bonusLabel, bonusRunProblem } from "@/lib/bonuses";
+import { bonusLabel, bonusRunProblem, MAX_PLAYERS_PER_RUN } from "@/lib/bonuses";
 import { clubForTreasurer } from "@/lib/club-studio";
 import { tooMany } from "@/lib/rate";
 import type { FormState } from "./auth";
@@ -73,6 +73,33 @@ export async function payBonus(bonusId: string, _p: FormState, fd: FormData): Pr
     description: `Bonus for ${b.name}: ${b.b.reason}`, provider, baseUrl: await origin(), auditData: { bonus: b.b.id } });
   if ("error" in res) return { error: res.error };
   await db.update(S.playerBonuses).set({ paymentId: res.paymentId }).where(and(eq(S.playerBonuses.id, b.b.id), eq(S.playerBonuses.status, "awaiting_payment")));
+  redirect(res.redirect);
+}
+
+/**
+ * Pay every bonus that is waiting, in one checkout. The payment belongs to the club; when the provider confirms it,
+ * each player's share is owed to that player alone (payment_splits). Bonuses with a payment already at the provider wait.
+ */
+export async function payAllBonuses(_p: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await money();
+  if (!ctx) return { error: "Only the club's owner, an admin or the treasurer can pay bonuses." };
+  const db = await getDb();
+  const rows = await db.select({ b: S.playerBonuses, userId: S.players.userId, playerClub: S.players.clubId, pay: S.billingPayments.status }).from(S.playerBonuses)
+    .innerJoin(S.players, eq(S.players.id, S.playerBonuses.playerId)).leftJoin(S.billingPayments, eq(S.billingPayments.id, S.playerBonuses.paymentId))
+    .where(and(eq(S.playerBonuses.clubId, ctx.club.id), eq(S.playerBonuses.status, "awaiting_payment")));
+  const run = rows.filter((r) => r.pay !== "initiated" && r.userId && r.playerClub === ctx.club.id && r.b.currency === ctx.club.currency).slice(0, MAX_PLAYERS_PER_RUN);
+  if (run.length < 2) return { error: "Pay all at once needs at least two bonuses waiting. Pay a single bonus from its own row." };
+  if (await tooMany(`checkout:${ctx.user.id}`, 30, 36e5)) return { error: "Too many attempts. Please wait a few minutes." };
+  const country = await buyerCountry(str(fd, "country") || undefined);
+  const provider = (await providersFor(country || null, ctx.club.currency, { includeSandbox: isAdminEmail(ctx.user.email) })).find((p) => p.id === fd.get("provider"));
+  if (!provider) return { error: "Choose a way to pay that works for this currency." };
+  const total = run.reduce((a, r) => a + r.b.amountMinor, 0);
+  // The money is for the players; no single player is the beneficiary, so the payment names none and the shares carry them.
+  const res = await createPayment({ purpose: "player_bonus", userId: ctx.user.id, email: ctx.user.email, owner: { type: "club", id: ctx.club.id },
+    beneficiary: { type: "player", id: null }, source: { type: "bonus_run", id: null }, amountMinor: total, currency: ctx.club.currency,
+    description: `Bonuses for ${run.length} players at ${ctx.club.name}`, provider, baseUrl: await origin(), auditData: { bonuses: run.map((r) => r.b.id) } });
+  if ("error" in res) return { error: res.error };
+  await db.update(S.playerBonuses).set({ paymentId: res.paymentId }).where(and(inArray(S.playerBonuses.id, run.map((r) => r.b.id)), eq(S.playerBonuses.status, "awaiting_payment")));
   redirect(res.redirect);
 }
 

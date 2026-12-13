@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gte, ilike, inArray, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 import { getUser } from "@/lib/auth";
 import { ageOn } from "@/lib/slug";
@@ -159,13 +159,16 @@ export async function agencyShortlist(agencyId: string) {
 
 /* ------------------------------------------------------------------ transfer market */
 
-export type MarketFilter = { q?: string; position?: string; maxAge?: number; minAge?: number; country?: string; open?: boolean };
+export type MarketFilter = { q?: string; position?: string; maxAge?: number; minAge?: number; country?: string; open?: boolean; free?: boolean };
 
 /** Public-eligible players (adult or with guardian consent, not hidden), with the fields a scout filters on. */
 export async function findPlayers(f: MarketFilter, limit = 60) {
   const db = await getDb();
-  const where: SQL[] = [eq(S.players.hidden, false), eq(S.clubs.suspended, false), sql`(${S.players.dateOfBirth} <= (current_date - interval '18 years') or ${S.players.guardianConsent})`];
-  if (f.open) where.push(eq(S.players.openToOffers, true));
+  const where: SQL[] = [eq(S.players.hidden, false),
+    or(and(isNull(S.clubs.id), isNotNull(S.players.userId)), eq(S.clubs.suspended, false))!, sql`(${S.players.dateOfBirth} <= (current_date - interval '18 years') or ${S.players.guardianConsent})`];
+  // a free agent has no club to close the door: they are on the market until they join one
+  if (f.open) where.push(or(eq(S.players.openToOffers, true), isNull(S.players.clubId))!);
+  if (f.free) where.push(isNull(S.players.clubId));
   if (f.q) where.push(or(ilike(S.players.name, `%${f.q}%`), ilike(S.clubs.name, `%${f.q}%`))!);
   if (f.position) where.push(eq(S.players.position, f.position));
   if (f.country) where.push(ilike(S.clubs.country, f.country));
@@ -179,9 +182,9 @@ export async function findPlayers(f: MarketFilter, limit = 60) {
     apps: sql<number>`(select count(*)::int from match_players mp join matches m on m.id = mp.match_id where mp.player_id = ${S.players.id} and m.status <> 'disputed')`,
     followers: sql<number>`(select count(*)::int from player_follows f where f.player_id = ${S.players.id})`,
     agency: sql<string | null>`(select a.name from representations r join agencies a on a.id = r.agency_id where r.player_id = ${S.players.id} and r.status = 'active' limit 1)`,
-  }).from(S.players).innerJoin(S.clubs, eq(S.clubs.id, S.players.clubId)).where(and(...where))
+  }).from(S.players).leftJoin(S.clubs, eq(S.clubs.id, S.players.clubId)).where(and(...where))
     .orderBy(desc(S.players.openToOffers), S.players.name).limit(limit);
-  return rows.map((r) => ({ ...r, age: ageOn(r.dateOfBirth) }));
+  return rows.map((r) => ({ ...r, freeAgent: !r.clubId, clubName: r.clubName ?? "Free agent", clubSlug: r.clubSlug ?? "", accent: r.accent ?? "#3a4030", age: ageOn(r.dateOfBirth) }));
 }
 
 const offerCols = {
