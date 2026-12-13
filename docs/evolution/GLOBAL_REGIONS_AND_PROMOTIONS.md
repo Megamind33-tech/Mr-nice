@@ -10,7 +10,7 @@ GSN is a global brand. This change does two things:
   2. the CDN's IP country;
   3. the region in their browser language (for example `pt-BR` gives Brazil).
 - **Unknown country:** GSN uses international defaults, English and US dollars. It never falls back to Zambia. The payment country fallback that used to say "ZM" now follows the visitor region, so an unknown country means no country is assumed.
-- **Country data:** 64 countries across Africa, Europe, the Americas, Asia, the Middle East and Oceania. Each has its currency, its locale for date and number formats, and its national day where one is widely observed.
+- **Country data:** 66 countries across Africa, Europe, the Americas, Asia, the Middle East and Oceania. Each has its currency, its locale for date and number formats, and its national day where one is widely observed.
   - A country that isn't listed still works, with international defaults.
 - **`/region` page:** shows the current country and where it came from, with an example date and price in that format. The visitor can choose a country or go back to automatic detection. The choice is stored in an httpOnly cookie for a year.
   - Every page header shows a chip such as "KE · KES" that links to this page, and the footer links to it too.
