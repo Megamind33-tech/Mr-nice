@@ -1,0 +1,124 @@
+# GSN Wallet and GSN Coins: design
+
+Status: design only. Nothing here is built yet. Review the legal points in "Before we build" first.
+
+## Why
+- Small payments are expensive because the payment provider charges on every one, often a percentage plus a fixed amount.
+- A wallet means the provider is paid once per top-up. Spending inside GSN after that costs no provider fee.
+- That lets GSN take a small cut of in-app purchases and still be cheaper for fans than paying the provider each time.
+- It also gives GSN one place to sell everything in the ecosystem.
+
+## What a GSN Coin is
+- **Not a cryptocurrency:**
+  - no blockchain;
+  - no trading;
+  - no speculation;
+  - it cannot leave GSN as coins.
+- **A fixed price per currency.** GSN publishes a coin price for each currency, e.g. 100 coins = USD 1.00 or the ZMW equivalent set for that market.
+  - The rate is published, it never floats, and it changes only for future top-ups.
+- **Coins remember what was paid for them.** Every top-up is a "lot" that records the currency and the minor units paid.
+  - Spending draws from the oldest lots first, so GSN always knows the real money behind every coin spent.
+  - That is what allows exact payouts to sellers and exact refunds.
+- **Coins can buy anything sold inside GSN:**
+  - clips and pay-per-view;
+  - season passes;
+  - lounge access;
+  - tips and support to players;
+  - merchandise;
+  - tickets;
+  - experiences;
+  - tournament entry;
+  - subscriptions.
+- **Exceptions:**
+  - donations stay free and keep their own path;
+  - the Player Access Fund stays as it is.
+
+## Who holds what
+| Holder | Can top up | Can spend | Can cash out |
+|---|---|---|---|
+| Fan | yes | yes | no: unspent coins are refundable only under the refund rules below |
+| Player, club, seller, organisation | yes | yes | earnings only, through the existing payouts (hold, approval, provider confirms) |
+
+The split between coins that fans buy and coins that are earned is deliberate:
+- **Fan coins** are store credit for one platform (a "closed loop").
+- **Earned coins** are money owed to an earner. They are the existing `beneficiary_payable` balance, shown in coins.
+
+This keeps fan money from flowing out as cash. That flow is the main thing that turns a wallet into a regulated e-money or payments service.
+
+## How money moves (double-entry, reusing the current ledger)
+1. **Top-up:** a normal provider payment (purpose `wallet_topup`, beneficiary `gsn`), confirmed by the provider and never by the browser.
+   - Ledger lines: `provider_clearing` (debit), `provider_fees` (debit), and `wallet_liability` (credit, a new account holding what GSN owes fans in coins).
+   - Lot created: currency and minor units net of nothing, so the fan gets every coin they paid for and GSN absorbs the provider fee on the top-up. A top-up fee could be added instead; that decision is open (see "Open decisions").
+2. **Spend:** one transaction. Coins are taken from lots oldest first, and lots that are spent cannot be spent again (conditional update, as payouts already do).
+   - The purchase is recorded like any other payment, with source type and source id: `pay_method = wallet`, provider `gsn_wallet`, `provider_fee = 0`.
+   - Ledger lines:
+     - `wallet_liability` (debit);
+     - `beneficiary_payable` (credit), the seller's share;
+     - `gsn_commission` (credit), GSN's cut.
+   - It then flows through the existing hold and payouts unchanged.
+3. **Refund of a purchase:** coins go back to the fan as a new lot with the same currency and value. No provider is involved, so it is instant and costs nothing.
+4. **Refund of unspent coins:** only within the window and limits set by law and policy. It goes back through the provider, and the lot is closed.
+5. **Expiry:** none by default. Expiring coins is restricted in many places, so check locally before adding it.
+
+## GSN's cut
+- **Wallet spends:** the existing `PURPOSE_FEE` kinds apply to coin purchases exactly as to cash ones.
+- **Optionally a small wallet-only discount for the buyer**, e.g. "pay with coins, save 5%". That is affordable because no provider fee is paid on the spend.
+- **Bonuses:** about 1% with a cap, or free. Not decided; see "Open decisions".
+- **Coin bundles:** bigger bundles can include a bonus, but the bonus coins are recorded as a GSN marketing cost.
+  - Bonus coins go in their own lot with zero cash value. Sellers are still paid in full, from GSN's commission and marketing budget.
+
+## Spending protection (coins should be easy, not deceptive)
+Coins do make spending feel lighter. That is exactly why app stores, regulators and parents watch them closely. GSN should earn trust, not exploit it:
+- Every price shows its real value too, e.g. "250 coins (USD 2.50)".
+- Balances show both coins and their money value.
+- No randomised paid rewards: no loot boxes and no mystery packs.
+- Bundles are not sized to leave awkward leftovers on purpose.
+- **Limits:**
+  - users set their own daily and monthly spending limits;
+  - there are stricter defaults for players under 18;
+  - a guardian approves top-ups for minors, using the existing guardian-consent records.
+- Every top-up and spend has a receipt, and a full wallet statement can be downloaded.
+- Big spends ask for confirmation, and repeated quick spends are slowed.
+
+## App stores
+- If GSN ships native iOS or Android apps, buying coins inside those apps for digital goods generally has to use the store's own in-app purchase system, which takes a large commission.
+- Physical goods and real-world events (merch, tickets) are generally exempt.
+- Check the current store rules before launch. They change and vary by country.
+- The web version can keep using GSN's own providers.
+
+## Before we build
+- **Take legal advice in each launch country.** Stored value, e-money and payment-service rules differ.
+  - A closed-loop, non-cashable fan balance is often treated lightly.
+  - Paying earners out from a pooled balance, holding customer funds, or allowing person-to-person transfers can each need a licence or a licensed partner (e.g. an e-money institution or a bank holding the funds in a safeguarded account).
+  - Do not launch fan-to-fan transfers or a fan cash-out until that is settled.
+- **Tax:** whether VAT or sales tax is due at top-up or at spend, by country.
+- **Anti-fraud:**
+  - top-up limits per day;
+  - new accounts are held before first large spend;
+  - stolen-card top-ups are reversed from unspent lots first.
+
+## Build plan (additive migrations, in this order)
+1. **Wallet data:**
+   - schema: `wallets` (one per holder and currency), `wallet_lots` and `wallet_entries`;
+   - ledger account `wallet_liability`;
+   - purpose `wallet_topup`;
+   - pure rules (lot spending oldest first, conversion, limits) with unit tests.
+2. **Top-up:**
+   - checkout reusing `createPayment`; `applySuccess` creates the lot;
+   - wallet page with balance, statement and limits.
+3. **Pay with coins** for one product first (clip purchases), then the rest one at a time.
+   - Each purchase type gets the "pay with coins" option next to the existing providers, and the same source hooks in `applySuccess`.
+4. **Refunds:** of purchases (back to coins) and of unspent coins (back through the provider).
+5. **Admin:**
+   - total wallet liability by currency, reconciled against `provider_clearing`;
+   - freeze a wallet;
+   - reverse a fraudulent lot.
+6. **Minors and guardians:** limits, approvals.
+7. **End-to-end tests** for each step, following the existing e2e runners.
+
+## Open decisions for the owner
+- The coin price in each launch currency, and the bundle sizes.
+- Whether GSN or the fan pays the provider fee on top-ups.
+- Whether paying with coins earns a discount, and how much.
+- The GSN fee on bonuses (~1% capped, or free).
+- Which countries launch first, so legal advice can start there.
