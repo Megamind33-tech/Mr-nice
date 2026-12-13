@@ -9,7 +9,7 @@ const day = (d: Date | null) => d ? d.toISOString().slice(0, 16).replace("T", " 
 const MODE: Record<string, string> = { live: "", sandbox: " (sandbox: no real money)", test: " (test: no real money)" };
 
 /** Balance, payout account and payout history for one party. Used by clubs, players, sellers and organisations. */
-export async function PayoutPanel({ party, defaultCurrency }: { party: Party; defaultCurrency: string }) {
+export async function PayoutPanel({ party, defaultCurrency, canEditAccounts = true }: { party: Party; defaultCurrency: string; canEditAccounts?: boolean }) {
   const [bal, accts, history] = await Promise.all([balanceOf(party), accountsOf(party), payoutsOf(party)]);
   const now = new Date();
   return (
@@ -39,11 +39,12 @@ export async function PayoutPanel({ party, defaultCurrency }: { party: Party; de
           <div key={a.id} className="mb-5 border-b border-black/10 pb-5">
             <p className="font-semibold">{a.currency}: {a.method === "mobile_money" ? NETWORKS[a.network as keyof typeof NETWORKS] ?? "Mobile money" : "Bank"} {maskNumber(a.accountNumber)} · {a.accountName}</p>
             {a.usableFrom > now && <p className="text-sm text-amber-800">New or changed: usable from {day(a.usableFrom)}.</p>}
-            <WsForm action={setAutoPayout.bind(null, party.type, party.id, a.id)} submit="Save automatic payouts" saved="Saved." className="mt-3 grid gap-3">
+            {canEditAccounts && <WsForm action={setAutoPayout.bind(null, party.type, party.id, a.id)} submit="Save automatic payouts" saved="Saved." className="mt-3 grid gap-3">
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="auto" defaultChecked={a.autoPayout} className="accent-black" />Pay me automatically when my balance is ready</label>
               <WsField label={`Only when the balance is at least (${a.currency})`} name="minimum" inputMode="decimal" defaultValue={a.autoMinimumMinor ? String(a.autoMinimumMinor / minorPerMajor(a.currency)) : ""} placeholder="0" />
-            </WsForm>
+            </WsForm>}
           </div>))}
+        {!canEditAccounts ? <p className="text-sm text-black/65">{accts.length ? "" : "No payout account yet. "}Only the club&apos;s owner or an admin can add or change where the club is paid.</p> : <>
         <h3 className="mb-2 font-semibold">{accts.length ? "Change or add an account" : "Add a payout account"}</h3>
         <WsForm action={savePayoutAccount.bind(null, party.type, party.id)} submit="Save account" saved="Saved. Payouts to it start in 24 hours.">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -56,7 +57,7 @@ export async function PayoutPanel({ party, defaultCurrency }: { party: Party; de
             <WsField label="Country" name="country" maxLength={2} placeholder="ZM" />
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirm" className="accent-black" />This account belongs to us. I understand payouts to it start 24 hours after this change.</label>
-        </WsForm>
+        </WsForm></>}
       </Panel>
 
       <Panel title="Payouts" pad={false}>

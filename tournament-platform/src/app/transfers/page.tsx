@@ -17,7 +17,7 @@ export default function TransferMarket({ searchParams }: PageProps<"/transfers">
       <main className="mx-auto max-w-6xl px-5 py-10">
         <h1 className="mk-h text-5xl md:text-6xl">Transfer market</h1>
         <p className="mt-2 max-w-2xl text-black/65">Players their clubs have opened to offers. Clubs make offers here, negotiate the fee, and the player agrees before anything is final. Fees are paid between the clubs.</p>
-        <p className="mt-2 text-sm"><Link href="/register" className="underline">Register your club</Link> to make offers · <Link href="/agencies/register" className="underline">Agents and scouts</Link></p>
+        <p className="mt-2 text-sm"><Link href="/register" className="underline">Register your club</Link> to make offers · <Link href="/agencies/register" className="underline">Agents and scouts</Link> · <Link href="/transfers/find" className="underline">Find a player by ID</Link> · <Link href="/transfers/professionals" className="underline">Professionals for players</Link></p>
         <Suspense fallback={<p className="mt-8 text-black/60">Loading players...</p>}><Market searchParams={searchParams} /></Suspense>
       </main>
     </div>

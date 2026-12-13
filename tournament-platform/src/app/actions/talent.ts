@@ -30,9 +30,10 @@ const saved = (): FormState => ({ values: { saved: String(Date.now()) } });
 /* ------------------------------------------------------------------ helpers */
 
 /** The clubs the signed-in user may act for: owner, or club-wide admin/secretary staff (coaches only for growth). */
-async function clubAccess(clubId: string, opts: { coach?: boolean } = {}) {
+/** Null for a player with no club (a free agent): no club can act for them. */
+async function clubAccess(clubId: string | null, opts: { coach?: boolean } = {}) {
   const user = await getUser();
-  if (!user) return null;
+  if (!user || !clubId) return null;
   const db = await getDb();
   const [c] = await db.select({ ownerId: S.clubs.ownerId, name: S.clubs.name, currency: S.clubs.currency, suspended: S.clubs.suspended }).from(S.clubs).where(eq(S.clubs.id, clubId));
   if (!c || c.suspended) return null;
@@ -54,7 +55,8 @@ async function myClub() {
   return st ? { user, clubId: st.id } : null;
 }
 
-async function clubPeople(clubId: string) {
+async function clubPeople(clubId: string | null) {
+  if (!clubId) return [];
   const db = await getDb();
   const [o] = await db.select({ id: S.clubs.ownerId }).from(S.clubs).where(eq(S.clubs.id, clubId));
   const staff = await db.select({ id: S.clubStaff.userId }).from(S.clubStaff).where(and(eq(S.clubStaff.clubId, clubId), inArray(S.clubStaff.role, ["admin", "secretary"]), isNull(S.clubStaff.teamId)));
@@ -346,8 +348,10 @@ export async function sendTransferOffer(playerId: string, _p: FormState, fd: For
   if (!player) return fail("This player is not available.", fd);
   if (!player.openToOffers) return fail("This player's club has not opened them to offers.", fd);
   if (player.clubId === me.clubId) return fail("This is your own player.", fd);
+  if (!player.clubId) return fail("This player has no club, so there is no transfer fee to agree. Contact them or their agent directly.", fd);
+  const sellerClubId = player.clubId;
   const db = await getDb();
-  const [seller] = await db.select({ currency: S.clubs.currency, name: S.clubs.name }).from(S.clubs).where(eq(S.clubs.id, player.clubId));
+  const [seller] = await db.select({ currency: S.clubs.currency, name: S.clubs.name }).from(S.clubs).where(eq(S.clubs.id, sellerClubId));
   const [buyer] = await db.select({ name: S.clubs.name }).from(S.clubs).where(eq(S.clubs.id, me.clubId));
   const t = termsFrom(fd, seller.currency); // fees are in the selling club's currency
   if ("error" in t) return fail(t.error!, fd);
@@ -356,7 +360,7 @@ export async function sendTransferOffer(playerId: string, _p: FormState, fd: For
   let id: string;
   try {
     id = await db.transaction(async (tx) => {
-      const [o] = await tx.insert(S.transferOffers).values({ playerId, sellerClubId: player.clubId, buyerClubId: me.clubId, agencyId: rep?.agencyId ?? null, currency: seller.currency, ...t.terms, turn: "seller", expiresAt: new Date(Date.now() + OFFER_DAYS * 864e5), createdBy: me.user.id }).returning({ id: S.transferOffers.id });
+      const [o] = await tx.insert(S.transferOffers).values({ playerId, sellerClubId, buyerClubId: me.clubId, agencyId: rep?.agencyId ?? null, currency: seller.currency, ...t.terms, turn: "seller", expiresAt: new Date(Date.now() + OFFER_DAYS * 864e5), createdBy: me.user.id }).returning({ id: S.transferOffers.id });
       await tx.insert(S.transferEvents).values({ offerId: o.id, userId: me.user.id, side: "buyer", action: "offer", feeMinor: t.terms.feeMinor, note: t.terms.terms });
       return o.id;
     });
@@ -485,7 +489,7 @@ export async function recordTest(playerId: string, _p: FormState, fd: FormData):
   const problem = testProblem(test, value);
   if (problem) return fail(problem, fd);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(testedOn) || testedOn > new Date().toISOString().slice(0, 10)) return fail("Enter the test date (not in the future).", fd);
-  await db.insert(S.playerTests).values({ playerId, clubId: p.clubId, test, value, testedOn, recordedBy: ctx.user.id });
+  await db.insert(S.playerTests).values({ playerId, clubId: p.clubId!, test, value, testedOn, recordedBy: ctx.user.id });
   revalidatePath(`/dashboard/development/${playerId}`);
   return { values: { saved: String(Date.now()), test } };
 }
@@ -508,7 +512,7 @@ export async function recordAssessment(playerId: string, _p: FormState, fd: Form
   const parsed = assessmentSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return fail(parsed.error.issues[0].message, fd);
   if (parsed.data.assessedOn > new Date().toISOString().slice(0, 10)) return fail("The date cannot be in the future.", fd);
-  await db.insert(S.playerAssessments).values({ playerId, clubId: p.clubId, coachId: ctx.user.id, ...parsed.data });
+  await db.insert(S.playerAssessments).values({ playerId, clubId: p.clubId!, coachId: ctx.user.id, ...parsed.data });
   if (p.userId) await notifyUser(p.userId, { kind: "post", title: "Your coach wrote a development report", body: parsed.data.targets, href: "/player/growth" });
   revalidatePath(`/dashboard/development/${playerId}`);
   return saved();

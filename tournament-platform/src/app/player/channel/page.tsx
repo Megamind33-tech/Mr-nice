@@ -9,6 +9,9 @@ import { getUser } from "@/lib/auth";
 import { myClips, myPlayer } from "@/lib/player-studio";
 import { parsePlayerSocial, SOCIAL_SITES, type SocialSite } from "@/lib/player-rules";
 import { BRAND } from "@/lib/brand";
+import { setMyDocument } from "@/app/actions/player";
+import { WsField, WsForm, WsSelect } from "@/components/workspace/forms";
+import { ID_TYPES, type IdType } from "@/lib/player-id";
 
 export const metadata: Metadata = { title: `My channel | ${BRAND.name}` };
 const EG: Record<SocialSite, string> = { instagram: "https://instagram.com/yourname", tiktok: "https://tiktok.com/@yourname", x: "https://x.com/yourname", youtube: "https://youtube.com/@yourname", facebook: "https://facebook.com/yourname" };
@@ -33,13 +36,22 @@ export default async function ChannelPage() {
             sites={(Object.keys(SOCIAL_SITES) as SocialSite[]).map((k) => [k, SOCIAL_SITES[k][0], EG[k]])} />
         </Panel>
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
-          <Panel title="Managed by your club">
+          <Panel title={p.clubId ? "Managed by your club" : "Your status"}>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               <dt className="text-black/55">Club</dt><dd>{me.club}</dd>
               <dt className="text-black/55">Position</dt><dd>{p.position}</dd>
               <dt className="text-black/55">Shirt</dt><dd>{p.shirtNumber ?? "-"}</dd>
             </dl>
-            <p className="mt-3 text-xs text-black/55">Your club keeps your squad details, tags you in clips and sells your shirt. Ask them to change these.</p>
+            <p className="mt-3 text-xs text-black/55">{!p.clubId ? "You are a free agent on GSN. When you join a club, it manages these details. " : ""}Your club keeps your squad details, tags you in clips and sells your shirt. Ask them to change these.</p>
+          </Panel>
+          <Panel title="Identity document">
+            {p.idHash ? <p className="text-sm text-black/70">{ID_TYPES[p.idType as IdType] ?? "Document"} from {p.idCountry}, ending {p.idLast4}. Clubs and agents can find you by it, so nobody can register a second you.</p> : (
+              <WsForm action={setMyDocument} submit="Save document" saved="Saved.">
+                <p className="text-sm text-black/65">Add your national ID or passport so clubs and agents can confirm you are already on GSN. GSN keeps only a coded fingerprint and the last 4 characters.</p>
+                <WsSelect label="Document" name="idType" options={Object.entries(ID_TYPES)} />
+                <WsField label="Issued by (country)" name="idCountry" required maxLength={2} placeholder="ZM" />
+                <WsField label="Number" name="idNumber" required autoComplete="off" />
+              </WsForm>)}
           </Panel>
           <Panel title="Tips">
             <ul className="grid list-disc gap-1.5 pl-4 text-sm text-black/70">

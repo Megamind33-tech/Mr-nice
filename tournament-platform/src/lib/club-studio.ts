@@ -4,7 +4,7 @@ import { getDb, schema as S } from "@/db";
 
 export const STAFF_ROLES = {
   admin: "Admin: runs everything in the studio",
-  finance: "Finance: answers sponsorship offers",
+  finance: "Treasurer: pays player bonuses and club payouts, answers sponsorship offers; cannot change where money is paid",
   media: "Media",
   coach: "Coach",
   team_manager: "Team manager",
@@ -22,6 +22,20 @@ export async function clubForUser(userId: string) {
     .innerJoin(S.clubStaff, and(eq(S.clubStaff.clubId, S.clubs.id), eq(S.clubStaff.userId, userId), eq(S.clubStaff.role, "admin")))
     .orderBy(S.clubStaff.createdAt).limit(1);
   return staffed ? { club: staffed.club, role: "admin" as const } : null;
+}
+
+/**
+ * The club whose money this user handles: owner or admin (full), or the club-wide treasurer (finance role).
+ * Treasurers pay bonuses and request payouts but never change payout accounts: whoever moves money cannot redirect it.
+ */
+export async function clubForTreasurer(userId: string) {
+  const full = await clubForUser(userId);
+  if (full) return full;
+  const db = await getDb();
+  const [t] = await db.select({ club: S.clubs }).from(S.clubs)
+    .innerJoin(S.clubStaff, and(eq(S.clubStaff.clubId, S.clubs.id), eq(S.clubStaff.userId, userId), eq(S.clubStaff.role, "finance"), sql`${S.clubStaff.teamId} is null`))
+    .where(eq(S.clubs.suspended, false)).orderBy(S.clubStaff.createdAt).limit(1);
+  return t ? { club: t.club, role: "finance" as const } : null;
 }
 
 /** What needs attention, for the sidebar badges and the overview. */

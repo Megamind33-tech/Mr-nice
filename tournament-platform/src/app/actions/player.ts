@@ -10,6 +10,7 @@ import { getDb, schema as S } from "@/db";
 import { getUser } from "@/lib/auth";
 import { appUrl } from "@/lib/email";
 import { requireClub } from "@/lib/guard";
+import { duplicateMessage, idColumns, idFromForm } from "@/lib/player-identity";
 import type { FormState } from "./auth";
 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -22,7 +23,7 @@ export async function createClaimLink(playerId: string): Promise<{ url?: string;
   if (!p) return { error: "Player not found." };
   if (p.userId) return { error: `${p.name} has already claimed this profile.` };
   const token = randomBytes(24).toString("base64url");
-  await db.update(S.players).set({ claimTokenHash: sha(token), claimExpiresAt: new Date(Date.now() + 7 * 864e5) }).where(eq(S.players.id, p.id));
+  await db.update(S.players).set({ claimTokenHash: sha(token), claimExpiresAt: new Date(Date.now() + 7 * 864e5), inviteEmail: null }).where(eq(S.players.id, p.id));
   return { url: `${appUrl()}/claim/${token}` };
 }
 
@@ -32,9 +33,16 @@ export async function claimProfile(token: string) {
   const db = await getDb();
   const [p] = await db.select().from(S.players).where(eq(S.players.claimTokenHash, sha(token)));
   if (!p || p.userId || !p.claimExpiresAt || p.claimExpiresAt < new Date()) return;
+  // An emailed invite is for that person only: whoever else holds the link cannot take the profile.
+  if (p.inviteEmail && p.inviteEmail !== user.email.toLowerCase()) return;
   const [mine] = await db.select({ id: S.players.id }).from(S.players).where(eq(S.players.userId, user.id));
   if (mine) return;
-  await db.update(S.players).set({ userId: user.id, claimTokenHash: null, claimExpiresAt: null }).where(and(eq(S.players.id, p.id), isNull(S.players.userId)));
+  const [done] = await db.update(S.players).set({ userId: user.id, claimTokenHash: null, claimExpiresAt: null }).where(and(eq(S.players.id, p.id), isNull(S.players.userId))).returning({ id: S.players.id });
+  // A free agent added by an agency: accepting the invite is the player's consent to that agency representing them.
+  if (done && p.addedByAgencyId && !p.clubId) {
+    await db.update(S.representations).set({ status: "active", playerConsentAt: new Date() })
+      .where(and(eq(S.representations.playerId, p.id), eq(S.representations.agencyId, p.addedByAgencyId), eq(S.representations.status, "requested")));
+  }
   revalidatePath(`/players/${p.id}`);
   redirect("/me");
 }
@@ -79,5 +87,24 @@ export async function saveChannel(_p: FormState, fd: FormData): Promise<FormStat
     pinnedClipId: d.pinnedClipId || null, ...(d.photoKey ? { photoKey: d.photoKey } : {}),
   }).where(eq(S.players.id, me.id));
   revalidatePath(`/players/${me.id}`); revalidatePath("/player", "layout");
+  return { values: { saved: String(Date.now()) } };
+}
+
+/** A player who joined before documents were asked for adds their own, once. Only a club or GSN can change it after. */
+export async function setMyDocument(_p: FormState, fd: FormData): Promise<FormState> {
+  const user = await getUser();
+  if (!user) return { error: "Sign in first." };
+  const db = await getDb();
+  const [p] = await db.select({ id: S.players.id, idHash: S.players.idHash }).from(S.players).where(eq(S.players.userId, user.id));
+  if (!p) return { error: "Only players can add a document." };
+  if (p.idHash) return { error: "Your document is already recorded. Ask your club or GSN support to correct it." };
+  const doc = idFromForm(fd);
+  if ("error" in doc) return { error: doc.error };
+  if (!doc.id) return { error: "Enter your document number." };
+  const dup = await duplicateMessage(doc.id);
+  if (dup) return { error: "This document is already used by another player on GSN. Contact GSN support." };
+  try { await db.update(S.players).set(idColumns(doc.id)).where(and(eq(S.players.id, p.id), isNull(S.players.idHash))); }
+  catch { return { error: "This document is already used by another player on GSN. Contact GSN support." }; }
+  revalidatePath("/player/channel");
   return { values: { saved: String(Date.now()) } };
 }

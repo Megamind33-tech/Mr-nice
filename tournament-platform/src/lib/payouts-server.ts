@@ -5,7 +5,7 @@ import { getDb, schema as S } from "@/db";
 import { audit } from "@/lib/billing/server";
 import { formatMoney } from "@/lib/billing/rules";
 import { providerById } from "@/lib/billing/providers";
-import { clubForUser } from "@/lib/club-studio";
+import { clubForTreasurer, clubForUser } from "@/lib/club-studio";
 import { notifyUser } from "@/lib/notify";
 import { autoDue, balances, needsApproval, owedFrom, payableAt, payoutReference, type PartyType } from "@/lib/payouts";
 
@@ -17,8 +17,8 @@ const PAYABLE_STATUS = ["succeeded", "partially_refunded"];
 export async function partiesFor(userId: string) {
   const db = await getDb();
   const out: (Party & { name: string; href: string })[] = [];
-  const club = await clubForUser(userId);
-  if (club) out.push({ type: "club", id: club.club.id, name: club.club.name, href: "/dashboard/payouts" });
+  const club = await clubForTreasurer(userId);
+  if (club) out.push({ type: "club", id: club.club.id, name: club.club.name, href: club.role === "finance" ? "/treasury" : "/dashboard/payouts" });
   const [pl] = await db.select({ id: S.players.id, name: S.players.name }).from(S.players).where(eq(S.players.userId, userId));
   if (pl) out.push({ type: "player", id: pl.id, name: pl.name, href: "/me/payouts?party=player" });
   out.push({ type: "seller", id: userId, name: "Your sales", href: "/me/payouts" });
@@ -33,6 +33,12 @@ export async function canActFor(userId: string, party: Party) {
   return (await partiesFor(userId)).some((p) => p.type === party.type && p.id === party.id);
 }
 
+/** Where money is paid can be changed only by the club's owner or an admin, never by the treasurer who requests payouts. */
+export async function canChangeAccounts(userId: string, party: Party) {
+  if (party.type !== "club") return canActFor(userId, party);
+  return (await clubForUser(userId))?.club.id === party.id;
+}
+
 /** People to tell about a party's payouts. */
 async function partyPeople(party: Party) {
   const db = await getDb();
@@ -40,7 +46,7 @@ async function partyPeople(party: Party) {
   if (party.type === "player") { const [p] = await db.select({ u: S.players.userId }).from(S.players).where(eq(S.players.id, party.id)); return p?.u ? [p.u] : []; }
   if (party.type === "organization") return (await db.select({ u: S.organizationMembers.userId }).from(S.organizationMembers).where(and(eq(S.organizationMembers.organizationId, party.id), eq(S.organizationMembers.role, "admin")))).map((r) => r.u);
   const [c] = await db.select({ o: S.clubs.ownerId }).from(S.clubs).where(eq(S.clubs.id, party.id));
-  const staff = await db.select({ u: S.clubStaff.userId }).from(S.clubStaff).where(and(eq(S.clubStaff.clubId, party.id), eq(S.clubStaff.role, "admin")));
+  const staff = await db.select({ u: S.clubStaff.userId }).from(S.clubStaff).where(and(eq(S.clubStaff.clubId, party.id), inArray(S.clubStaff.role, ["admin", "finance"])));
   return [...new Set([c?.o, ...staff.map((s) => s.u)].filter(Boolean) as string[])];
 }
 const hrefFor = (party: Party) => party.type === "club" ? "/dashboard/payouts" : `/me/payouts?party=${party.type}${party.type === "organization" ? `&id=${party.id}` : ""}`;

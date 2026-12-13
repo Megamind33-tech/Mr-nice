@@ -50,7 +50,7 @@ export function AddPlayerForm() {
   return (
     <form key={JSON.stringify(v)} action={action} className="grid gap-5">
       <FormError message={state?.error} />
-      {state?.values?.added && <p role="status" className="border-l-4 border-black bg-[#c9f53b]/30 px-4 py-3 text-sm">Added {state.values.added}.</p>}
+      {state?.values?.added && <div role="status" className="border-l-4 border-black bg-[#c9f53b]/30 px-4 py-3 text-sm">Added {state.values.added}.{state.values.invited && <> We emailed their invite to {state.values.invited}. Only an account with that email can accept it. If it doesn&apos;t arrive, send them this link:<input readOnly aria-label="Invite link" value={state.values.inviteUrl} className="mt-2 block w-full border border-black/20 bg-white px-2 py-1 font-mono text-xs" /></>}</div>}
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Player name" name="name" required defaultValue={v.name} />
         <div className="grid gap-1.5">
@@ -61,7 +61,22 @@ export function AddPlayerForm() {
         </div>
         <Field label="Date of birth" name="dateOfBirth" type="date" required defaultValue={v.dateOfBirth} />
         <Field label="Shirt number" name="shirtNumber" type="number" min={0} max={99} defaultValue={v.shirtNumber} />
+        <Field label="Player's email (we send them their invite)" name="inviteEmail" type="email" defaultValue={v.inviteEmail} />
       </div>
+      <fieldset className="grid gap-3 border border-black/10 p-4">
+        <legend className="px-1 text-sm font-semibold text-black/80">Identity document</legend>
+        <p className="text-sm text-black/65">Stops the same player being registered twice. GSN keeps only a coded fingerprint and the last 4 characters, never the number.</p>
+        <div className="grid gap-5 sm:grid-cols-3">
+          <div className="grid gap-1.5">
+            <label htmlFor="f-idType" className="text-sm font-semibold text-black/80">Document</label>
+            <select id="f-idType" name="idType" defaultValue={v.idType ?? "national_id"} className="h-12 border border-black/20 bg-[#f4f5ef] px-4 text-black focus:border-black focus:outline-none">
+              <option value="national_id">National ID</option><option value="passport">Passport</option>
+            </select>
+          </div>
+          <Field label="Issued by (country)" name="idCountry" defaultValue={v.idCountry} maxLength={2} placeholder="ZM" />
+          <Field label="Number" name="idNumber" defaultValue={v.idNumber} autoComplete="off" />
+        </div>
+      </fieldset>
       <label className="flex items-start gap-3 text-sm text-black/75">
         <input type="checkbox" name="guardianConsent" defaultChecked={v.guardianConsent === "on"} className="mt-1 size-4 accent-[#00ff85]" />
         <span>For players under 18: a parent or guardian has agreed to this player&apos;s profile being shown publicly. Without this, under-18 players stay hidden from the public.</span>

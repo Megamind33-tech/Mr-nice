@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,6 +12,7 @@ import { BRAND } from "@/lib/brand";
 export const metadata: Metadata = { title: `Agency overview | ${BRAND.name}` };
 
 export default async function AgencyOverview({ params }: PageProps<"/agency/[slug]">) {
+  await connection();
   const { slug } = await params;
   const ctx = await agencyFor(slug);
   if (!ctx) notFound();

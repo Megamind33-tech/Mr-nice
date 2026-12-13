@@ -379,6 +379,13 @@
       "when": 1797139896198,
       "tag": "0053_payouts",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797143346624,
+      "tag": "0054_bonuses_identity_player_team",
+      "breakpoints": true
     }
   ]
 }

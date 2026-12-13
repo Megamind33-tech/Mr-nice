@@ -355,6 +355,11 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
     if (pay.sourceType === "commission" && pay.sourceId) {
       await tx.update(S.commissions).set({ status: "paid", paidAt: now, payoutPaymentId: pay.id }).where(and(eq(S.commissions.id, pay.sourceId), eq(S.commissions.status, "pending")));
     }
+    if (pay.sourceType === "player_bonus" && pay.sourceId) {
+      // A late confirmation after the club cancelled the bonus still pays the player: the money was taken.
+      await tx.update(S.playerBonuses).set({ status: "paid", paidAt: now, paymentId: pay.id })
+        .where(and(eq(S.playerBonuses.id, pay.sourceId), inArray(S.playerBonuses.status, ["awaiting_payment", "cancelled"])));
+    }
     if (pay.sourceType === "shop_order" && pay.sourceId) {
       // Club shop, club tickets and donations: only a still-requested order becomes paid, and it records the payment.
       const [o] = await tx.update(S.orders).set({ status: "paid", paymentId: pay.id }).where(and(eq(S.orders.id, pay.sourceId), eq(S.orders.status, "requested"))).returning();
@@ -396,6 +401,14 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
   if (result.pay.sourceType === "commission" && result.pay.sourceId) {
     const [c] = await (await getDb()).select({ u: S.players.userId, amt: S.commissions.amountMinor, cur: S.commissions.currency }).from(S.commissions).innerJoin(S.players, eq(S.players.id, S.commissions.playerId)).where(eq(S.commissions.id, result.pay.sourceId));
     if (c?.u) await notifyUser(c.u, { kind: "billing", title: `Commission paid through GSN: ${formatMoney(c.amt, c.cur)}`, href: "/player/earnings" });
+    return true;
+  }
+  if (result.pay.sourceType === "player_bonus" && result.pay.sourceId) {
+    const [b] = await (await getDb()).select({ b: S.playerBonuses, u: S.players.userId, club: S.clubs.name }).from(S.playerBonuses)
+      .innerJoin(S.players, eq(S.players.id, S.playerBonuses.playerId)).innerJoin(S.clubs, eq(S.clubs.id, S.playerBonuses.clubId)).where(eq(S.playerBonuses.id, result.pay.sourceId));
+    const amt = formatMoney(result.pay.amountMinor, result.pay.currency);
+    await notifyUser(result.pay.userId, { kind: "billing", title: `Bonus payment confirmed: ${amt}`, body: result.pay.description, href: `/billing/receipts/${result.pay.id}` });
+    if (b?.u) await notifyUser(b.u, { kind: "billing", title: `${b.club} paid you a bonus of ${amt}`, body: `${b.b.reason}. It reaches your payouts once the 14-day refund hold ends.`, href: "/me/payouts?party=player" });
     return true;
   }
   if (result.pay.sourceType === "shop_order" && result.pay.sourceId) {

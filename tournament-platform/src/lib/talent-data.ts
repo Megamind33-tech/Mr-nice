@@ -44,10 +44,12 @@ export async function playerAgency(playerId: string) {
 
 export async function agencyClients(agencyId: string) {
   const db = await getDb();
-  return db.select({ r: S.representations, player: { id: S.players.id, name: S.players.name, position: S.players.position, dateOfBirth: S.players.dateOfBirth, photoKey: S.players.photoKey, userId: S.players.userId }, club: S.clubs.name })
-    .from(S.representations).innerJoin(S.players, eq(S.players.id, S.representations.playerId)).innerJoin(S.clubs, eq(S.clubs.id, S.players.clubId))
+  const rows = await db.select({ r: S.representations, player: { id: S.players.id, name: S.players.name, position: S.players.position, dateOfBirth: S.players.dateOfBirth, photoKey: S.players.photoKey, userId: S.players.userId, inviteEmail: S.players.inviteEmail }, club: S.clubs.name })
+    .from(S.representations).innerJoin(S.players, eq(S.players.id, S.representations.playerId)).leftJoin(S.clubs, eq(S.clubs.id, S.players.clubId))
     .where(and(eq(S.representations.agencyId, agencyId), inArray(S.representations.status, ["requested", "active"])))
     .orderBy(desc(S.representations.createdAt));
+  // a free agent the agency added has no club yet
+  return rows.map((r) => ({ ...r, club: r.club ?? "Free agent", freeAgent: r.club === null }));
 }
 
 export async function playerRepresentations(playerId: string) {
@@ -71,7 +73,7 @@ export async function growthViewer(playerId: string): Promise<"player" | "club" 
   if (!p) return null;
   if (p.userId === user.id) return "player";
   if (p.ownerId === user.id) return "club";
-  const [staff] = await db.select({ u: S.clubStaff.userId }).from(S.clubStaff).where(and(eq(S.clubStaff.clubId, p.clubId), eq(S.clubStaff.userId, user.id))).limit(1);
+  const [staff] = await db.select({ u: S.clubStaff.userId }).from(S.clubStaff).where(and(eq(S.clubStaff.clubId, p.clubId!), eq(S.clubStaff.userId, user.id))).limit(1);
   if (staff) return "club";
   const [rep] = await db.select({ a: S.representations.id }).from(S.representations)
     .innerJoin(S.agencyMembers, and(eq(S.agencyMembers.agencyId, S.representations.agencyId), eq(S.agencyMembers.userId, user.id)))

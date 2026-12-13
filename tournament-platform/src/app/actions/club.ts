@@ -8,6 +8,7 @@ import { requireClub } from "@/lib/guard";
 import { SKIN_IDS } from "@/components/club-site/theme";
 import { ageOn } from "@/lib/slug";
 import { rawValues } from "@/lib/form";
+import { duplicateMessage, idColumns, idFromForm, invitePlayer } from "@/lib/player-identity";
 import type { FormState } from "./auth";
 
 const clubSchema = z.object({
@@ -56,11 +57,21 @@ export async function addPlayer(_prev: FormState, formData: FormData): Promise<F
   const guardianConsent = formData.get("guardianConsent") === "on";
   // Players under 18 without consent are saved for the club but hidden from every public page.
 
+  const doc = idFromForm(formData);
+  if ("error" in doc) return fail(doc.error);
+  const inviteEmail = String(formData.get("inviteEmail") ?? "").trim().toLowerCase();
+  if (inviteEmail && !z.email().safeParse(inviteEmail).success) return fail("Check the player's email address.");
+  if (doc.id) { const dup = await duplicateMessage(doc.id); if (dup) return fail(dup); }
+
   const db = await getDb();
-  await db.insert(schema.players).values({ clubId: club.id, name, position, shirtNumber: shirt, dateOfBirth, guardianConsent });
+  let row;
+  try {
+    [row] = await db.insert(schema.players).values({ clubId: club.id, name, position, shirtNumber: shirt, dateOfBirth, guardianConsent, ...(doc.id ? idColumns(doc.id) : {}) }).returning({ id: schema.players.id });
+  } catch { return fail("A player with this document is already registered on GSN."); } // a race on the unique index
+  const inviteUrl = inviteEmail ? await invitePlayer(row.id, inviteEmail, club.name) : null;
   revalidatePath("/dashboard");
   revalidatePath(`/clubs/${club.slug}`);
-  return { values: { added: name } };
+  return { values: { added: name, ...(inviteUrl ? { invited: inviteEmail, inviteUrl } : {}) } };
 }
 
 export async function removePlayer(playerId: string) {

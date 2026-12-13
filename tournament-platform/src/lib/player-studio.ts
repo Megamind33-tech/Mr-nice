@@ -2,12 +2,12 @@ import "server-only";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 
-/** The player profile this user has claimed, with their club. */
+/** The player profile this user has claimed, with their club. A free agent (no club) gets "No club" and USD. */
 export async function myPlayer(userId: string) {
   const db = await getDb();
   const [r] = await db.select({ p: S.players, club: S.clubs.name, clubSlug: S.clubs.slug, currency: S.clubs.currency, clubSuspended: S.clubs.suspended })
-    .from(S.players).innerJoin(S.clubs, eq(S.clubs.id, S.players.clubId)).where(eq(S.players.userId, userId));
-  return r ?? null;
+    .from(S.players).leftJoin(S.clubs, eq(S.clubs.id, S.players.clubId)).where(eq(S.players.userId, userId));
+  return r ? { ...r, club: r.club ?? "No club", clubSlug: r.clubSlug, currency: r.currency ?? "USD", clubSuspended: r.clubSuspended ?? false } : null;
 }
 
 export async function playerStats(playerId: string) {

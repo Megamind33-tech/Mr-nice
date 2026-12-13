@@ -9,7 +9,7 @@ import { audit } from "@/lib/billing/server";
 import { parseMajor } from "@/lib/billing/rules";
 import { notifyUser } from "@/lib/notify";
 import { ACCOUNT_COOLING_HOURS, accountProblem, usableFromNow, maskNumber, PARTY_TYPES, type PartyType } from "@/lib/payouts";
-import { approvePayout, canActFor, cancelPayout, checkPayout, requestPayout } from "@/lib/payouts-server";
+import { approvePayout, canActFor, canChangeAccounts, cancelPayout, checkPayout, requestPayout } from "@/lib/payouts-server";
 import { tooMany } from "@/lib/rate";
 import type { FormState } from "./auth";
 
@@ -25,7 +25,7 @@ async function actor(partyType: string, partyId: string) {
 
 export async function savePayoutAccount(partyType: string, partyId: string, _p: FormState, fd: FormData): Promise<FormState> {
   const a = await actor(partyType, partyId);
-  if (!a) return { error: "You can't change where this money is paid." };
+  if (!a || !(await canChangeAccounts(a.user.id, a.party))) return { error: "You can't change where this money is paid. Ask the club's owner or an admin." };
   if (await tooMany(`payout-acct:${a.user.id}`, 10, 3600_000)) return { error: "Too many changes. Try again in an hour." };
   const currency = str(fd, "currency").toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) return { error: "Enter the currency code, for example ZMW." };
@@ -48,7 +48,7 @@ export async function savePayoutAccount(partyType: string, partyId: string, _p: 
 
 export async function setAutoPayout(partyType: string, partyId: string, accountId: string, _p: FormState, fd: FormData): Promise<FormState> {
   const a = await actor(partyType, partyId);
-  if (!a) return { error: "You can't change this." };
+  if (!a || !(await canChangeAccounts(a.user.id, a.party))) return { error: "Only the club's owner or an admin can change automatic payouts." };
   const db = await getDb();
   const [acct] = await db.select().from(S.payoutAccounts).where(and(eq(S.payoutAccounts.id, accountId), eq(S.payoutAccounts.partyId, a.party.id), eq(S.payoutAccounts.active, true)));
   if (!acct) return { error: "This account was replaced. Refresh." };

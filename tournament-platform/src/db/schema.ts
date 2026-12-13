@@ -59,7 +59,7 @@ export const clubs = pgTable("clubs", {
 
 export const players = pgTable("players", {
   id: uuid("id").primaryKey().defaultRandom(),
-  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").references(() => clubs.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   position: text("position").notNull(),
   shirtNumber: integer("shirt_number"),
@@ -85,8 +85,24 @@ export const players = pgTable("players", {
   claimExpiresAt: timestamp("claim_expires_at"),
   /** Hidden by a platform admin after a report. */
   hidden: boolean("hidden").notNull().default(false),
+  /**
+   * Identity document (0054). Only a keyed hash (HMAC-SHA256 of country + the number, letters and digits only) and the
+   * last 4 characters are kept, never the number itself. One player per document: the unique index stops duplicates.
+   */
+  idHash: text("id_hash"),
+  idLast4: text("id_last4"),
+  idCountry: text("id_country"),
+  idType: text("id_type"), // national_id | passport
+  /** The agency that added this player to GSN when they have no club (a free agent). */
+  addedByAgencyId: uuid("added_by_agency_id").references((): AnyPgColumn => agencies.id, { onDelete: "set null" }),
+  /** Where the invite to claim the profile was sent. The token itself is claimTokenHash. */
+  inviteEmail: text("invite_email"),
+  invitedAt: timestamp("invited_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (t) => [
+  uniqueIndex("players_id_hash_idx").on(t.idHash).where(sql`${t.idHash} is not null`),
+  check("players_id_type_chk", sql`${t.idType} is null or ${t.idType} in ('national_id','passport')`),
+]);
 
 export const matches = pgTable("matches", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -1305,7 +1321,7 @@ export const billingPayments = pgTable("billing_payments", {
   payoutId: uuid("payout_id"),
 }, (t) => [
   check("billing_payments_status_chk", sql`${t.status} in ('initiated','succeeded','failed','refunded','partially_refunded','abandoned')`),
-  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience','access_fund','media','commission')`),
+  check("billing_payments_purpose_chk", sql`${t.purpose} in ('subscription','team_registration','tournament_registration','ticket','merchandise','equipment','sponsorship','donation','platform_service','marketplace','experience','access_fund','media','commission','player_bonus')`),
   check("billing_payments_payout_chk", sql`${t.payoutStatus} in ('not_applicable','pending','held_by_provider','settled')`),
   check("billing_payments_split_chk", sql`${t.commissionMinor} >= 0 and (${t.providerFeeMinor} is null or ${t.providerFeeMinor} >= 0)`),
   index("billing_payments_status_idx").on(t.status, t.createdAt),
@@ -2347,3 +2363,84 @@ export const payoutItems = pgTable("payout_items", {
   paymentId: uuid("payment_id").notNull().references(() => billingPayments.id, { onDelete: "restrict" }),
   amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
 }, (t) => [primaryKey({ columns: [t.payoutId, t.paymentId] })]);
+
+
+/* ------------------------------------------------------------------ 0054: bonuses, the player's own team, professionals */
+
+/**
+ * A bonus a club pays one of its players through GSN. awaiting_payment → paid (a provider-confirmed payment whose
+ * beneficiary is the player, so it reaches the player's payout balance) | cancelled. Never marked paid by the browser.
+ */
+export const playerBonuses = pgTable("player_bonuses", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+  currency: text("currency").notNull(),
+  reason: text("reason").notNull(),
+  matchId: uuid("match_id").references(() => matches.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("awaiting_payment"),
+  paymentId: uuid("payment_id"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  paidAt: timestamp("paid_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("player_bonuses_club_idx").on(t.clubId, t.createdAt),
+  index("player_bonuses_player_idx").on(t.playerId),
+  check("player_bonuses_amount_chk", sql`${t.amountMinor} > 0`),
+  check("player_bonuses_status_chk", sql`${t.status} in ('awaiting_payment','paid','cancelled')`),
+]);
+
+/**
+ * People who offer their services to players and clubs: nutritionists, social media managers, finance managers and
+ * others. Listed in the professional directory of the transfer market, which is separate from the fans' marketplace.
+ */
+export const professionals = pgTable("professionals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  role: text("role").notNull(),
+  headline: text("headline").notNull(),
+  about: text("about"),
+  qualifications: text("qualifications"),
+  country: text("country"),
+  city: text("city"),
+  rateMinor: bigint("rate_minor", { mode: "number" }),
+  currency: text("currency"),
+  rateUnit: text("rate_unit"), // month | session | hour | ask
+  available: boolean("available").notNull().default(true),
+  /** Checked by GSN (documents seen). Shown as a badge; never claimed by the professional. */
+  verified: boolean("verified").notNull().default(false),
+  hidden: boolean("hidden").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("professionals_role_idx").on(t.role, t.available)]);
+
+/**
+ * A player's own team: management, relatives and hired professionals. invited → active | declined; active → ended.
+ * canChannel lets them edit the player's channel; canMoney lets them see earnings and request payouts to the
+ * player's own saved account. Changing where money is paid stays with the player alone.
+ */
+export const playerTeamMembers = pgTable("player_team_members", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  professionalId: uuid("professional_id").references(() => professionals.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  role: text("role").notNull(),
+  relation: text("relation").notNull(), // relative | hired
+  canChannel: boolean("can_channel").notNull().default(false),
+  canMoney: boolean("can_money").notNull().default(false),
+  note: text("note"),
+  tokenHash: text("token_hash"),
+  status: text("status").notNull().default("invited"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  answeredAt: timestamp("answered_at"),
+  endedAt: timestamp("ended_at"),
+}, (t) => [
+  index("player_team_player_idx").on(t.playerId, t.status),
+  index("player_team_user_idx").on(t.userId),
+  uniqueIndex("player_team_one_open_idx").on(t.playerId, t.email, t.role).where(sql`${t.status} in ('invited','active')`),
+  check("player_team_relation_chk", sql`${t.relation} in ('relative','hired')`),
+  check("player_team_status_chk", sql`${t.status} in ('invited','active','declined','ended')`),
+]);

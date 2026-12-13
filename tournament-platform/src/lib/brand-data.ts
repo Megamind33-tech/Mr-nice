@@ -26,15 +26,19 @@ export async function myWorkspaces(userId: string): Promise<Workspace[]> {
     db.select({ name: S.brands.name, slug: S.brands.slug }).from(S.brands).innerJoin(S.brandMembers, eq(S.brandMembers.brandId, S.brands.id)).where(eq(S.brandMembers.userId, userId)),
     db.selectDistinct({ name: S.organizations.name, slug: S.organizations.slug }).from(S.organizations).innerJoin(S.organizationMembers, eq(S.organizationMembers.organizationId, S.organizations.id)).where(eq(S.organizationMembers.userId, userId)),
     db.select({ name: S.clubs.name, slug: S.clubs.slug }).from(S.clubs).where(eq(S.clubs.ownerId, userId)),
-    db.selectDistinct({ name: S.clubs.name, slug: S.clubs.slug }).from(S.clubs).innerJoin(S.clubStaff, eq(S.clubStaff.clubId, S.clubs.id)).where(eq(S.clubStaff.userId, userId)),
+    db.selectDistinct({ name: S.clubs.name, slug: S.clubs.slug, role: S.clubStaff.role }).from(S.clubs).innerJoin(S.clubStaff, eq(S.clubStaff.clubId, S.clubs.id)).where(eq(S.clubStaff.userId, userId)),
     db.select({ name: S.players.name, id: S.players.id }).from(S.players).where(eq(S.players.userId, userId)),
   ]);
-  const clubs = [...new Map([...owned, ...staffed].map((c) => [c.slug, c])).values()];
+  // A treasurer (finance role, and nothing more) works from the treasurer's desk, not the club studio.
+  const onlyFinance = new Set(staffed.filter((c) => c.role === "finance").map((c) => c.slug).filter((slug) => !owned.some((o) => o.slug === slug) && !staffed.some((o) => o.slug === slug && o.role !== "finance")));
+  const clubs = [...new Map([...owned, ...staffed].filter((c) => !onlyFinance.has(c.slug)).map((c) => [c.slug, { name: c.name, slug: c.slug }])).values()];
+  const treasuries = [...new Map(staffed.filter((c) => onlyFinance.has(c.slug)).map((c) => [c.slug, c])).values()];
   return [
     ...agencies.map((a) => ({ kind: "agency" as const, name: a.name, href: `/agency/${a.slug}`, sub: a.kind === "scout" ? "Scouting" : a.kind === "agent" ? "Agent" : "Agent and scout" })),
     ...brands.map((b) => ({ kind: "brand" as const, name: b.name, href: `/brand/${b.slug}`, sub: "Sponsor" })),
     ...orgs.map((o) => ({ kind: "org" as const, name: o.name, href: `/org/${o.slug}`, sub: "Association" })),
     ...clubs.map((c) => ({ kind: "club" as const, name: c.name, href: "/dashboard", sub: "Club" })),
+    ...treasuries.map((c) => ({ kind: "club" as const, name: c.name, href: "/treasury", sub: "Treasurer" })),
     ...player.map((p) => ({ kind: "player" as const, name: p.name, href: "/player", sub: "Player" })),
     { kind: "fan", name: "My home", href: "/me", sub: "Fan" },
   ];
