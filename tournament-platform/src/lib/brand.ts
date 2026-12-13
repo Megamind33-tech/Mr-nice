@@ -21,5 +21,7 @@ export const LEGAL = {
   governingLaw: null as string | null,
   contactEmail: `support@${BRAND.domain}`,
   privacyEmail: `privacy@${BRAND.domain}`,
+  /** Where clubs, leagues, federations and sponsors reach the partnerships team. The mailbox must exist on the domain. */
+  partnershipsEmail: `partnerships@${BRAND.domain}`,
   updated: "13 December 2026",
 };

@@ -154,7 +154,7 @@ export function MkFooter() {
   return (
     <footer className="mk bg-black text-white">
       <div className="mx-auto grid max-w-[90rem] gap-10 px-5 py-16 sm:grid-cols-2 lg:grid-cols-5">
-        <div><MkLogo /><p className="mt-4 max-w-xs text-sm text-white/55">Free websites, a video-backed player market, live streaming and competitions for clubs in every sport.</p></div>
+        <div><MkLogo /><p className="mt-4 max-w-xs text-sm text-white/55">The digital network for clubs, leagues and federations in every sport: websites, fan revenue, live streams, sponsorship and payouts.</p></div>
         {COLS.map(([h, items]) => (
           <div key={h}><h3 className="text-sm font-semibold text-[#c9f53b]">{h}</h3>
             <ul className="mt-3 text-sm text-white/70">{items.map(([n, l]) => <li key={n}><Link href={l} className="inline-flex min-h-9 items-center hover:text-white">{n}</Link></li>)}</ul></div>

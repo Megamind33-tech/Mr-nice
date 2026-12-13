@@ -1,29 +1,23 @@
-import { Suspense } from "react";
-import { connection } from "next/server";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, Lock, Radio, ShieldCheck, Users } from "lucide-react";
-import { sql } from "drizzle-orm";
-import { getDb, schema as S } from "@/db";
-import { BRAND } from "@/lib/brand";
-import { PlayerTile } from "@/components/player-tile";
-import { getLeaderboard } from "@/lib/data";
-import { getLiveFeed, money } from "@/lib/site-data";
-import { currentEdition } from "@/lib/awards-server";
-import { STAGE_LABEL } from "@/lib/awards";
+import { ArrowRight } from "lucide-react";
+import { BRAND, LEGAL } from "@/lib/brand";
 import { MkHeader, MkFooter } from "@/components/marketing";
-import { Doors } from "@/components/doors";
 import { FieldPattern } from "@/components/field-pattern";
 
-import team from "../../public/img/team.jpg";
-import girl from "../../public/img/girl-ball.jpg";
+import stands from "../../public/img/scene/stands.jpg";
 import stadium from "../../public/img/scene/match-eswatini.jpg";
 import netball from "../../public/img/sports/netball.jpg";
 import basketball from "../../public/img/sports/basketball.jpg";
 import rugby from "../../public/img/sports/rugby.jpg";
 import volleyball from "../../public/img/sports/volleyball.jpg";
 
-/** The sports GSN runs competitions for today (see SPORT_PROFILES). Only these are named, so nothing is promised that isn't built. */
+/**
+ * The home page speaks to rights holders first: professional clubs, leagues, federations and their sponsors.
+ * Fans, players and grassroots clubs have their own pages (/for/*, /join), linked from here and the footer.
+ * Nothing on this page is a figure or a partner that doesn't exist.
+ */
+
 const SPORTS = [
   { name: "Football", img: stadium, pos: "50% 40%" },
   { name: "Netball", img: netball, pos: "50% 35%" },
@@ -31,271 +25,134 @@ const SPORTS = [
   { name: "Rugby", img: rugby, pos: "50% 50%" },
   { name: "Volleyball", img: volleyball, pos: "50% 30%" },
 ] as const;
-import stands from "../../public/img/scene/fan-shirt.jpg";
 
+const TALK = `mailto:${LEGAL.partnershipsEmail}?subject=${encodeURIComponent(`Partnership enquiry: ${BRAND.name}`)}`;
 
-/**
- * The home page has one job: turn a visitor into a member of the network. Everyone picks the door that fits them
- * and joins free in one step. Every number shown is live; nothing is a placeholder.
- */
-
+/** What GSN runs for a club, league or federation. Each line is a feature that is built and live. */
+const RUNS = [
+  ["Your digital home", "A full club or competition website on your own domain, in your colours, with news, squads, fixtures and results kept up to date from the match sheet."],
+  ["Direct revenue from fans", "Official shop and replica kits, ticketing with gate scanning, paid memberships, donations and campaigns. Fans pay you, not a marketplace."],
+  ["Live and on demand", "Stream your matches, sell match passes, and keep a library of highlights. Guests get a preview; your members get the full game."],
+  ["Sponsorship you can sell", "Inventory across competitions, clubs and players, agreements in writing, money held and released on proof, and reports partners can read."],
+  ["Competitions and officiating", "Seasons, leagues and cups in any sport, with fixtures, appointed officials and official results that feed club and player ratings."],
+  ["Money under control", "Payments count only when the provider confirms them. Treasurer roles, approvals and payouts to your accounts, in the currencies your fans use."],
+] as const;
 
 export default function Home() {
   return (
-    <main className="mk lp bg-white text-black">
+    <main className="mk lp bg-[#f2efe8] text-[#0d0f14]">
       <MkHeader />
 
-      {/* HERO: every sport on one network, over slow-moving field markings */}
-      <section className="relative isolate overflow-hidden bg-[#06101f] text-white">
+      {/* HERO: full-bleed stadium, field markings drifting over it */}
+      <section className="relative isolate flex min-h-[calc(100svh-4rem)] items-end overflow-hidden bg-[#06101f] text-white">
+        <Image src={stands} alt="" fill priority sizes="100vw" className="-z-30 object-cover object-[50%_35%]" />
+        <div className="absolute inset-0 -z-20 bg-[linear-gradient(180deg,rgba(6,16,31,.55)_0%,rgba(6,16,31,.7)_45%,rgba(6,16,31,.96)_100%)]" />
         <FieldPattern />
-        <div className="mx-auto grid max-w-[90rem] items-center gap-12 px-5 pb-16 pt-16 md:pt-24 lg:grid-cols-[1.1fr_1fr] lg:pb-24">
-          <div>
-            <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium text-white/60" aria-label="Sports on GSN">{SPORTS.map((x) => <span key={x.name}>{x.name}</span>)}</p>
-            <h1 className="mk-h mt-8 text-[3.25rem] sm:text-7xl md:text-[6rem]">Every sport.<br />One network.</h1>
-            <p className="mt-7 max-w-xl text-lg text-white/75 md:text-xl">{BRAND.fullName} gives clubs, leagues and associations their website, shop, tickets, live streams, memberships and payouts in one place, and gives their fans, players and partners a home.</p>
-            <div className="mt-10 flex flex-wrap gap-3">
-              <Link href="/register" className="inline-flex min-h-14 items-center gap-3 bg-[#c9f53b] px-8 text-lg font-semibold text-black hover:bg-white">Put your club on {BRAND.name}, free <ArrowRight className="size-5" aria-hidden /></Link>
-              <Link href="/for/brands" className="inline-flex min-h-14 items-center gap-2 border border-white/40 px-7 text-lg font-medium hover:border-white hover:bg-white/10">Partner with {BRAND.name}</Link>
-            </div>
-            <p className="mt-5 text-sm text-white/55">No card needed. <Link href="/signup?next=/me" className="font-semibold text-white underline">Join as a fan</Link> or <Link href="/organisers/register" className="font-semibold text-white underline">register a league</Link>.</p>
-            <Suspense fallback={<div className="mt-10 h-16" />}><Pulse /></Suspense>
+        <div className="mx-auto w-full max-w-[90rem] px-5 pb-16 pt-32 md:pb-24">
+          <p className="text-sm font-medium text-white/70">For clubs, leagues, federations and their partners</p>
+          <h1 className="mk-h mt-6 max-w-5xl text-[3.25rem] sm:text-7xl md:text-[6.5rem]">The network behind the game.</h1>
+          <p className="mt-8 max-w-2xl text-lg text-white/80 md:text-xl">{BRAND.fullName} runs the digital side of a club or competition in one place: your website, fan revenue, live streams, sponsorship and payouts, across every sport.</p>
+          <div className="mt-11 flex flex-wrap items-center gap-4">
+            <a href={TALK} className="inline-flex min-h-14 items-center gap-3 bg-white px-8 text-lg font-semibold text-[#06101f] hover:bg-[#c9f53b]">Talk to our partnerships team <ArrowRight className="size-5" aria-hidden /></a>
+            <Link href="/clubs/kafue-river-fc" className="inline-flex min-h-14 items-center border border-white/50 px-7 text-lg font-medium hover:border-white hover:bg-white/10">See an example club</Link>
           </div>
-          <ul className="grid h-[26rem] grid-cols-6 grid-rows-2 gap-[2px] sm:h-[34rem]" aria-label="Sports on the network">
-            {SPORTS.map((x, i) => (
-              <li key={x.name} className={`relative overflow-hidden ${["col-span-4","col-span-2","col-span-2","col-span-2","col-span-2"][i]}`}>
-                <Image src={x.img} alt={`${x.name} on ${BRAND.name}`} fill priority={i < 2} sizes="(min-width:1024px) 30vw, 60vw" className="object-cover" style={{ objectPosition: x.pos }} />
-                <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-3 pt-10 text-sm font-semibold">{x.name}</span>
-              </li>))}
-          </ul>
         </div>
       </section>
 
       {/* STATEMENT */}
-      <section className="bg-[#f2efe8]">
-        <div className="mx-auto max-w-[90rem] px-5 py-20 md:py-28">
-          <p className="mk-h max-w-5xl text-4xl md:text-6xl">Sport is how a town finds its voice. {BRAND.name} gives every club, league and player a stage to match, and every partner a clear view of what their support did.</p>
+      <section className="mx-auto max-w-[90rem] px-5 py-24 md:py-36">
+        <p className="mk-h max-w-5xl text-4xl md:text-6xl">Your fans already follow you everywhere. {BRAND.name} turns that following into members, revenue and partners you own, without handing the relationship to someone else&apos;s platform.</p>
+      </section>
+
+      {/* WHAT GSN RUNS */}
+      <section className="mx-auto grid max-w-[90rem] gap-12 px-5 pb-24 md:pb-36 lg:grid-cols-[1fr_2fr]">
+        <h2 className="mk-h text-4xl md:text-5xl lg:sticky lg:top-24 lg:self-start">What {BRAND.name} runs for you</h2>
+        <dl>
+          {RUNS.map(([t, b]) => (
+            <div key={t} className="grid gap-3 border-t border-black/15 py-8 md:grid-cols-[16rem_1fr] md:gap-10">
+              <dt className="mk-h text-2xl md:text-3xl">{t}</dt><dd className="text-lg text-black/65">{b}</dd>
+            </div>))}
+        </dl>
+      </section>
+
+      {/* EVERY SPORT */}
+      <section aria-labelledby="sports" className="bg-[#06101f] text-white">
+        <div className="mx-auto max-w-[90rem] px-5 pb-12 pt-24">
+          <h2 id="sports" className="mk-h max-w-3xl text-4xl md:text-6xl">One platform for every sport you run.</h2>
+          <p className="mt-6 max-w-xl text-lg text-white/70">Each sport keeps its own rules, match sheets and positions, so a federation can run all of its codes in one place.</p>
         </div>
+        <ul className="grid grid-cols-2 md:grid-cols-5">
+          {SPORTS.map((x, i) => (
+            <li key={x.name} className={`relative aspect-[3/4] ${i === 0 ? "col-span-2 aspect-[16/9] md:col-span-1 md:aspect-[3/4]" : ""}`}>
+              <Image src={x.img} alt={`${x.name} on ${BRAND.name}`} fill sizes="(min-width:768px) 20vw, 50vw" className="object-cover" style={{ objectPosition: x.pos }} />
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-5 pt-16 mk-h text-2xl">{x.name}</span>
+            </li>))}
+        </ul>
       </section>
 
-      {/* THE DOORS */}
-      <section id="join" className="mx-auto max-w-[90rem] scroll-mt-20 px-5 py-20">
-        <h2 className="mk-h text-4xl md:text-5xl">Who are you on {BRAND.name}?</h2>
-        <Doors />
-        <p className="mt-6 text-sm text-black/50">Already a member? <Link href="/login" className="font-semibold text-black underline">Sign in</Link></p>
-      </section>
-
-      <Suspense fallback={null}><AwardsBand /></Suspense>
-      <Suspense fallback={null}><LiveNow /></Suspense>
-
-      {/* PARTNERS: the sponsorship offer */}
-      <section id="partners" className="bg-[#06101f] text-white">
-        <div className="mx-auto grid max-w-[90rem] gap-14 px-5 py-20 md:py-28 lg:grid-cols-[1fr_1.2fr]">
-          <div>
-            <h2 className="mk-h text-5xl md:text-7xl">Put your name behind the game.</h2>
-            <p className="mt-7 max-w-md text-lg text-white/70">Back clubs, players and competitions across every sport on {BRAND.name}. Agree terms in writing, and follow the proof of every activation as it comes in.</p>
-            <div className="mt-10 flex flex-wrap gap-3">
-              <Link href="/brands/register" className="inline-flex min-h-14 items-center gap-3 bg-[#c9f53b] px-8 text-lg font-semibold text-black hover:bg-white">Partner with {BRAND.name} <ArrowRight className="size-5" aria-hidden /></Link>
-              <Link href="/for/brands" className="inline-flex min-h-14 items-center px-2 text-lg font-medium underline underline-offset-4">How sponsorship works</Link>
-            </div>
-          </div>
-          <dl className="self-end">
-            {[
-              ["Competitions", "Sponsor a league, cup or tournament and appear across its fixtures, tables and results."],
-              ["Clubs", "Back a club's kit, ground or season, in any sport, with terms agreed in writing."],
-              ["Players", "Support players with their consent. Under-18s are only approached through their guardians."],
-              ["Campaigns", "Money is held and released when the club shows the work was done."],
-              ["Reports", "See every activation, what it reached and what your money paid for."],
-            ].map(([t, b]) => (
-              <div key={t} className="grid gap-2 border-t border-white/15 py-6 md:grid-cols-[12rem_1fr]">
-                <dt className="mk-h text-2xl">{t}</dt><dd className="text-white/65">{b}</dd>
-              </div>))}
-          </dl>
-        </div>
-      </section>
-
-      {/* REPLICA KITS */}
-      <section id="shop" className="mx-auto grid max-w-[90rem] items-center gap-12 px-5 py-20 md:py-28 lg:grid-cols-[1fr_1.1fr]">
+      {/* PARTNERS */}
+      <section id="partners" className="mx-auto grid max-w-[90rem] gap-14 px-5 py-24 md:py-36 lg:grid-cols-[1fr_1.2fr]">
         <div>
-          <h2 className="mk-h text-5xl md:text-6xl">Wear the real shirt</h2>
-          <p className="mt-6 max-w-lg text-lg text-black/65">Official replica kits for every sport, sold by the clubs themselves in their own shops on {BRAND.name}. Every shirt you buy pays the club, and a player&apos;s own shirt pays the player too.</p>
-          <Link href="/clubs" className="mt-10 inline-flex min-h-14 items-center gap-3 bg-black px-7 text-lg font-semibold text-white hover:bg-[#c9f53b] hover:text-black">Find your club&apos;s shop <ArrowRight className="size-5" aria-hidden /></Link>
-        </div>
-        <Suspense fallback={<div className="aspect-[4/3]" />}><Kits /></Suspense>
-      </section>
-
-      {/* FANS */}
-      <section id="fans" className="border-t border-black/10">
-        <div className="mx-auto grid max-w-[90rem] gap-12 px-5 py-20 md:py-28 lg:grid-cols-2">
-          <div>
-            <h2 className="mk-h text-5xl md:text-6xl">Fans at the top of the game</h2>
-            <p className="mt-6 max-w-lg text-lg text-black/65">Clubs survive when their fans stand behind them. On {BRAND.name} you don&apos;t just watch: you belong, you decide and you see where your money goes.</p>
-            <Link href="/signup?next=/me" className="mt-10 inline-flex min-h-14 items-center gap-3 bg-black px-7 text-lg font-semibold text-white hover:bg-[#c9f53b] hover:text-black">Join as a fan, free <ArrowRight className="size-5" aria-hidden /></Link>
-          </div>
-          <dl>
-            {[
-              ["Join your club's Stand", "Get a member number that's yours for good. The first members are listed as founders."],
-              ["Vote on what fans decide", "Kits, songs, the club's charity, which project to fund next. Never who plays: that stays with the coaches."],
-              ["The GSN Awards", "Nominate and vote for players, clubs and moments of the year, chosen by fans with a jury."],
-              ["Pay with Grands", "Top up once, then pay for clips, passes and support with no payment fee and 5% off."],
-            ].map(([t, b]) => (
-              <div key={t} className="border-t border-black/10 py-6"><dt className="text-xl font-semibold">{t}</dt><dd className="mt-2 text-black/60">{b}</dd></div>))}
-          </dl>
-        </div>
-      </section>
-
-      {/* PLAYERS */}
-      <section id="players" className="mx-auto grid max-w-[90rem] items-center gap-12 px-5 pb-20 lg:grid-cols-2 lg:gap-16">
-        <div className="relative aspect-[4/3] overflow-hidden"><Image src={girl} alt="A young player" fill sizes="(min-width:1024px) 45vw, 100vw" className="object-cover object-[50%_35%]" /></div>
-        <div>
-          <h2 className="mk-h text-5xl md:text-6xl">Get seen. Get signed. Get paid.</h2>
-          <p className="mt-6 max-w-lg text-lg text-black/65">Claim your profile, post your clips and let results with video do the talking. Clubs find you, fans follow you, and bonuses reach you directly.</p>
-          <ul className="mt-8 max-w-xl text-[15px]">
-            {["A profile and channel, ranked by confirmed results", "Clubs approach free agents directly, with your consent", "Bonuses and fan support paid out to you", "Under-18s stay protected: guardian consent before anything goes public"].map((x) => <li key={x} className="flex gap-3 border-t border-black/10 py-3"><BadgeCheck className="mt-0.5 size-5 shrink-0" aria-hidden />{x}</li>)}
-          </ul>
-          <Link href="/signup?next=/player" className="mt-10 inline-flex min-h-14 items-center gap-3 bg-black px-7 text-lg font-semibold text-white hover:bg-[#c9f53b] hover:text-black">Join as a player <ArrowRight className="size-5" aria-hidden /></Link>
-        </div>
-      </section>
-
-      <Suspense fallback={null}><TopPlayers /></Suspense>
-
-      {/* CLUBS */}
-      <section id="clubs" className="mx-auto grid max-w-[90rem] items-center gap-12 px-5 py-20 md:py-28 lg:grid-cols-2 lg:gap-16">
-        <div>
-          <h2 className="mk-h text-5xl md:text-6xl">Your club, funded by its fans</h2>
-          <p className="mt-6 max-w-lg text-lg text-black/65">Register and your club website is live straight away. Sell kits and tickets, run memberships and campaigns, stream matches, and get paid out through {BRAND.name}.</p>
-          <ul className="mt-8 max-w-xl text-[15px]">
-            {["Free website with shop, tickets and donations", "The Stand: memberships, founders' wall and members' votes", "Campaigns where money is released on proof", "Squad, results, live matches and payouts in one place"].map((x) => <li key={x} className="flex gap-3 border-t border-black/10 py-3"><BadgeCheck className="mt-0.5 size-5 shrink-0" aria-hidden />{x}</li>)}
-          </ul>
+          <h2 className="mk-h text-5xl md:text-7xl">Sponsorship that shows its work.</h2>
+          <p className="mt-7 max-w-md text-lg text-black/65">Partners back competitions, clubs and players with terms agreed in writing, and follow the proof of every activation as it comes in. Clubs and leagues get inventory they can sell and reports that renew deals.</p>
           <div className="mt-10 flex flex-wrap items-center gap-5">
-            <Link href="/register" className="inline-flex min-h-14 items-center gap-3 bg-[#c9f53b] px-7 text-lg font-semibold text-black hover:bg-black hover:text-white">Register your club free <ArrowRight className="size-5" aria-hidden /></Link>
-            <Link href="/clubs" className="font-semibold underline underline-offset-4">See example clubs</Link>
+            <Link href="/brands/register" className="inline-flex min-h-14 items-center gap-3 bg-[#0d0f14] px-8 text-lg font-semibold text-white hover:bg-[#06101f]">Become a partner <ArrowRight className="size-5" aria-hidden /></Link>
+            <Link href="/for/brands" className="text-lg font-medium underline underline-offset-4">How sponsorship works</Link>
           </div>
         </div>
-        <div className="relative aspect-[4/3] overflow-hidden"><Image src={team} alt="A team posing on their pitch" fill sizes="(min-width:1024px) 45vw, 100vw" className="object-cover object-[50%_40%]" /></div>
+        <dl className="self-end">
+          {[
+            ["Competitions", "Naming and presenting rights across a league, cup or tournament's fixtures, tables and results."],
+            ["Clubs", "Kit, ground and season partnerships, in any sport."],
+            ["Players", "Support with the player's consent. Under-18s are approached only through their guardians."],
+            ["Proof and reports", "Money is held and released when the work is shown. Partners see what every activation reached."],
+          ].map(([t, b]) => (
+            <div key={t} className="grid gap-2 border-t border-black/15 py-6 md:grid-cols-[12rem_1fr]"><dt className="mk-h text-2xl">{t}</dt><dd className="text-black/65">{b}</dd></div>))}
+        </dl>
       </section>
 
-      {/* MEMBERS ONLY, ORGANISERS */}
-      <section className="mx-auto max-w-[90rem] px-5 pb-20">
-        {[
-          { t: "The marketplace", b: "Buy and sell boots and kit, book coaches, physios, video analysts and kit makers. Clubs on GSN get member discounts.", href: "/signup?next=/market", cta: "Join free to open it", tag: true },
-          { t: "The transfer market", b: "Clubs make offers and counter-offers in the open, and nothing moves without the player saying yes. Free agents are listed for clubs to find.", href: "/signup?next=/transfers", cta: "Join free to open it", tag: true },
-          { t: "Leagues and associations", b: "Seasons, leagues and cups with fixtures, officials and official results that feed club and player ratings.", href: "/organisers/register", cta: "Register as an organiser", tag: false },
-        ].map((x) => (
-          <div key={x.t} className="grid items-baseline gap-4 border-t border-black/10 py-8 md:grid-cols-[1fr_1.4fr_auto] md:gap-10">
-            <h2 className="mk-h flex flex-wrap items-baseline gap-3 text-3xl md:text-4xl">{x.t}{x.tag && <span className="inline-flex items-center gap-1 text-sm font-semibold text-black/55" style={{ fontFamily: "var(--font-inter)" }}><Lock className="size-3.5" aria-hidden />Members only</span>}</h2>
-            <p className="text-black/60">{x.b}</p>
-            <Link href={x.href} className="inline-flex items-center gap-2 font-semibold underline underline-offset-4">{x.cta}<ArrowRight className="size-4" aria-hidden /></Link>
-          </div>))}
-      </section>
-
-      {/* TRUST */}
-      <section className="bg-[#f2efe8]">
-        <div className="mx-auto max-w-[90rem] px-5 py-20">
-          <h2 className="mk-h text-4xl md:text-5xl">Built so fans and partners can trust it</h2>
-          <ul className="mt-10 grid md:grid-cols-3">
+      {/* GOVERNANCE */}
+      <section className="border-y border-black/15 bg-white">
+        <div className="mx-auto max-w-[90rem] px-5 py-24">
+          <h2 className="mk-h max-w-3xl text-4xl md:text-5xl">Built to the standard a federation answers for.</h2>
+          <ul className="mt-12 grid md:grid-cols-3">
             {[
-              ["Money you can follow", "Payments count only when the provider confirms them. Campaign money is released on proof, and every receipt is kept."],
-              ["No betting, no tokens", "Grands have a fixed price and can't be traded. Predictions never carry money. Nothing here is a gamble."],
-              ["Young players protected", "Under-18s need guardian consent before their profile or video goes public, and fans can't message them directly."],
-            ].map(([t, b]) => <li key={t} className="border-t border-black/15 py-6 md:pr-10"><ShieldCheck className="size-6" aria-hidden /><h3 className="mt-4 text-lg font-semibold">{t}</h3><p className="mt-2 text-[15px] text-black/60">{b}</p></li>)}
+              ["Safeguarding first", "Guardian consent before an under-18's profile or video goes public. Fans can't message young players directly."],
+              ["Identity, not exposure", "Player ID numbers are checked and never stored: only a keyed fingerprint and the last four digits are kept."],
+              ["Money you can audit", "Every payment is confirmed by the provider on the server, every receipt is kept, and campaign money is released on proof."],
+            ].map(([t, b]) => <li key={t} className="border-t border-black/15 py-6 md:pr-12"><h3 className="text-lg font-semibold">{t}</h3><p className="mt-2 text-black/60">{b}</p></li>)}
           </ul>
         </div>
+      </section>
+
+      {/* HOW IT STARTS: a real sequence */}
+      <section className="mx-auto max-w-[90rem] px-5 py-24 md:py-36">
+        <h2 className="mk-h text-4xl md:text-5xl">How a partnership starts</h2>
+        <ol className="mt-12 grid gap-0 md:grid-cols-3">
+          {[
+            ["Talk to us", "Tell us about your club, league or federation, the sports you run and what you want fans and partners to do."],
+            ["We set you up", "Your site on your domain, your teams and competitions, your shop, tickets and streams, and your payout accounts."],
+            ["Go live", "Open to your fans and partners. Your team runs it day to day; we stay on hand."],
+          ].map(([t, b], i) => (
+            <li key={t} className="border-t border-black/15 py-8 md:pr-12">
+              <span className="mk-h text-5xl text-black/25">{i + 1}</span>
+              <h3 className="mt-4 text-xl font-semibold">{t}</h3><p className="mt-2 text-black/60">{b}</p>
+            </li>))}
+        </ol>
       </section>
 
       {/* LAST CALL */}
       <section className="relative isolate overflow-hidden bg-[#06101f] text-white">
         <FieldPattern />
-        <div className="mx-auto max-w-4xl px-5 py-28 text-center">
-          <h2 className="mk-h text-5xl md:text-7xl">Take your place in the game.</h2>
-          <p className="mx-auto mt-6 max-w-xl text-lg text-white/70">Free to join, whoever you are in sport. Clubs, leagues, fans, players and partners, all on one network.</p>
-          <div className="mt-10 flex flex-wrap justify-center gap-3">
-            <Link href="/join" className="inline-flex min-h-14 items-center gap-3 bg-[#c9f53b] px-9 text-lg font-semibold text-black hover:bg-white">Choose how you join <ArrowRight className="size-5" aria-hidden /></Link>
-            <Link href="/brands/register" className="inline-flex min-h-14 items-center border border-white/40 px-7 text-lg font-medium hover:border-white hover:bg-white/10">Partner with {BRAND.name}</Link>
-          </div>
+        <div className="mx-auto max-w-4xl px-5 py-28 text-center md:py-36">
+          <h2 className="mk-h text-5xl md:text-7xl">Let&apos;s build your network.</h2>
+          <p className="mx-auto mt-6 max-w-xl text-lg text-white/70">Write to {LEGAL.partnershipsEmail} and a member of the partnerships team will reply.</p>
+          <a href={TALK} className="mt-11 inline-flex min-h-14 items-center gap-3 bg-white px-9 text-lg font-semibold text-[#06101f] hover:bg-[#c9f53b]">Talk to our partnerships team <ArrowRight className="size-5" aria-hidden /></a>
+          <p className="mt-10 text-sm text-white/60">Running a grassroots club? <Link href="/register" className="font-semibold text-white underline">Start free</Link>. Fan or player? <Link href="/join" className="font-semibold text-white underline">Join here</Link>.</p>
         </div>
       </section>
 
       <MkFooter />
-
-      {/* Phone: the join action is always one tap away */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-black/10 bg-white/95 p-3 backdrop-blur sm:hidden">
-        <Link href="/join" className="flex min-h-12 items-center justify-center gap-2 bg-[#c9f53b] text-base font-semibold text-black">Join {BRAND.name} free <ArrowRight className="size-4" aria-hidden /></Link>
-      </div>
-      <div className="h-20 sm:hidden" aria-hidden />
     </main>
-  );
-}
-
-/** Live figures from the network. A figure is shown only once it reaches 25, so the hero never shows a small number; nothing is made up. */
-async function Pulse() {
-  await connection();
-  const db = await getDb();
-  const r = await db.execute(sql`select (select count(*) from ${S.clubs} where ${S.clubs.suspended} = false and ${S.clubs.isExample} = false)::int as clubs,
-    (select count(*) from ${S.players} where ${S.players.userId} is not null)::int as players,
-    (select count(*) from ${S.matches} where ${S.matches.status} = 'confirmed' and ${S.matches.clubId} not in (select ${S.clubs.id} from ${S.clubs} where ${S.clubs.isExample}))::int as matches,
-    (select count(*) from ${S.clubMembers} where ${S.clubMembers.status} = 'active')::int as members`);
-  const row = ((Array.isArray(r) ? r : (r as unknown as { rows: unknown[] }).rows) as Record<string, number>[])[0] ?? {};
-  const items = ([["clubs", "clubs"], ["players", "players with profiles"], ["members", "club members"], ["matches", "confirmed results"]] as const).filter(([k]) => Number(row[k]) >= 25);
-  if (!items.length) return null;
-  return (
-    <dl className="mt-12 flex flex-wrap gap-x-10 gap-y-4 border-t border-white/15 pt-6" aria-label="The network today">
-      {items.map(([k, label]) => <div key={k} className="flex flex-col-reverse"><dt className="text-sm text-white/55">{label}</dt><dd className="mk-h text-3xl tabular-nums">{Number(row[k]).toLocaleString("en-US")}</dd></div>)}
-    </dl>
-  );
-}
-
-/** Shown only while the GSN Awards are taking nominations or votes, or have just announced winners. */
-async function AwardsBand() {
-  await connection();
-  const e = await currentEdition();
-  if (!e || !["nominations", "voting", "results"].includes(e.stage)) return null;
-  const cta = e.stage === "nominations" ? "Nominate now" : e.stage === "voting" ? "Vote now" : "See the winners";
-  return (
-    <section style={{ background: "#0b3a2c", color: "#f4efe2" }}><div className="mx-auto flex max-w-[90rem] flex-wrap items-center justify-between gap-6 px-5 py-14">
-      <div><p className="font-semibold" style={{ color: "#d9ad4a" }}>{STAGE_LABEL[e.stage]}</p><h2 className="mk-h mt-1 text-4xl md:text-5xl">{e.name}</h2></div>
-      <Link href={`/awards/${e.slug}`} className="inline-flex min-h-12 items-center gap-2 px-6 text-lg font-bold" style={{ background: "#d9ad4a", color: "#072a20" }}>{cta}<ArrowRight className="size-5" aria-hidden /></Link>
-    </div></section>
-  );
-}
-
-async function LiveNow() {
-  await connection();
-  const live = await getLiveFeed("live", 4);
-  if (!live.length) return null;
-  return (
-    <section className="mx-auto max-w-[90rem] px-5 py-16" aria-labelledby="live-now">
-      <h2 id="live-now" className="mk-h flex items-center gap-3 text-3xl"><Radio className="size-6 text-red-600" aria-hidden />Live now</h2>
-      <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{live.map(({ m, clubName, clubSlug }) => (
-        <li key={m.id}><Link href={`/clubs/${clubSlug}/live`} className="block border-t border-black/15 py-5 hover:bg-[#f2efe8]"><span className="text-sm text-black/50">{clubName}</span><span className="mt-1 block font-semibold">{m.title}</span><span className="text-sm text-black/60">v {m.opponent}</span></Link></li>))}</ul>
-    </section>
-  );
-}
-
-async function TopPlayers() {
-  await connection();
-  const top = (await getLeaderboard({ limit: 4 })).filter((p) => p.points > 0);
-  if (!top.length) return null;
-  return (
-    <section className="bg-black text-white"><div className="mx-auto max-w-[90rem] px-5 py-20">
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4"><h2 className="mk-h text-4xl md:text-5xl">Top players <span className="mk-lime">right now</span></h2><Link href="/players" className="font-semibold text-[#c9f53b] underline">See every player</Link></div>
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">{top.map((p, i) => <PlayerTile key={p.id} p={p} rank={i + 1} />)}</div>
-    </div></section>
-  );
-}
-
-/** Real shirts from club shops, once clubs have added photos. Until then, the stands. */
-async function Kits() {
-  await connection();
-  const db = await getDb();
-  const kits = await db.select({ id: S.products.id, name: S.products.name, price: S.products.priceCents, img: S.products.imageKey, club: S.clubs.name, slug: S.clubs.slug, currency: S.clubs.currency })
-    .from(S.products).innerJoin(S.clubs, sql`${S.clubs.id} = ${S.products.clubId}`)
-    .where(sql`${S.products.active} and ${S.products.imageKey} is not null and ${S.clubs.suspended} = false`).orderBy(sql`${S.products.createdAt} desc`).limit(4);
-  if (kits.length < 2) return <div className="relative aspect-[4/3] overflow-hidden"><Image src={stands} alt="Fans in a stadium" fill sizes="(min-width:1024px) 45vw, 100vw" className="object-cover" /></div>;
-  return (
-    <ul className="grid grid-cols-2 gap-3">{kits.map((k) => (
-      <li key={k.id}><Link href={`/clubs/${k.slug}/shop/${k.id}`} className="group block overflow-hidden bg-white text-black">
-        <span className="relative block aspect-square bg-[#f4f5ef]"><Image src={`/media/${k.img}`} alt={k.name} fill sizes="(min-width:1024px) 22vw, 45vw" className="object-cover transition group-hover:scale-[1.03]" /></span>
-        <span className="block py-3"><span className="block text-sm text-black/55">{k.club}</span><span className="block truncate font-semibold">{k.name}</span><span className="text-sm font-semibold">{money(k.price, k.currency)}</span></span>
-      </Link></li>))}</ul>
   );
 }
