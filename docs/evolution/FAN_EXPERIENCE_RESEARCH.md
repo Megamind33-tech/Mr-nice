@@ -240,3 +240,5 @@ Next: the open book (A4), fan-funded goals on top of campaigns (A2), then predic
 - While no edition is open, `/awards` previews the edition being prepared, so fans can see what's coming.
 
 - **Voting right after sign-up (2026-12-13):** a new account can now vote straight away, whether it was created from the awards site or the main site. Sign-up already brings the fan back to the award page they came from. The 24-hour wait is now off by default; an admin can switch it back on with `AWARDS_MIN_ACCOUNT_HOURS`. Ballot stuffing is still limited: each account gets one vote per award, which cannot be changed; sign-ups are capped at 10 per hour per connection; and votes are rate-limited.
+
+- **Only members holding Grands can take part (2026-12-13, owner decision):** nominating and voting need a wallet that holds Grands. Taking part does not spend them. A signed-in fan with no Grands sees a "Top up Grands" prompt instead of the forms, and the server refuses a nomination or vote from an empty wallet. Being free to sign up (with no waiting period) and needing Grands to take part work together: every voter is a paying member, which makes mass fake accounts expensive.

@@ -6,6 +6,7 @@ import { castVote, nominate } from "@/app/actions/awards";
 import { AwField, AwForm } from "@/components/awards/forms";
 import { AW, AwCta, Laurel, Medallion, Spotlight, StageRibbon, cond, foil, head, serif } from "@/components/awards/ui";
 import { getUser } from "@/lib/auth";
+import { walletBalances } from "@/lib/wallet-server";
 import { KIND_LABEL, minAccountHours } from "@/lib/awards";
 import { categories, category, editionBySlug, finalists, myNominations, myVotes, nomineeImages, participation, results } from "@/lib/awards-server";
 import { BRAND } from "@/lib/brand";
@@ -30,8 +31,12 @@ async function View({ params }: { params: Promise<{ edition: string; category: s
   const i = all.findIndex((x) => x.id === c.id), next = all[i + 1];
   const kind = c.nomineeKind as keyof typeof KIND_LABEL;
   const here = `/awards/${e.slug}/${c.slug}`;
-  const signIn = <div className="rounded-2xl p-6" style={{ background: AW.panel, border: `1px solid ${AW.line}` }}><p className="text-lg">Take part with a free {BRAND.name} account.</p>
+  const signIn = <div className="rounded-2xl p-6" style={{ background: AW.panel, border: `1px solid ${AW.line}` }}><p className="text-lg">Take part with a {BRAND.name} account and Grands in your wallet.</p>
     <div className="mt-5 flex flex-wrap gap-3"><AwCta href={`/signup?next=${here}`}>Create an account</AwCta><AwCta quiet href={`/login?next=${here}`}>Sign in</AwCta></div></div>;
+  const hasGrands = user ? (await walletBalances(user.id)).length > 0 : false;
+  const topUp = <div className="rounded-2xl p-6" style={{ background: AW.panel, border: `1px solid ${AW.line}` }}><p className="text-lg">Voting and nominating are for members who hold Grands.</p>
+    <p className="mt-2" style={{ color: AW.mist }}>Top up any amount in your wallet. You keep your Grands; taking part doesn&apos;t spend them.</p>
+    <div className="mt-5"><AwCta href={`/me/wallet?next=${here}`}>Top up Grands</AwCta></div></div>;
   const winners = res?.rows.filter((r) => r.winner) ?? [];
   return (
     <main>
@@ -50,7 +55,7 @@ async function View({ params }: { params: Promise<{ edition: string; category: s
           {e.stage === "nominations" && <>
             <h2 id="main" className="text-4xl" style={head}>Nominate</h2>
             <p className="mt-2 max-w-xl" style={{ color: AW.mist }}>Name a {KIND_LABEL[kind].toLowerCase()} and say why. Up to three in this award. {part.nominations[c.id] ?? 0} nominations so far.</p>
-            <div className="mt-6 max-w-xl">{!user ? signIn : (
+            <div className="mt-6 max-w-xl">{!user ? signIn : !hasGrands ? topUp : (
               <AwForm action={nominate.bind(null, c.id)} submit="Send nomination" pending="Sending..." saved="Nomination received. Thank you.">
                 <AwField label={NAME_LABEL[kind]} name="name" required maxLength={80} />
                 <AwField area label="Why they deserve it" name="reason" required maxLength={600} hint="At least 20 characters. The panel reads every reason." />
@@ -64,7 +69,7 @@ async function View({ params }: { params: Promise<{ edition: string; category: s
           {(e.stage === "voting" || e.stage === "counting") && <>
             <h2 id="main" className="text-4xl" style={head}>{e.stage === "voting" ? (mine ? "Your vote is in" : "The finalists") : "Voting has closed"}</h2>
             <p className="mt-2 max-w-xl" style={{ color: AW.mist }}>{e.stage === "voting" ? `One vote per account, and it can't be changed.${minAccountHours() > 0 ? ` Accounts can vote ${minAccountHours()} hours after they are created.` : ""}` : "The fan votes are being combined with the jury's score."} {part.votes[c.id] ?? 0} votes cast.</p>
-            <div className="mt-8">{e.stage === "voting" && !user ? signIn : e.stage === "voting" && !mine ? (
+            <div className="mt-8">{e.stage === "voting" && !user ? signIn : e.stage === "voting" && !mine && !hasGrands ? topUp : e.stage === "voting" && !mine ? (
               <AwForm action={castVote.bind(null, c.id)} submit="Cast my vote" pending="Voting..." saved="Your vote is in.">
                 <fieldset className="grid gap-3 sm:grid-cols-2"><legend className="sr-only">Finalists</legend>{fin.map((f) => (
                   <label key={f.id} className="aw-card flex cursor-pointer items-center gap-4 rounded-2xl p-4 has-[:checked]:!border-[#d8b25a] has-[:checked]:!bg-[#13332a] has-[:focus-visible]:outline-2" style={{ background: AW.panel, border: `1px solid ${AW.hair}`, outlineColor: AW.gold }}>

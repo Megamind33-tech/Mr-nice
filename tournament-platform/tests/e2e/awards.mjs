@@ -14,6 +14,15 @@ const formWith = (p, sel) => p.locator("form").filter({ has: p.locator(sel) }).f
 const phone = async () => (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();
 const desk = async () => (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
 const body = async (p) => (await p.locator("body").innerText()).replace(/\s+/g, " ");
+async function topUp(p, back) {
+  await p.goto(`${B}/me/wallet`); await settle(p);
+  const f = formWith(p, "[name=grands]");
+  await f.locator('[name=grands][value="100"]').check({ force: true }); await f.locator('[name=provider][value="test"]').check(); await f.locator("[name=adult]").check();
+  await f.getByRole("button", { name: "Continue to payment" }).click();
+  await p.waitForURL(/\/pay\/test\//, { timeout: 15000 }); await p.getByRole("button", { name: "Approve with mobile money" }).click(); await p.waitForURL(/\/billing\/return\//, { timeout: 15000 });
+  await p.goto(`${B}${back}`); await settle(p);
+}
+
 async function signup(p, email, next) {
   await p.goto(`${B}/signup?next=${encodeURIComponent(next)}`);
   const f = formWith(p, "[name=password]"); await f.locator("[name=email]").fill(email); await f.locator("[name=password]").fill("password123"); await f.locator("button[type=submit]").click();
@@ -44,6 +53,8 @@ await step("fans nominate with reasons; a thin reason is refused; the same perso
   const reason = "Captained the side through every round and scored in the final.";
   for (const [i, name] of [["1", "Ann Banda"], ["2", "ann  banda"], ["3", "Joe Phiri"]]) {
     const p = await phone(); await signup(p, `aw${i}-${tag}@example.test`, cat); await settle(p); fans.push(p);
+    if (i === "1") { const t0 = await body(p); check("a new account without Grands is asked to top up before nominating", /members who hold Grands/.test(t0) && (await p.locator("[name=reason]").count()) === 0, t0.slice(0, 200)); }
+    await topUp(p, cat);
     const f = formWith(p, "[name=reason]");
     if (i === "1") { await f.locator("[name=name]").fill(name); await f.locator("[name=reason]").fill("great"); await f.getByRole("button", { name: "Send nomination" }).click(); await f.getByText(/at least 20 characters/).waitFor({ timeout: 15000 }); }
     await f.locator("[name=name]").fill(name); await f.locator("[name=reason]").fill(reason); await f.getByRole("button", { name: "Send nomination" }).click();

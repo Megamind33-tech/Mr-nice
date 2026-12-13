@@ -6,6 +6,7 @@ import { getDb, schema as S } from "@/db";
 import { requireAdmin } from "@/lib/admin";
 import { getUser } from "@/lib/auth";
 import { audit } from "@/lib/billing/server";
+import { walletBalances } from "@/lib/wallet-server";
 import { gsnPath, minAccountHours, nextStage, nominationProblem, nomineeKey, type Stage } from "@/lib/awards";
 import { tooMany } from "@/lib/rate";
 import type { FormState } from "./auth";
@@ -24,6 +25,7 @@ async function catWithEdition(categoryId: string) {
 export async function nominate(categoryId: string, _p: FormState, fd: FormData): Promise<FormState> {
   const user = await getUser();
   if (!user) return { error: "Sign in to nominate." };
+  if (!(await walletBalances(user.id)).length) return { error: NEEDS_GRANDS };
   const r = await catWithEdition(categoryId);
   if (!r || r.e.stage !== "nominations") return { error: "Nominations for this award are closed." };
   const name = str(fd, "name"), reason = str(fd, "reason"), rawLink = str(fd, "link");
@@ -42,10 +44,13 @@ export async function nominate(categoryId: string, _p: FormState, fd: FormData):
   return { values: { saved: String(Date.now()) } };
 }
 
+const NEEDS_GRANDS = "Voting and nominating are for GSN members who hold Grands. Top up any amount in your wallet, then come back.";
+
 /** One vote per account per award, only while voting is open, from accounts old enough. Never for yourself. */
 export async function castVote(categoryId: string, _p: FormState, fd: FormData): Promise<FormState> {
   const user = await getUser();
   if (!user) return { error: "Sign in to vote." };
+  if (!(await walletBalances(user.id)).length) return { error: NEEDS_GRANDS };
   const r = await catWithEdition(categoryId);
   if (!r || r.e.stage !== "voting") return { error: "Voting for this award is closed." };
   const db = await getDb();
