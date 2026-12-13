@@ -1,70 +1,100 @@
-# Unified GSN Kit Studio — Experimental Build Plan
+# GSN-Owned Kit Studio — Experimental Architecture
 
-## Scope
+## Decision (restore the agreed direction)
 
-This experiment upgrades the existing GSN kit designer in the `Mr-nice` application. It does not replace the GSN platform, create a second kit system, or modify the separate `sportswear-studio` repository.
+The target architecture is:
 
-The implementation branch is `experiment/unified-sportswear-engine`, based on `main`.
+**FormFabric's web application structure + FashionCraft's garment-engine capabilities + a GSN-owned interface.**
 
-## Source projects reviewed
+This is the approved direction for this experiment. Okarin Kit Editor is not the architecture baseline and must not displace this decision.
 
-- GSN: `tournament-platform/` in this repository. The feature-preservation matrix records the existing kit designer at `/dashboard/kit/studio/*`, backed by `src/lib/kit`, `actions/kit.ts`, and the `kit_designs` data. It also records working kit print orders and printer workflows.
-- Okarin Kit Editor: the separate `sportswear-studio` repository. Its documented strengths include a 2D/3D synchronized editor, grouped shirt/shorts/socks layers, pattern and object transforms, logo/text tools, template handling, undo/redo, autosave, and export.
+## What each project contributes
 
-## Non-negotiable preservation rules
+### FormFabric — application structure reference
+Study and selectively adapt the web-application organization and workflow patterns that make a browser-based garment-design product usable: project/workspace organization, editor navigation, asset and design management, and the overall application flow.
 
-1. Keep GSN accounts, workspaces, club and player permissions, kit designs, saved projects, printer orders, and existing routes working.
-2. Do not replace the existing GSN kit data model or print-order workflow with Okarin/PES-specific data structures.
-3. Keep the existing 2D and 3D rendering capabilities. Improve the editor shell and interaction model around them.
-4. Keep the experiment isolated on this branch. Do not merge to `main` or write to `sportswear-studio`.
-5. Do not copy Okarin code, templates, PES geometry, fonts, models, or other assets into GSN without checking the GPL-3.0 and third-party asset terms. Prefer a clean implementation of compatible interaction patterns unless the licensing implications are explicitly accepted.
+Do not copy its branding or present its UI as GSN's. GSN owns the product experience, routes, permissions, data, design system, and customer workflows.
 
-## Proposed unified studio
+### FashionCraft — garment-engine capability reference
+Study and selectively implement the garment-production capabilities: pattern drafting, sewing relationships, cloth simulation, avatar dressing, and production-oriented exports such as GLB/FBX/DXF where technically appropriate.
 
-### 1. Professional workspace shell
-- A focused editor workspace with a compact top command bar, left asset/layer rail, central 2D canvas, right properties inspector, and a switchable 3D preview.
-- Keep the GSN visual identity and responsive behavior; avoid a generic AI-dashboard aesthetic.
-- Provide clear save state, undo/redo, zoom, preview, and export actions.
+FashionCraft was identified as MIT-licensed but early alpha. Treat it as a capability/reference and potential production-tool integration, not an assumed stable runtime dependency. Validate its current maturity, interfaces, dependencies, and licence before adopting code.
 
-### 2. Garment and kit structure
-- Organize editable parts around GSN kit concepts: shirt, shorts, socks, and accessories.
-- Support colour, trim, pattern, logo, text, number, and player-name layers where the existing renderer and schema allow them.
-- Use reusable layer operations: select, reorder, group, hide/show, lock, duplicate, delete, and transform.
+### GSN — product, interface, and system of record
+GSN owns:
+- The user experience and visual design.
+- Club, team, player, sponsor, supplier and printer workflows.
+- Authentication, workspace/role permissions and tenancy.
+- Canonical garment/design records and asset ownership.
+- Saved designs, revisions, quotes/orders and print/manufacturing handoff.
+- The integration layer connecting the web editor to garment-engine capabilities.
 
-### 3. 2D/3D synchronization
-- Preserve one canonical design state consumed by both the 2D editor and 3D preview.
-- Changes in colour, pattern, logo, text, and placement must update both views consistently.
-- Keep export output generated from the same canonical state to avoid preview/export mismatches.
+The intended technical direction is a GSN-owned sports-platform module with a shared garment/design data model, a Three.js / React Three Fiber presentation layer where appropriate, and Blender-based high-quality rendering/production workflows. FashionCraft capabilities should be integrated behind GSN-owned interfaces rather than allowing an early-alpha external project to dictate GSN's core architecture.
 
-### 4. Asset and template workflow
-- Improve the GSN asset picker for club crests, sponsor marks, numbers, fonts, patterns, and approved templates.
-- Keep uploaded assets scoped to the correct club/workspace and enforce existing permissions.
-- Do not bundle third-party artwork or game-specific templates without rights.
+## Existing GSN functionality that must be preserved
 
-### 5. Save, version, and production workflow
-- Preserve existing save/load behavior and kit design ownership.
-- Add autosave or version history only after confirming current persistence semantics and avoiding duplicate writes.
-- Preserve the existing print-order handoff and printer portal.
-- Export production-ready files only where the existing GSN pipeline supports the format; label unsupported formats clearly.
+The GSN feature-preservation matrix records an existing kit designer at `/dashboard/kit/studio/*`, backed by `src/lib/kit`, `actions/kit.ts`, and `kit_designs`. It also records working kit print orders and printer workflows.
 
-## Build sequence and acceptance gates
+Preserve all existing GSN routes, designs, data, permissions, exports, and print-order flows. Extend the current system additively; do not replace it with a standalone editor or a second kit database.
 
-1. **Baseline audit:** inspect the current kit routes, components, renderers, schema, actions, tests, and existing working-tree/branch changes before editing.
-2. **Interaction shell:** implement the improved workspace layout without changing the design schema or renderer.
-3. **Layer and inspector parity:** improve layer organization and contextual properties while retaining existing capabilities.
-4. **2D/3D parity:** verify synchronized state, garment part selection, transforms, and rendering.
-5. **Persistence and production:** verify save/load, exports, and print-order continuity.
-6. **Regression:** run the existing kit tests, application build, and relevant browser journeys; document any missing credentials or hardware-dependent checks.
+## Architecture principles
+
+1. **One GSN product:** no separate editor identity, duplicate login, or disconnected design library.
+2. **One canonical design model:** 2D editor, 3D preview, garment simulation, rendering, and production exports consume a consistent GSN-owned representation.
+3. **Clear engine boundary:** define GSN interfaces/adapters for pattern, sewing, simulation, avatar fitting, rendering, and export. External projects never become the system of record.
+4. **Progressive capability integration:** start with the capabilities that can be integrated and tested reliably; isolate early-alpha or heavyweight functions so they cannot destabilize the core editor.
+5. **Rights and provenance:** verify licences and third-party asset terms before copying or bundling code, models, patterns, fonts, or templates.
+6. **Preserve current working features:** no removal or regression of the existing kit editor, club workflows, saved designs, or printer operations.
+
+## Target experience
+
+### GSN-owned web application
+- Professional editor workspace with project and garment navigation.
+- Central 2D pattern/design workspace.
+- 3D garment/avatar preview with synchronized updates.
+- Contextual properties, layer/part management, materials, colours, trims, logos, sponsor marks, player names and numbers.
+- Club/team kit collections, reusable templates, asset library and design versions.
+- Clear save state, undo/redo, duplicate, compare, preview and export actions.
+- Responsive experience consistent with GSN's existing product identity; no generic AI-dashboard styling.
+
+### Garment-engine capabilities
+- Pattern pieces and editable pattern geometry.
+- Sewing/seam relationships between pieces.
+- Garment assembly and fit on avatars.
+- Fabric/material properties and cloth simulation where stable and performant.
+- Production-oriented export paths, with format support explicitly tested.
+- High-quality garment imagery/rendering for club approvals, sponsor presentations and supplier/printer workflows.
+
+### Connected GSN workflows
+- Start from a club/team kit brief or a reusable design.
+- Apply club crest, sponsor inventory and player identity consistently.
+- Produce home/away/alternate variants and squad-specific personalisation.
+- Share a review/approval preview.
+- Convert an approved design into a printer/manufacturer request using the existing GSN order workflow.
+- Keep design ownership, quotes, order status and production records within GSN.
+
+## Build gates
+
+1. **Baseline audit:** inspect current kit routes, components, schema, actions, renderers, tests and uncommitted changes. Record what is genuinely working before editing.
+2. **Reference audit:** inspect FormFabric's application structure and FashionCraft's engine interfaces, maturity, dependencies and licence. Produce a capability-to-GSN mapping; do not blindly port either project.
+3. **Canonical model and adapters:** document the GSN-owned garment/design representation and the boundaries for pattern, sewing, simulation, avatar, rendering and export.
+4. **Web workspace:** improve the GSN editor shell and navigation without breaking existing design persistence.
+5. **Engine integration:** integrate the highest-value FashionCraft-derived garment capabilities behind tested GSN adapters.
+6. **2D/3D workflow:** verify that pattern/design edits, garment assembly and preview stay synchronized.
+7. **Production workflow:** verify save/load, variants, review, export and existing printer-order continuity.
+8. **Regression:** run kit tests, application build and relevant browser journeys. Report anything that cannot be tested because of missing credentials, assets or hardware.
 
 ## Acceptance criteria
 
-- Existing GSN kit designs remain readable and editable.
-- Existing kit print orders and printer workflows still work.
-- The 2D canvas and 3D preview represent the same design state.
-- Core editing actions are discoverable and consistent.
+- GSN owns the interface and all user-facing product workflows.
+- FormFabric informs the web application structure; it does not dictate GSN branding or identity.
+- FashionCraft informs garment-engine capabilities; its early-alpha status is respected and it is not blindly made a core runtime dependency.
+- Existing GSN designs remain readable and editable.
+- Existing kit orders and printer workflows continue to work.
+- 2D, 3D, garment assembly and supported exports use a consistent canonical design state.
 - No existing GSN feature is removed or silently downgraded.
-- The branch can be compared with `main` and reviewed without merging.
+- The work remains isolated on `experiment/unified-sportswear-engine` until reviewed.
 
 ## Current status
 
-Branch created from `main`. This document records the implementation contract and build gates. No application source files have been changed yet.
+The experimental branch exists and is based on `main`. This document corrects the architecture decision. The application source implementation has not yet started; the next required work is the baseline and reference audits above.
