@@ -40,7 +40,7 @@ await step("fan requests 2 tickets; nothing to scan before payment", async () =>
   await fan.getByRole("button", { name: "Request tickets" }).click(); await fan.waitForURL(/\/order\//, { timeout: 15000 });
   orderUrl = fan.url();
   const t = await fan.locator("body").innerText();
-  check("fan requests 2 tickets; no QR until the club marks it paid", /how to pay/i.test(t) && !(await fan.locator("[role=img][aria-label^='QR code']").count()));
+  check("fan requests 2 tickets; no QR until the club marks it paid", /pay the club directly/i.test(t) && !(await fan.locator("[role=img][aria-label^='QR code']").count()));
   await fan.context().close();
 });
 

@@ -344,6 +344,13 @@
       "when": 1797133995014,
       "tag": "0048_procurement",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797134839344,
+      "tag": "0049_shop_checkout",
+      "breakpoints": true
     }
   ]
 }

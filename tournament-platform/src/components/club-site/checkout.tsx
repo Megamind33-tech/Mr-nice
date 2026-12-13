@@ -25,10 +25,11 @@ export function CheckoutForm({ clubId, slug, kind, itemId, sizes = [], quantity 
         <label className="grid gap-1.5 text-sm font-semibold">Email<input name="email" type="email" required autoComplete="email" defaultValue={v.email ?? ""} className={input} style={style} /></label>
         <label className="grid gap-1.5 text-sm font-semibold">Phone / WhatsApp<input name="phone" autoComplete="tel" defaultValue={v.phone ?? ""} className={input} style={style} /></label>
       </div>
+      {kind !== "donation" && <label className="grid gap-1.5 text-sm font-semibold">Promo code (optional)<input name="promo" autoComplete="off" defaultValue={v.promo ?? ""} className={input} style={style} /></label>}
       <label className="grid gap-1.5 text-sm font-semibold">Note to the club (optional)<input name="note" defaultValue={v.note ?? ""} className={input} style={style} /></label>
       {state?.error && <p role="alert" className="border-l-4 border-red-500 bg-red-500/10 px-4 py-3 text-sm">{state.error}</p>}
       <button disabled={pending || !!orderId} className="h-14 px-8 text-lg font-extrabold uppercase tracking-wider transition hover:brightness-110 disabled:opacity-60" style={{ background: "var(--accent)", color: "var(--on-accent)", fontFamily: "var(--font-display)" }}>{pending ? "Sending..." : submit}</button>
-      <p className="text-xs" style={{ color: "var(--muted)" }}>You are placing a request. The club will confirm it and tell you how to pay.</p>
+      <p className="text-xs" style={{ color: "var(--muted)" }}>Next you can pay online through GSN, or pay the club directly with its instructions.</p>
     </form>
   );
 }

@@ -1,4 +1,6 @@
 "use server";
+import { cookies } from "next/headers";
+import { isRefCode, normCode, promoDiscount, promoProblem, REF_COOKIE } from "@/lib/shop-checkout";
 
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -146,9 +148,25 @@ export async function placeOrder(clubId: string, kind: "product" | "ticket" | "d
     name = c ? `Donation: ${c.title}` : "Donation to the club"; amount = toCents(raw); refId = c?.id ?? null;
   }
   const user = await getUser();
+  // A promo code is checked here, against the database; its use is counted only if still under its limit.
+  let discount = 0, promoId: string | null = null;
+  const code = normCode(String(fd.get("promo") ?? ""));
+  if (code) {
+    const [pc] = await db.select().from(S.promoCodes).where(and(eq(S.promoCodes.clubId, clubId), eq(S.promoCodes.code, code)));
+    const problem = promoProblem(pc ?? null, kind, new Date().toISOString().slice(0, 10));
+    if (problem) return fail(problem);
+    const took = await db.update(S.promoCodes).set({ used: sql`${S.promoCodes.used} + 1` })
+      .where(and(eq(S.promoCodes.id, pc.id), sql`(${S.promoCodes.maxUses} is null or ${S.promoCodes.used} < ${S.promoCodes.maxUses})`)).returning({ id: S.promoCodes.id });
+    if (!took.length) return fail("That code has been used up.");
+    discount = promoDiscount(pc, amount); promoId = pc.id;
+  }
+  // A player's referral link, if the fan arrived through one for this club.
+  const refCode = (await cookies()).get(REF_COOKIE)?.value ?? "";
+  const [refLink] = isRefCode(refCode) ? await db.select({ id: S.referralLinks.id }).from(S.referralLinks).where(and(eq(S.referralLinks.code, refCode), eq(S.referralLinks.clubId, clubId), eq(S.referralLinks.active, true))) : [];
   const [row] = await db.insert(S.orders).values({
-    userId: user?.id ?? null, clubId, kind, itemId: refId, itemName: name, size, quantity: kind === "donation" ? 1 : qty, amountCents: amount, currency: club.currency,
+    userId: user?.id ?? null, clubId, kind, itemId: refId, itemName: name, size, quantity: kind === "donation" ? 1 : qty, amountCents: amount - discount, currency: club.currency,
     buyerName: b.data.name, buyerEmail: b.data.email, buyerPhone: b.data.phone || null, note: b.data.note || null,
+    discountCents: discount, promoCodeId: promoId, referralLinkId: refLink?.id ?? null,
   }).returning({ id: S.orders.id });
   const ref = row.id.slice(0, 8).toUpperCase();
   const [owner] = await db.select({ email: S.users.email }).from(S.users).where(eq(S.users.id, club.ownerId));

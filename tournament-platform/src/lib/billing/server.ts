@@ -7,6 +7,7 @@ import { notifyUser } from "@/lib/notify";
 import { clubForUser } from "@/lib/club-studio";
 import { addInterval, ageOnDate, discountFor, entitled, fanTier, planClash, formatMoney, INTERVALS, ledgerLines, nextPeriod, pricesFor, receiptNo, voucherProblem, type Audience, type Feature, type Interval } from "./rules";
 import { providerById, providersFor, type ActiveProvider } from "./providers";
+import { commissionFor, holdUntil, REFUND_WINDOW_DAYS } from "@/lib/shop-checkout";
 import { ABANDON_AFTER_MS, makeReference, nextCheckDue, paymentLines, PURPOSE_FEE, splitPayment, type Party, type Purpose } from "@/lib/payments/rules";
 import { feeRate } from "@/lib/sponsorship-data";
 import { giftRefundLines } from "@/lib/access-fund";
@@ -346,6 +347,15 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
         await tx.update(S.videoPasses).set({ status: "paid", paymentId: pay.id, startsAt: w.start, endsAt: w.end }).where(eq(S.videoPasses.id, vp.id));
       }
     }
+    if (pay.sourceType === "shop_order" && pay.sourceId) {
+      // Club shop, club tickets and donations: only a still-requested order becomes paid, and it records the payment.
+      const [o] = await tx.update(S.orders).set({ status: "paid", paymentId: pay.id }).where(and(eq(S.orders.id, pay.sourceId), eq(S.orders.status, "requested"))).returning();
+      if (o?.referralLinkId) { // the referring player's commission, on what the buyer actually paid
+        const [l] = await tx.select().from(S.referralLinks).where(eq(S.referralLinks.id, o.referralLinkId));
+        const amt = l ? commissionFor(pay.amountMinor, l.commissionBp) : 0;
+        if (l && amt > 0) await tx.insert(S.commissions).values({ referralLinkId: l.id, orderId: o.id, paymentId: pay.id, clubId: o.clubId, playerId: l.playerId, baseMinor: pay.amountMinor, amountMinor: amt, currency: pay.currency, holdUntil: holdUntil(now) }).onConflictDoNothing();
+      }
+    }
     await audit(actor, "payment.succeeded", `payment:${pay.id}`, { amount: v.amountMinor, currency: v.currency }, tx);
     return { pay, sub, booking, tickets };
   });
@@ -363,6 +373,19 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
       const amt = formatMoney(result.pay.amountMinor, result.pay.currency);
       for (const u of await brandMemberIds(o.brandId)) await notifyUser(u, { kind: "billing", title: `Sponsorship payment confirmed: ${amt}`, body: o.title, href: `/billing/receipts/${result.pay.id}` });
       for (const u of await recipientsOf(o)) await notifyUser(u, { kind: "offer", title: `Sponsorship payment received: ${amt}`, body: `${o.title}. GSN's programme fee and the provider's fee come off before payout.`, href: `/offers/${o.id}` });
+    }
+    return true;
+  }
+  if (result.pay.sourceType === "shop_order" && result.pay.sourceId) {
+    const db2 = await getDb();
+    const [o] = await db2.select({ o: S.orders, slug: S.clubs.slug, owner: S.clubs.ownerId }).from(S.orders).innerJoin(S.clubs, eq(S.clubs.id, S.orders.clubId)).where(eq(S.orders.id, result.pay.sourceId));
+    if (o) {
+      if (o.o.kind === "ticket") { const { issueTickets } = await import("@/lib/tickets-data"); await issueTickets(o.o.id); }
+      const amt = formatMoney(result.pay.amountMinor, result.pay.currency);
+      await notifyUser(result.pay.userId, { kind: "billing", title: `Payment confirmed: ${amt}`, body: o.o.itemName, href: `/clubs/${o.slug}/order/${o.o.id}` });
+      await notifyUser(o.owner, { kind: "billing", title: `Paid through GSN: ${o.o.itemName}`, body: `${amt} from ${o.o.buyerName}`, href: "/dashboard/site" });
+      const [c] = await db2.select({ p: S.players.userId }).from(S.commissions).innerJoin(S.players, eq(S.players.id, S.commissions.playerId)).where(eq(S.commissions.orderId, o.o.id));
+      if (c?.p) await notifyUser(c.p, { kind: "billing", title: "A fan bought through your link", body: `${o.o.itemName}. Your commission is pending for ${REFUND_WINDOW_DAYS} days.`, href: "/player/earnings" });
     }
     return true;
   }
@@ -505,9 +528,15 @@ export async function decideRefund(adminId: string, refundId: string, approve: b
     // A fully refunded pay-per-view purchase no longer unlocks the video.
     if (full && r.pay.sourceType === "video_pass" && r.pay.sourceId) await tx.update(S.videoPasses).set({ status: "refunded" }).where(eq(S.videoPasses.id, r.pay.sourceId));
     if (full && r.pay.sourceType === "video_purchase" && r.pay.sourceId) await tx.update(S.videoPurchases).set({ status: "refunded" }).where(eq(S.videoPurchases.id, r.pay.sourceId));
+    if (r.pay.sourceType === "shop_order" && r.pay.sourceId) {
+      // Any refund cancels a commission still in its window; a full one cancels the order.
+      await tx.update(S.commissions).set({ status: "cancelled" }).where(and(eq(S.commissions.orderId, r.pay.sourceId), inArray(S.commissions.status, ["pending", "approved"])));
+      if (full) await tx.update(S.orders).set({ status: "cancelled" }).where(eq(S.orders.id, r.pay.sourceId));
+    }
     if (full && r.pay.subscriptionId) await tx.update(S.billingSubscriptions).set({ status: "expired", currentPeriodEnd: new Date() }).where(eq(S.billingSubscriptions.id, r.pay.subscriptionId));
     await audit(adminId, "refund.complete", `payment:${r.pay.id}`, { amount, full }, tx);
   });
+  if (full && r.pay.sourceType === "shop_order" && r.pay.sourceId) { const { voidTickets } = await import("@/lib/tickets-data"); await voidTickets(r.pay.sourceId); }
   if (full && r.pay.subscriptionId) {
     const [s] = await db.select().from(S.billingSubscriptions).where(eq(S.billingSubscriptions.id, r.pay.subscriptionId));
     if (s?.subjectType === "club") await syncClubPlan(s.subjectId);

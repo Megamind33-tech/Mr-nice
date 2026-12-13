@@ -365,6 +365,12 @@ export const orders = pgTable("orders", {
   note: text("note"),
   status: text("status").notNull().default("requested"), // requested | paid | fulfilled | cancelled
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  /** Set when paid through GSN (provider-confirmed). Null when the club marked it paid by hand. */
+  paymentId: uuid("payment_id"),
+  /** amountCents is what is due after this discount; the subtotal is amountCents + discountCents. */
+  discountCents: integer("discount_cents").notNull().default(0),
+  promoCodeId: uuid("promo_code_id"),
+  referralLinkId: uuid("referral_link_id"),
 });
 
 /** A match shown live: scoreboard, timeline and embedded YouTube / Facebook streams. */
@@ -2125,3 +2131,61 @@ export const poEvents = pgTable("po_events", {
   note: text("note"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("po_events_po_idx").on(t.poId, t.createdAt)]);
+
+/** A club's discount code for its shop and tickets. Never for donations. */
+export const promoCodes = pgTable("promo_codes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  code: text("code").notNull(),
+  percentOff: integer("percent_off"),
+  amountOffMinor: bigint("amount_off_minor", { mode: "number" }),
+  appliesTo: text("applies_to").notNull().default("all"), // all | product | ticket
+  maxUses: integer("max_uses"),
+  used: integer("used").notNull().default(0),
+  startsOn: date("starts_on"),
+  endsOn: date("ends_on"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("promo_codes_club_code_uq").on(t.clubId, t.code),
+  check("promo_codes_applies_chk", sql`${t.appliesTo} in ('all','product','ticket')`),
+  check("promo_codes_shape_chk", sql`(${t.percentOff} is null) <> (${t.amountOffMinor} is null)`),
+  check("promo_codes_pct_chk", sql`${t.percentOff} is null or ${t.percentOff} between 1 and 100`),
+]);
+
+/** A player's link to the club shop. Orders that arrive through it earn the player a commission the club pays. */
+export const referralLinks = pgTable("referral_links", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: text("code").notNull(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  commissionBp: integer("commission_bp").notNull(),
+  active: boolean("active").notNull().default(true),
+  clicks: integer("clicks").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("referral_links_code_uq").on(t.code),
+  uniqueIndex("referral_links_player_uq").on(t.clubId, t.playerId),
+  check("referral_links_bp_chk", sql`${t.commissionBp} between 1 and 3000`),
+]);
+
+/** One commission per order paid through GSN via a referral link. pending -> approved (after the refund window) -> paid; cancelled on refund. */
+export const commissions = pgTable("commissions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  referralLinkId: uuid("referral_link_id").notNull().references(() => referralLinks.id, { onDelete: "cascade" }),
+  orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+  paymentId: uuid("payment_id"),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  baseMinor: bigint("base_minor", { mode: "number" }).notNull(),
+  amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+  currency: text("currency").notNull(),
+  status: text("status").notNull().default("pending"),
+  holdUntil: timestamp("hold_until").notNull(),
+  paidAt: timestamp("paid_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("commissions_order_uq").on(t.orderId),
+  index("commissions_player_idx").on(t.playerId, t.status),
+  check("commissions_status_chk", sql`${t.status} in ('pending','approved','paid','cancelled')`),
+]);
