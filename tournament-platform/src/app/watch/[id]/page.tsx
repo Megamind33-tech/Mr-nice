@@ -5,7 +5,9 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { BadgeCheck, CalendarDays, MapPin, ShieldAlert, Trophy } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
-import { SupportForm } from "@/components/support-form";
+import { PayToWatch, SupportForm } from "@/components/support-form";
+import { videoAccess } from "@/lib/media-data";
+import { formatMoney } from "@/lib/billing/rules";
 import { eq } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 import { Avatar, VideoCard, fmtDay, fmtViews } from "@/components/video-bits";
@@ -63,12 +65,15 @@ async function Watch({ params, searchParams }: Props) {
   const upNext = [...others, ...more, ...recent].slice(0, 14);
   const visible = scorers.filter((s) => ageOn(s.dateOfBirth) >= 18 || s.guardianConsent);
   const confirmed = v.status === "confirmed";
+  const canPlay = await videoAccess(v, user);
 
   return (
     <main className="mx-auto grid max-w-[96rem] gap-8 px-5 py-6 lg:grid-cols-[1fr_24rem] xl:grid-cols-[1fr_26rem]">
       <div className="min-w-0">
+        {!canPlay && v.priceMinor !== null ? <PayToWatch videoId={v.id} title={videoTitle(v)} clubName={v.clubName} priceMinor={v.priceMinor} currency={clubCurrency} poster={v.thumbKey ? `/media/${v.thumbKey}` : undefined} /> : <>
         <VideoPlayer videoId={v.id} poster={v.thumbKey ? `/media/${v.thumbKey}` : undefined} original={{ key: v.storageKey, mime: v.mime, height: v.sourceHeight }} renditions={playback.renditions} chapters={playback.chapters} startAt={startAt || undefined} />
-        <ViewPing id={v.id} />
+        <ViewPing id={v.id} /></>}
+        {v.priceMinor !== null && canPlay && myClub?.id !== v.clubId && <p className="mt-2 text-xs text-black/55">You paid {formatMoney(v.priceMinor, clubCurrency)} to watch this video.</p>}
         <h1 className="mk-h mt-4 text-2xl md:text-3xl" style={{ letterSpacing: "-0.02em" }}>{videoTitle(v)}</h1>
         <div className="mt-3 flex flex-wrap items-center gap-4">
           <Link href={`/channel/${v.clubSlug}`} className="flex items-center gap-3"><Avatar name={v.clubName} logo={v.clubLogo} accent={v.clubAccent} size={44} />
@@ -97,7 +102,7 @@ async function Watch({ params, searchParams }: Props) {
         </section>
 
         {myClub?.id !== v.clubId && <div className="mt-6"><SupportForm kind="video" id={v.id} name={v.clubName} currency={clubCurrency} back={`/watch/${v.id}`} ownerUserId={null} /></div>}
-        {myClub?.id === v.clubId && <ClipMaker videoId={v.id} clubId={v.clubId} startAt={startAt} />}
+        {myClub?.id === v.clubId && canPlay && <ClipMaker videoId={v.id} clubId={v.clubId} startAt={startAt} />}
         <ClipStrip videoId={v.id} own={myClub?.id === v.clubId} />
 
         <section className="mt-8" aria-label="Comments">

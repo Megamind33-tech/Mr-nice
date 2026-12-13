@@ -7,7 +7,7 @@ const { matchVideos: mv, matches: m, clubs: c } = schema;
 
 export type LibVideo = {
   id: string; matchId: string; storageKey: string; mime: string; sourceHeight: number | null; title: string | null; description: string | null;
-  durationSec: number | null; thumbKey: string | null; views: number; createdAt: Date;
+  durationSec: number | null; thumbKey: string | null; views: number; createdAt: Date; priceMinor: number | null;
   clubId: string; clubName: string; clubSlug: string; clubAccent: string; clubLogo: string | null;
   opponent: string; goalsFor: number; goalsAgainst: number; playedOn: string; competition: string | null; venue: string | null; status: string;
 };
@@ -17,7 +17,7 @@ const visible = and(eq(mv.hidden, false), eq(c.suspended, false), or(eq(m.involv
 
 const cols = {
   id: mv.id, matchId: mv.matchId, storageKey: mv.storageKey, mime: mv.mime, sourceHeight: mv.sourceHeight, title: mv.title, description: mv.description, durationSec: mv.durationSec,
-  thumbKey: mv.thumbKey, views: mv.views, createdAt: mv.createdAt,
+  thumbKey: mv.thumbKey, views: mv.views, createdAt: mv.createdAt, priceMinor: mv.priceMinor,
   clubId: c.id, clubName: c.name, clubSlug: c.slug, clubAccent: c.accent, clubLogo: c.logoKey,
   opponent: m.opponentName, goalsFor: m.goalsFor, goalsAgainst: m.goalsAgainst, playedOn: m.playedOn, competition: m.competition, venue: m.venue, status: m.status,
 };

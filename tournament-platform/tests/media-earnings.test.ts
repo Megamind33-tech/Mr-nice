@@ -32,3 +32,17 @@ test("totals per video", () => {
   assert.deepEqual(t.get("v1"), { gifts: 2, grossMinor: 3000, providerFeeMinor: 90, commissionMinor: 300, beneficiaryMinor: 2610 });
   assert.equal(t.get("v2")!.gifts, 1);
 });
+
+import { canWatch, ppvPriceProblem } from "../src/lib/media-earnings.ts";
+test("pay-per-view: who can watch, and price limits", () => {
+  const none = { ownsClub: false, admin: false, purchased: false };
+  assert.equal(canWatch({ priceMinor: null }, none), true);
+  assert.equal(canWatch({ priceMinor: 1000 }, none), false);
+  assert.equal(canWatch({ priceMinor: 1000 }, { ...none, purchased: true }), true);
+  assert.equal(canWatch({ priceMinor: 1000 }, { ...none, ownsClub: true }), true);
+  assert.equal(canWatch({ priceMinor: 1000 }, { ...none, admin: true }), true);
+  assert.equal(ppvPriceProblem(null), null);
+  assert.equal(ppvPriceProblem(200), null);
+  assert.match(ppvPriceProblem(199)!, /lowest/);
+  assert.match(ppvPriceProblem(50_001)!, /highest/);
+});

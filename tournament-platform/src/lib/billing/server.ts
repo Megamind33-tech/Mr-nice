@@ -329,6 +329,11 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
         tickets = o.quantity;
       }
     }
+    if (pay.sourceType === "video_purchase" && pay.sourceId) {
+      // Pay-per-view: the buyer may now play the file. Only a pending purchase becomes paid.
+      await tx.update(S.videoPurchases).set({ status: "paid", paymentId: pay.id })
+        .where(and(eq(S.videoPurchases.id, pay.sourceId), eq(S.videoPurchases.status, "pending")));
+    }
     await audit(actor, "payment.succeeded", `payment:${pay.id}`, { amount: v.amountMinor, currency: v.currency }, tx);
     return { pay, sub, booking, tickets };
   });
@@ -336,6 +341,13 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
   if (result.sub?.subjectType === "club") await syncClubPlan(result.sub.subjectId);
   if (result.pay.sourceType === "org_ticket_order") {
     await notifyUser(result.pay.userId, { kind: "billing", title: result.tickets ? `Your ${result.tickets === 1 ? "ticket is" : `${result.tickets} tickets are`} ready` : "Payment received", body: result.pay.description, href: "/me/tickets" });
+    return true;
+  }
+  if (result.pay.sourceType === "video_purchase") {
+    const [vp] = await (await getDb()).select({ v: S.videoPurchases.videoId }).from(S.videoPurchases).where(eq(S.videoPurchases.id, result.pay.sourceId!));
+    await notifyUser(result.pay.userId, { kind: "billing", title: "Paid: your video is ready to watch", body: result.pay.description, href: vp ? `/watch/${vp.v}` : "/billing" });
+    const [to] = await (await getDb()).select({ u: S.clubs.ownerId }).from(S.clubs).where(eq(S.clubs.id, result.pay.beneficiaryId!));
+    if (to?.u) await notifyUser(to.u, { kind: "video", title: `A fan paid ${formatMoney(result.pay.amountMinor, result.pay.currency)} to watch`, body: result.pay.description, href: "/dashboard/earnings" });
     return true;
   }
   if (result.pay.purpose === "media") {
@@ -450,6 +462,8 @@ export async function decideRefund(adminId: string, refundId: string, approve: b
       await tx.update(S.orgTicketOrders).set({ status: "refunded" }).where(eq(S.orgTicketOrders.id, r.pay.sourceId));
       await tx.update(S.tickets).set({ status: "void" }).where(and(eq(S.tickets.orgOrderId, r.pay.sourceId), eq(S.tickets.status, "valid")));
     }
+    // A fully refunded pay-per-view purchase no longer unlocks the video.
+    if (full && r.pay.sourceType === "video_purchase" && r.pay.sourceId) await tx.update(S.videoPurchases).set({ status: "refunded" }).where(eq(S.videoPurchases.id, r.pay.sourceId));
     if (full && r.pay.subscriptionId) await tx.update(S.billingSubscriptions).set({ status: "expired", currentPeriodEnd: new Date() }).where(eq(S.billingSubscriptions.id, r.pay.subscriptionId));
     await audit(adminId, "refund.complete", `payment:${r.pay.id}`, { amount, full }, tx);
   });

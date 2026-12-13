@@ -12,7 +12,10 @@ import { ageOnDate } from "@/lib/billing/rules";
 import { buyerCountry, createPayment } from "@/lib/billing/server";
 import { providersFor } from "@/lib/billing/providers";
 import { toCents } from "@/lib/site-data";
-import { ADULT_AGE, supportProblem } from "@/lib/media-earnings";
+import { ADULT_AGE, ppvPriceProblem, supportProblem } from "@/lib/media-earnings";
+import { videoAccess } from "@/lib/media-data";
+import { getClubByOwner } from "@/lib/data";
+import { revalidatePath } from "next/cache";
 import type { FormState } from "./auth";
 
 const vals = (fd: FormData) => Object.fromEntries([...fd.entries()].map(([k, v]) => [k, String(v)]));
@@ -55,4 +58,44 @@ export async function supportCreator(kind: "video" | "player", id: string, _p: F
     source: target.source, amountMinor: amount, currency: target.currency, description: target.description, provider, baseUrl: await origin() });
   if ("error" in res) return { error: res.error };
   redirect(res.redirect);
+}
+
+const buySchema = z.object({ provider: z.string().min(1, "Choose a way to pay."), country: z.string().optional(), adult: z.literal("on", { error: "Confirm you are 18 or over." }) });
+
+/**
+ * Pay-per-view: a fan pays the club's price to watch one match video. Access opens only when the provider
+ * confirms the payment (applySuccess), never on the return page. Same split as support: the media fee.
+ */
+export async function buyVideo(videoId: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const user = await getUser(); if (!user) return { error: "Sign in first." };
+  const d = buySchema.safeParse(vals(fd)); if (!d.success) return { error: d.error.issues[0].message };
+  const v = await getVideo(videoId); if (!v || v.priceMinor === null) return { error: "This video is not for sale." };
+  if (await videoAccess(v, user)) return { error: "You can already watch this video." };
+  if (await tooMany(`checkout:${user.id}`, 20, 36e5)) return { error: "Too many attempts. Please wait a few minutes." };
+  const db = await getDb();
+  const [c] = await db.select({ currency: S.clubs.currency }).from(S.clubs).where(eq(S.clubs.id, v.clubId));
+  const country = await buyerCountry(d.data.country || undefined);
+  const provider = (await providersFor(country || null, c.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === d.data.provider);
+  if (!provider) return { error: "Choose a way to pay that works in your country." };
+  // The price is fixed into the purchase now, so a later price change doesn't touch it.
+  const [p] = await db.insert(S.videoPurchases).values({ videoId: v.id, userId: user.id, amountMinor: v.priceMinor, currency: c.currency }).returning();
+  const res = await createPayment({ purpose: "media", userId: user.id, email: user.email, owner: { type: "user", id: user.id }, beneficiary: { type: "club", id: v.clubId },
+    source: { type: "video_purchase", id: p.id }, amountMinor: v.priceMinor, currency: c.currency, description: `Watch ${videoTitle(v)} (${v.clubName})`, provider, baseUrl: await origin() });
+  if ("error" in res) return { error: res.error };
+  redirect(res.redirect);
+}
+
+/** The posting club sets a pay-per-view price on one of its videos, or clears it to make the video free again. */
+export async function setVideoPrice(videoId: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const user = await getUser(); if (!user) return { error: "Sign in first." };
+  const club = await getClubByOwner(user.id); if (!club) return { error: "Only the club that posted this video can price it." };
+  const raw = String(fd.get("price") ?? "").trim();
+  const price = raw === "" ? null : toCents(raw);
+  if (price !== null) { const problem = ppvPriceProblem(price); if (problem) return { error: problem }; }
+  const db = await getDb();
+  const [v] = await db.select({ club: S.matches.clubId }).from(S.matchVideos).innerJoin(S.matches, eq(S.matches.id, S.matchVideos.matchId)).where(eq(S.matchVideos.id, videoId));
+  if (!v || v.club !== club.id) return { error: "Only the club that posted this video can price it." };
+  await db.update(S.matchVideos).set({ priceMinor: price }).where(eq(S.matchVideos.id, videoId));
+  revalidatePath("/dashboard/videos"); revalidatePath(`/watch/${videoId}`);
+  return { values: { saved: String(Date.now()) } };
 }

@@ -120,6 +120,8 @@ export const matchVideos = pgTable("match_videos", {
   durationSec: integer("duration_sec"),
   thumbKey: text("thumb_key"),
   views: integer("views").notNull().default(0),
+  /** Pay-per-view price in the club's currency (minor units). Null: free to watch. The poster and clips stay free. */
+  priceMinor: integer("price_minor"),
   /** Server-side processing: none (not attempted) | processing | done | failed | unavailable (no ffmpeg on the server). */
   processing: text("processing").notNull().default("none"),
   sourceHeight: integer("source_height"),
@@ -1878,4 +1880,21 @@ export const orgTicketOrders = pgTable("org_ticket_orders", {
   check("org_ticket_orders_status_chk", sql`${t.status} in ('pending','paid','refunded')`),
   index("org_ticket_orders_event_idx").on(t.eventId, t.status),
   index("org_ticket_orders_user_idx").on(t.userId),
+]);
+
+/** A fan's pay-per-view access to one match video. paid opens it for good; refunded closes it again. */
+export const videoPurchases = pgTable("video_purchases", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  videoId: uuid("video_id").notNull().references(() => matchVideos.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  amountMinor: integer("amount_minor").notNull(),
+  currency: text("currency").notNull(),
+  paymentId: uuid("payment_id").references(() => billingPayments.id, { onDelete: "set null" }),
+  /** pending | paid | refunded */
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("video_purchases_status_chk", sql`${t.status} in ('pending','paid','refunded')`),
+  check("video_purchases_amount_chk", sql`${t.amountMinor} > 0`),
+  index("video_purchases_lookup_idx").on(t.videoId, t.userId, t.status),
 ]);

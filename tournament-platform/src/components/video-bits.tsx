@@ -25,13 +25,16 @@ export function Avatar({ name, logo, accent, size = 36 }: { name: string; logo: 
 }
 
 /** 16:9 picture for a video: its poster frame when it has one, otherwise the first frame of the file itself. */
-export function Thumb({ v, className = "" }: { v: Pick<LibVideo, "thumbKey" | "storageKey" | "durationSec">; className?: string }) {
+export function Thumb({ v, className = "" }: { v: Pick<LibVideo, "thumbKey" | "storageKey" | "durationSec"> & { priceMinor?: number | null }; className?: string }) {
+  const paid = v.priceMinor != null; // pay-per-view: the file is locked, so never use it as a preview
   return (
     <div className={`relative aspect-video overflow-hidden rounded-xl bg-black ${className}`}>
       {v.thumbKey
         ? <img src={`/media/${v.thumbKey}`} alt="" loading="lazy" className="size-full object-cover transition duration-300 group-hover:scale-105" />
+        : paid ? <span aria-hidden className="block size-full bg-[#14160f]" />
         : <video src={`/media/${v.storageKey}#t=1`} preload="metadata" muted playsInline tabIndex={-1} aria-hidden className="pointer-events-none size-full object-cover" />}
       <span className="absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover:bg-black/25"><span className="flex size-12 items-center justify-center rounded-full bg-white/90 text-black opacity-0 transition group-hover:opacity-100"><Play className="size-5 translate-x-0.5 fill-current" /></span></span>
+      {paid && <span className="absolute left-2 top-2 rounded bg-[#c9f53b] px-1.5 py-0.5 text-xs font-semibold text-black">Pay to watch</span>}
       {v.durationSec ? <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-xs font-semibold text-white">{fmtDuration(v.durationSec)}</span> : null}
     </div>
   );

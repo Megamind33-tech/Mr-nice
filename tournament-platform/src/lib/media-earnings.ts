@@ -41,3 +41,23 @@ export function totalsBy<T extends { key: string; grossMinor: number; providerFe
   }
   return out;
 }
+
+/* ------------------------------------------------------------------------------------------ pay-per-view */
+export const PPV_MIN_MINOR = 200; // 2.00 in the club's currency
+export const PPV_MAX_MINOR = 50_000; // 500.00
+
+export function ppvPriceProblem(priceMinor: number | null) {
+  if (priceMinor === null) return null; // free
+  if (!Number.isInteger(priceMinor) || priceMinor < PPV_MIN_MINOR) return "The lowest price is 2.00.";
+  if (priceMinor > PPV_MAX_MINOR) return "The highest price is 500.00.";
+  return null;
+}
+
+/**
+ * Who may play a pay-per-view video's file. Free videos follow the usual visibility rules only. A priced video plays
+ * for the club that posted it, platform admins (to review reports), and anyone holding a paid purchase.
+ */
+export function canWatch(v: { priceMinor: number | null }, who: { ownsClub: boolean; admin: boolean; purchased: boolean }) {
+  if (v.priceMinor === null) return true;
+  return who.ownsClub || who.admin || who.purchased;
+}

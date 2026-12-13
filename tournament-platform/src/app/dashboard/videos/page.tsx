@@ -8,6 +8,10 @@ import { getUser } from "@/lib/auth";
 import { clubClips, clubForUser, clubVideos } from "@/lib/club-studio";
 import { compact } from "@/lib/sponsor";
 import { BRAND } from "@/lib/brand";
+import { WsForm } from "@/components/workspace/forms";
+import { setVideoPrice } from "@/app/actions/media";
+import { formatMoney } from "@/lib/billing/rules";
+import { PPV_MAX_MINOR, PPV_MIN_MINOR } from "@/lib/media-earnings";
 
 export const metadata: Metadata = { title: `Videos and clips | ${BRAND.name}` };
 const dur = (s: number | null) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "-");
@@ -42,6 +46,14 @@ export default async function Videos() {
                 {STATE[v.processing] && <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATE[v.processing][1]}`}>{STATE[v.processing][0]}</span>}
                 <span className="w-20 text-right tabular-nums text-black/70">{compact(v.views)} views</span>
                 <Link href={`/watch/${v.id}`} className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-xs font-semibold ring-1 ring-black/15 hover:bg-black/5"><Scissors className="size-3.5" />Cut clips</Link>
+                <details className="w-full text-sm">
+                  <summary className="cursor-pointer text-xs font-semibold text-black/70">{v.priceMinor === null ? "Free to watch · Set a price" : `Pay to watch: ${formatMoney(v.priceMinor, ctx.club.currency)} · ${v.sales} sold`}</summary>
+                  <WsForm action={setVideoPrice.bind(null, v.id)} submit="Save price" saved="Price saved." className="mt-3 grid max-w-sm gap-3">
+                    <label className="grid gap-1.5 text-[13px] font-semibold text-black/75">Price ({ctx.club.currency})
+                      <input name="price" inputMode="decimal" defaultValue={v.priceMinor === null ? "" : (v.priceMinor / 100).toFixed(2)} placeholder="Leave empty to keep it free" className="h-10 rounded-md border border-black/15 px-3 font-normal" /></label>
+                    <p className="text-xs text-black/55">{formatMoney(PPV_MIN_MINOR, ctx.club.currency)} to {formatMoney(PPV_MAX_MINOR, ctx.club.currency)}. Fans pay once to watch; you get it less the media fee and the provider&apos;s fee. Leave empty to make it free.</p>
+                  </WsForm>
+                </details>
               </li>))}</ul>
           )}
         </Panel>

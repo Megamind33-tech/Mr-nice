@@ -81,7 +81,8 @@ export async function clubClips(clubId: string, limit = 50) {
 
 export async function clubVideos(clubId: string, limit = 50) {
   const db = await getDb();
-  return db.select({ id: S.matchVideos.id, title: S.matchVideos.title, views: S.matchVideos.views, hidden: S.matchVideos.hidden, processing: S.matchVideos.processing, durationSec: S.matchVideos.durationSec, createdAt: S.matchVideos.createdAt,
+  return db.select({ id: S.matchVideos.id, title: S.matchVideos.title, views: S.matchVideos.views, hidden: S.matchVideos.hidden, processing: S.matchVideos.processing, durationSec: S.matchVideos.durationSec, createdAt: S.matchVideos.createdAt, priceMinor: S.matchVideos.priceMinor,
+    sales: sql<number>`(select count(*)::int from video_purchases vp where vp.video_id = ${S.matchVideos.id} and vp.status = 'paid')`,
     opponent: S.matches.opponentName, playedOn: S.matches.playedOn, goalsFor: S.matches.goalsFor, goalsAgainst: S.matches.goalsAgainst, matchId: S.matches.id,
     clips: sql<number>`(select count(*)::int from clips c where c.video_id = ${S.matchVideos.id})` })
     .from(S.matchVideos).innerJoin(S.matches, eq(S.matches.id, S.matchVideos.matchId)).where(eq(S.matches.clubId, clubId)).orderBy(desc(S.matchVideos.createdAt)).limit(limit);

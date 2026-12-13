@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { HandHeart } from "lucide-react";
-import { supportCreator } from "@/app/actions/media";
+import { HandHeart, Lock } from "lucide-react";
+import { buyVideo, supportCreator } from "@/app/actions/media";
 import { WsForm } from "@/components/workspace/forms";
 import { getUser } from "@/lib/auth";
 import { isAdminEmail } from "@/lib/admin";
@@ -51,4 +51,36 @@ export async function PlayerSupport({ playerId }: { playerId: string }) {
     .from(S.players).innerJoin(S.clubs, eq(S.clubs.id, S.players.clubId)).where(eq(S.players.id, playerId));
   if (!p?.userId || ageOnDate(p.dob) < ADULT_AGE) return null;
   return <div className="mx-auto max-w-6xl px-5 py-8"><SupportForm kind="player" id={playerId} name={p.name} currency={p.currency} back={`/players/${playerId}`} ownerUserId={p.userId} /></div>;
+}
+
+/** Shown in place of the player when a club has priced its video and the viewer hasn't paid for it. */
+export async function PayToWatch({ videoId, title, clubName, priceMinor, currency, poster }: { videoId: string; title: string; clubName: string; priceMinor: number; currency: string; poster?: string }) {
+  const [user, country] = await Promise.all([getUser(), buyerCountry(undefined)]);
+  const providers = user ? await providersFor(country || null, currency, { includeSandbox: isAdminEmail(user.email) }) : [];
+  const back = `/watch/${videoId}`;
+  return (
+    <section aria-labelledby="ppv-title" className="overflow-hidden rounded-2xl bg-[#14160f] text-white">
+      <div className="relative flex aspect-video items-center justify-center bg-cover bg-center" style={poster ? { backgroundImage: `linear-gradient(rgba(20,22,15,.72), rgba(20,22,15,.88)), url(${poster})` } : undefined}>
+        <div className="px-6 text-center">
+          <Lock className="mx-auto size-8" aria-hidden />
+          <h2 id="ppv-title" className="mk-h mt-3 text-2xl">Pay {formatMoney(priceMinor, currency)} to watch</h2>
+          <p className="mt-1 text-sm text-white/75">{clubName} charges to watch {title}. Pay once and watch it as often as you like.</p>
+        </div>
+      </div>
+      <div className="bg-white p-5 text-black">
+        {!user ? <p className="text-sm"><Link href={`/login?next=${encodeURIComponent(back)}`} className="font-semibold underline">Sign in</Link> to buy this video.</p>
+          : !providers.length ? <p className="text-sm text-black/60">Payments in {currency} aren&apos;t open in your country yet.</p>
+          : <WsForm action={buyVideo.bind(null, videoId)} submit={`Pay ${formatMoney(priceMinor, currency)}`} pendingText="Starting payment...">
+            <input type="hidden" name="country" value={country} />
+            <fieldset className="grid gap-2"><legend className="mb-1 text-[13px] font-semibold text-black/75">Pay with</legend>{providers.map((p, i) => (
+              <label key={p.id} className="flex cursor-pointer items-center gap-3 rounded-md border border-black/15 bg-white p-3 has-[:checked]:border-[#14160f]">
+                <input type="radio" name="provider" value={p.id} defaultChecked={i === 0} className="accent-black" />
+                <span className="flex-1 text-sm"><b className="font-semibold">{p.methods.map((m) => METHOD[m]).join(" or ")}</b><span className="block text-xs text-black/55">Processed securely by {p.name}.</span></span>
+                {p.testMode && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{p.mode === "sandbox" ? "Sandbox: admins only" : "Test mode"}</span>}</label>))}</fieldset>
+            <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="adult" required className="accent-black" />I am 18 or over</label>
+            <p className="text-xs text-black/55">The video unlocks once the payment provider confirms your payment.</p>
+          </WsForm>}
+      </div>
+    </section>
+  );
 }

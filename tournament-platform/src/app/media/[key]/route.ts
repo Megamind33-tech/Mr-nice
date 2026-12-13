@@ -4,6 +4,7 @@ import { getDb, schema } from "@/db";
 import { getUser } from "@/lib/auth";
 import { getClubByOwner, getMatch, videoIsPublic } from "@/lib/data";
 import { storage } from "@/lib/storage";
+import { videoAccess } from "@/lib/media-data";
 
 /** Streams match video with HTTP Range support so players can seek. */
 export async function GET(request: Request, ctx: RouteContext<"/media/[key]">) {
@@ -38,6 +39,14 @@ export async function GET(request: Request, ctx: RouteContext<"/media/[key]">) {
     const user = await getUser();
     const club = user ? await getClubByOwner(user.id) : null;
     if (!club || club.id !== match.clubId) return new Response("Not found", { status: 404 });
+    isPublic = false;
+  }
+
+  // Pay-per-view: the file itself is locked, whoever has its link. Never cached by shared caches.
+  const priced = video.priceMinor !== null;
+  if (priced) {
+    const user = await getUser();
+    if (!(await videoAccess({ id: video.id, priceMinor: video.priceMinor, clubId: match.clubId }, user))) return new Response("Pay to watch this video", { status: 403, headers: { "Cache-Control": "private, no-store" } });
     isPublic = false;
   }
 

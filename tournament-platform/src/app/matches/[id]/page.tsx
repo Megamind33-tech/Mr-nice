@@ -122,7 +122,9 @@ async function Match({ params }: Props) {
             {!videoIsPublic(match) && <p className="flex items-center gap-2 text-sm text-red-600"><Lock className="size-4" />Only your club can see this footage because it includes players under 18 without guardian consent for public video.</p>}
             {videos.map((v) => (
               <div key={v.id}>
-                <video controls preload="metadata" className="aspect-video w-full bg-black" src={`/media/${v.storageKey}`} />
+                {v.priceMinor !== null && !isOwner
+                  ? <Link href={`/watch/${v.id}`} className="flex aspect-video w-full items-center justify-center gap-2 bg-[#14160f] font-semibold text-white hover:underline"><Lock className="size-5" />Pay to watch this video</Link>
+                  : <video controls preload="metadata" className="aspect-video w-full bg-black" src={`/media/${v.storageKey}`} />}
                 {isOwner && (
                   <div className="mt-4 rounded-xl bg-[#f4f5ef] p-4">
                     <h3 className="mk-h text-xl">Chapters</h3>
