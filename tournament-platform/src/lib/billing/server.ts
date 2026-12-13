@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { passWindow } from "@/lib/media-earnings";
 import { getDb, schema as S } from "@/db";
 import { notifyUser } from "@/lib/notify";
 import { clubForUser } from "@/lib/club-studio";
@@ -334,6 +335,17 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
       await tx.update(S.videoPurchases).set({ status: "paid", paymentId: pay.id })
         .where(and(eq(S.videoPurchases.id, pay.sourceId), eq(S.videoPurchases.status, "pending")));
     }
+    if (pay.sourceType === "video_pass" && pay.sourceId) {
+      // Season pass: the clock starts at confirmation, or when the fan's running pass for this club ends.
+      const [vp] = await tx.select().from(S.videoPasses).where(and(eq(S.videoPasses.id, pay.sourceId), eq(S.videoPasses.status, "pending"))).for("update");
+      if (vp) {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`video_pass:${vp.clubId}:${vp.userId}`}))`);
+        const [cur] = await tx.select({ e: S.videoPasses.endsAt }).from(S.videoPasses)
+          .where(and(eq(S.videoPasses.clubId, vp.clubId), eq(S.videoPasses.userId, vp.userId), eq(S.videoPasses.status, "paid"))).orderBy(desc(S.videoPasses.endsAt)).limit(1);
+        const w = passWindow(now, vp.days, cur?.e ?? null);
+        await tx.update(S.videoPasses).set({ status: "paid", paymentId: pay.id, startsAt: w.start, endsAt: w.end }).where(eq(S.videoPasses.id, vp.id));
+      }
+    }
     await audit(actor, "payment.succeeded", `payment:${pay.id}`, { amount: v.amountMinor, currency: v.currency }, tx);
     return { pay, sub, booking, tickets };
   });
@@ -341,6 +353,13 @@ async function applySuccess(paymentId: string, v: { amountMinor: number; currenc
   if (result.sub?.subjectType === "club") await syncClubPlan(result.sub.subjectId);
   if (result.pay.sourceType === "org_ticket_order") {
     await notifyUser(result.pay.userId, { kind: "billing", title: result.tickets ? `Your ${result.tickets === 1 ? "ticket is" : `${result.tickets} tickets are`} ready` : "Payment received", body: result.pay.description, href: "/me/tickets" });
+    return true;
+  }
+  if (result.pay.sourceType === "video_pass") {
+    const db2 = await getDb();
+    const [vp] = await db2.select({ ends: S.videoPasses.endsAt, slug: S.clubs.slug, owner: S.clubs.ownerId }).from(S.videoPasses).innerJoin(S.clubs, eq(S.clubs.id, S.videoPasses.clubId)).where(eq(S.videoPasses.id, result.pay.sourceId!));
+    await notifyUser(result.pay.userId, { kind: "billing", title: "Your season pass is active", body: vp?.ends ? `${result.pay.description}. Runs until ${vp.ends.toISOString().slice(0, 10)}.` : result.pay.description, href: vp ? `/channel/${vp.slug}` : "/billing" });
+    if (vp?.owner) await notifyUser(vp.owner, { kind: "video", title: `A fan bought a season pass: ${formatMoney(result.pay.amountMinor, result.pay.currency)}`, body: result.pay.description, href: "/dashboard/earnings" });
     return true;
   }
   if (result.pay.sourceType === "video_purchase") {
@@ -463,6 +482,7 @@ export async function decideRefund(adminId: string, refundId: string, approve: b
       await tx.update(S.tickets).set({ status: "void" }).where(and(eq(S.tickets.orgOrderId, r.pay.sourceId), eq(S.tickets.status, "valid")));
     }
     // A fully refunded pay-per-view purchase no longer unlocks the video.
+    if (full && r.pay.sourceType === "video_pass" && r.pay.sourceId) await tx.update(S.videoPasses).set({ status: "refunded" }).where(eq(S.videoPasses.id, r.pay.sourceId));
     if (full && r.pay.sourceType === "video_purchase" && r.pay.sourceId) await tx.update(S.videoPurchases).set({ status: "refunded" }).where(eq(S.videoPurchases.id, r.pay.sourceId));
     if (full && r.pay.subscriptionId) await tx.update(S.billingSubscriptions).set({ status: "expired", currentPeriodEnd: new Date() }).where(eq(S.billingSubscriptions.id, r.pay.subscriptionId));
     await audit(adminId, "refund.complete", `payment:${r.pay.id}`, { amount, full }, tx);

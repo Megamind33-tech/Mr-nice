@@ -12,7 +12,7 @@ import { ageOnDate } from "@/lib/billing/rules";
 import { buyerCountry, createPayment } from "@/lib/billing/server";
 import { providersFor } from "@/lib/billing/providers";
 import { toCents } from "@/lib/site-data";
-import { ADULT_AGE, ppvPriceProblem, supportProblem } from "@/lib/media-earnings";
+import { ADULT_AGE, passLabel, passProblem, ppvPriceProblem, supportProblem } from "@/lib/media-earnings";
 import { videoAccess } from "@/lib/media-data";
 import { getClubByOwner } from "@/lib/data";
 import { revalidatePath } from "next/cache";
@@ -97,5 +97,36 @@ export async function setVideoPrice(videoId: string, _p: FormState, fd: FormData
   if (!v || v.club !== club.id) return { error: "Only the club that posted this video can price it." };
   await db.update(S.matchVideos).set({ priceMinor: price }).where(eq(S.matchVideos.id, videoId));
   revalidatePath("/dashboard/videos"); revalidatePath(`/watch/${videoId}`);
+  return { values: { saved: String(Date.now()) } };
+}
+
+/** A fan buys a season pass: every priced video of this club, for the club's chosen number of days. */
+export async function buyPass(clubId: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const user = await getUser(); if (!user) return { error: "Sign in first." };
+  const d = buySchema.safeParse(vals(fd)); if (!d.success) return { error: d.error.issues[0].message };
+  const db = await getDb();
+  const [c] = await db.select({ id: S.clubs.id, name: S.clubs.name, owner: S.clubs.ownerId, currency: S.clubs.currency, price: S.clubs.videoPassPriceMinor, days: S.clubs.videoPassDays, suspended: S.clubs.suspended }).from(S.clubs).where(eq(S.clubs.id, clubId));
+  if (!c || c.suspended || c.price === null || !c.days) return { error: "This club has no season pass on sale." };
+  if (c.owner === user.id) return { error: "You already watch your own videos." };
+  if (await tooMany(`checkout:${user.id}`, 20, 36e5)) return { error: "Too many attempts. Please wait a few minutes." };
+  const country = await buyerCountry(d.data.country || undefined);
+  const provider = (await providersFor(country || null, c.currency, { includeSandbox: isAdminEmail(user.email) })).find((p) => p.id === d.data.provider);
+  if (!provider) return { error: "Choose a way to pay that works in your country." };
+  const [p] = await db.insert(S.videoPasses).values({ clubId: c.id, userId: user.id, amountMinor: c.price, currency: c.currency, days: c.days }).returning();
+  const res = await createPayment({ purpose: "media", userId: user.id, email: user.email, owner: { type: "user", id: user.id }, beneficiary: { type: "club", id: c.id },
+    source: { type: "video_pass", id: p.id }, amountMinor: c.price, currency: c.currency, description: `${c.name} season pass (${passLabel(c.days)})`, provider, baseUrl: await origin() });
+  if ("error" in res) return { error: res.error };
+  redirect(res.redirect);
+}
+
+/** The club puts a season pass on sale, changes it, or takes it off sale (empty price). Passes already sold keep their terms. */
+export async function setVideoPass(_p: FormState, fd: FormData): Promise<FormState> {
+  const user = await getUser(); if (!user) return { error: "Sign in first." };
+  const club = await getClubByOwner(user.id); if (!club) return { error: "Only a club can sell a season pass." };
+  const raw = String(fd.get("price") ?? "").trim();
+  const price = raw === "" ? null : toCents(raw), days = Number(fd.get("days"));
+  const problem = passProblem(price, days); if (problem) return { error: problem };
+  await (await getDb()).update(S.clubs).set({ videoPassPriceMinor: price, videoPassDays: price === null ? null : days }).where(eq(S.clubs.id, club.id));
+  revalidatePath("/dashboard/videos");
   return { values: { saved: String(Date.now()) } };
 }

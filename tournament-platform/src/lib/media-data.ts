@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 import { canWatch, totalsBy } from "@/lib/media-earnings";
 import { isAdminEmail } from "@/lib/admin";
@@ -25,9 +25,19 @@ export async function videoAccess(v: { id: string; priceMinor: number | null; cl
   if (v.priceMinor === null) return true;
   if (!user) return false;
   const db = await getDb();
-  const [[own], [bought]] = await Promise.all([
+  const [[own], [bought], pass] = await Promise.all([
     db.select({ id: S.clubs.id }).from(S.clubs).where(and(eq(S.clubs.id, v.clubId), eq(S.clubs.ownerId, user.id))),
     db.select({ id: S.videoPurchases.id }).from(S.videoPurchases).where(and(eq(S.videoPurchases.videoId, v.id), eq(S.videoPurchases.userId, user.id), eq(S.videoPurchases.status, "paid"))).limit(1),
+    activePass(v.clubId, user.id),
   ]);
-  return canWatch(v, { ownsClub: !!own, admin: isAdminEmail(user.email), purchased: !!bought });
+  return canWatch(v, { ownsClub: !!own, admin: isAdminEmail(user.email), purchased: !!bought, pass: !!pass });
+}
+
+/** The fan's running season pass for this club, if any (the one that ends last). */
+export async function activePass(clubId: string, userId: string) {
+  const db = await getDb();
+  const [p] = await db.select({ endsAt: S.videoPasses.endsAt }).from(S.videoPasses)
+    .where(and(eq(S.videoPasses.clubId, clubId), eq(S.videoPasses.userId, userId), eq(S.videoPasses.status, "paid"), gt(S.videoPasses.endsAt, new Date())))
+    .orderBy(desc(S.videoPasses.endsAt)).limit(1);
+  return p ?? null;
 }

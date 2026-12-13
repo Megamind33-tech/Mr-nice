@@ -23,6 +23,9 @@ export const sessions = pgTable("sessions", {
 
 export const clubs = pgTable("clubs", {
   id: uuid("id").primaryKey().defaultRandom(),
+  /** Season pass for the club's pay-per-view videos: price in minor units (null = no pass on sale) and how many days it lasts. */
+  videoPassPriceMinor: integer("video_pass_price_minor"),
+  videoPassDays: integer("video_pass_days"),
   ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
@@ -1897,4 +1900,24 @@ export const videoPurchases = pgTable("video_purchases", {
   check("video_purchases_status_chk", sql`${t.status} in ('pending','paid','refunded')`),
   check("video_purchases_amount_chk", sql`${t.amountMinor} > 0`),
   index("video_purchases_lookup_idx").on(t.videoId, t.userId, t.status),
+]);
+
+/** A fan's season pass: every pay-per-view video of one club, until ends_at. Dates are set when the provider confirms payment. */
+export const videoPasses = pgTable("video_passes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  amountMinor: integer("amount_minor").notNull(),
+  currency: text("currency").notNull(),
+  days: integer("days").notNull(),
+  startsAt: timestamp("starts_at"),
+  endsAt: timestamp("ends_at"),
+  paymentId: uuid("payment_id").references(() => billingPayments.id, { onDelete: "set null" }),
+  /** pending | paid | refunded */
+  status: text("status").notNull().default("pending"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("video_passes_status_chk", sql`${t.status} in ('pending','paid','refunded')`),
+  check("video_passes_amount_chk", sql`${t.amountMinor} > 0 and ${t.days} > 0`),
+  index("video_passes_lookup_idx").on(t.clubId, t.userId, t.status),
 ]);

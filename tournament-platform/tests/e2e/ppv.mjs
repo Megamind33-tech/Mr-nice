@@ -59,6 +59,27 @@ await step("the fan pays; the provider confirms; the video plays and the club is
   check("player shown, file plays for the buyer, earnings 3.00 given, 0.30 GSN, 2.70 owed", players > 0 && [200, 206].includes(st) && /You paid \$?3\.00/.test(t) && /\$?3\.00/.test(e) && /Owed to you \$?2\.70/.test(e), `players ${players} status ${st}`);
 });
 
+await step("the club sells a 30-day season pass; a second fan buys it and can watch", async () => {
+  await owner.goto(`${B}/dashboard/videos`); await settle(owner);
+  const f = formWith(owner, "[name=days]");
+  await f.locator("[name=price]").fill("20"); await f.locator("[name=days]").selectOption("30");
+  await f.getByRole("button", { name: "Save season pass" }).click(); await f.getByText("Season pass saved.").waitFor({ timeout: 15000 });
+  const fan2 = await phone(); await signup(fan2, `passfan-${tag}@example.test`, "/me");
+  await fan2.goto(`${B}/watch/${VIDEO}`); await settle(fan2);
+  const offered = /season pass: \$?20\.00 for 30 days/i.test(await body(fan2));
+  const pf = formWith(fan2, "button:has-text('Buy season pass')");
+  await pf.locator('[name=provider][value="test"]').check(); await pf.locator("[name=adult]").check();
+  await pf.getByRole("button", { name: /Buy season pass/ }).click();
+  await fan2.waitForURL(/\/pay\/test\//, { timeout: 15000 }); await fan2.getByRole("button", { name: "Approve with mobile money" }).click(); await fan2.waitForURL(/\/billing\/return\//, { timeout: 15000 });
+  await fan2.goto(`${B}/watch/${VIDEO}`); await settle(fan2);
+  const t = await body(fan2), st = await fileStatus(fan2, key);
+  await owner.goto(`${B}/dashboard/videos`); await settle(owner); const d = await body(owner);
+  await owner.goto(`${B}/dashboard/earnings`); await settle(owner); const e = await body(owner);
+  // 3.00 + 20.00 = 23.00 given; 10% to GSN; 20.70 owed.
+  check("pass offered, file plays, 'season pass runs until' shown, 1 running pass, club owed 20.70 of 23.00", offered && [200, 206].includes(st) && /season pass runs until/.test(t) && /1 fan has a running pass/.test(d) && /Owed to you \$?20\.70/.test(e), `offered ${offered} status ${st}`);
+  await fan2.context().close();
+});
+
 await step("clearing the price makes it free again", async () => {
   await owner.goto(`${B}/dashboard/videos`); await settle(owner);
   const li = owner.locator("li").filter({ has: owner.locator(`a[href="/watch/${VIDEO}"]`) }).first();

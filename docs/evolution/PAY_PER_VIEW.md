@@ -37,3 +37,28 @@ A purchase is a `media` payment, with beneficiary the club and source `video_pur
 ## Not done
 - **Clips:** clips cut from a priced video are separate files and stay as public as the club makes them.
 - **Bundles:** there are no season passes or bundles yet.
+
+## Season passes
+A club can also sell a season pass. A pass lets a fan watch all of the club's pay-to-watch videos, including ones posted later, for a set length of time.
+
+- **Club controls:** Dashboard → Videos and clips → Season pass. The club sets:
+  - a price, from 2.00 to 2,000.00. An empty price means no pass is on sale.
+  - a length of 30, 90 or 180 days, or 1 year.
+  The panel shows how many fans have a running pass. Changes apply to new passes only, because each pass stores its own price and length.
+- **Fan experience:** a priced video's paywall offers the pass next to the single-video price. Once the pass is bought, the watch page says when it ends.
+- **Timing and security:**
+  - The pass starts only when `applySuccess` confirms the payment.
+  - If the fan buys again while a pass is still running, the new one starts when the current one ends, so no paid days are lost (`passWindow`).
+  - An advisory lock per club and fan stops two renewals from overlapping.
+  - A full refund sets the pass to `refunded`, which removes access.
+- **Access rule:** `videoAccess` also allows a fan with a paid pass whose `ends_at` is in the future. The media route enforces this on the file.
+- **Money:** a pass is a `media` payment with source `video_pass`, split the same way as a single purchase.
+- **Data:**
+  - Migration `0044_video_season_pass` adds `clubs.video_pass_price_minor` and `clubs.video_pass_days`.
+  - It also adds the table `video_passes`, which holds the amount, currency, days, start and end, and status.
+- **Tests:**
+  - Unit: `passProblem`, `passWindow` and pass access.
+  - End to end (`ppv.mjs`): the club sells a 20.00, 30-day pass. A second fan buys it and the file plays. The page shows when the pass ends, the dashboard counts 1 running pass, and the club is owed 20.70 of 23.00.
+- **Not done:**
+  - No automatic renewal or reminders before a pass ends.
+  - Passes cover one club only. There are no association-wide or competition-wide passes yet.

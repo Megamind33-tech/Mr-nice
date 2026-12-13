@@ -46,3 +46,17 @@ test("pay-per-view: who can watch, and price limits", () => {
   assert.match(ppvPriceProblem(199)!, /lowest/);
   assert.match(ppvPriceProblem(50_001)!, /highest/);
 });
+
+import { passProblem, passWindow } from "../src/lib/media-earnings.ts";
+test("season pass: watch, limits, renewal window", () => {
+  assert.equal(canWatch({ priceMinor: 1000 }, { ownsClub: false, admin: false, purchased: false, pass: true }), true);
+  assert.equal(passProblem(null, 0), null);
+  assert.equal(passProblem(5000, 90), null);
+  assert.match(passProblem(5000, 45)!, /how long/);
+  assert.match(passProblem(100, 90)!, /lowest/);
+  const now = new Date("2026-01-01T00:00:00Z");
+  assert.equal(passWindow(now, 30, null).end.toISOString(), "2026-01-31T00:00:00.000Z");
+  const later = new Date("2026-01-10T00:00:00Z");
+  assert.equal(passWindow(now, 30, later).start.toISOString(), later.toISOString());
+  assert.equal(passWindow(now, 30, new Date("2025-12-01")).start.toISOString(), now.toISOString());
+});

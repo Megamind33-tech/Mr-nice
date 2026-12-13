@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { BadgeCheck, CalendarDays, MapPin, ShieldAlert, Trophy } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { PayToWatch, SupportForm } from "@/components/support-form";
-import { videoAccess } from "@/lib/media-data";
+import { activePass, videoAccess } from "@/lib/media-data";
 import { formatMoney } from "@/lib/billing/rules";
 import { eq } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
@@ -54,7 +54,7 @@ async function Watch({ params, searchParams }: Props) {
   if (!v) notFound();
   const user = await getUser();
   const myClub = user ? await getClubByOwner(user.id) : null;
-  const [{ currency: clubCurrency }] = await (await getDb()).select({ currency: S.clubs.currency }).from(S.clubs).where(eq(S.clubs.id, v.clubId));
+  const [{ currency: clubCurrency, passPrice, passDays }] = await (await getDb()).select({ currency: S.clubs.currency, passPrice: S.clubs.videoPassPriceMinor, passDays: S.clubs.videoPassDays }).from(S.clubs).where(eq(S.clubs.id, v.clubId));
   const [scorers, siblings, more, stats, playback, likes, sub, comments, commentCount] = await Promise.all([
     getMatchPlayers(v.matchId), videosForMatch(v.matchId), listVideos({ clubId: v.clubId, excludeId: v.id, limit: 12 }), clubVideoStats(v.clubId),
     getPlayback(v.id), getLikes(v.id, user?.id), getSubscription(v.clubId, user?.id), getComments(v.id, { userId: user?.id, sort: csort }), countComments(v.id),
@@ -66,14 +66,15 @@ async function Watch({ params, searchParams }: Props) {
   const visible = scorers.filter((s) => ageOn(s.dateOfBirth) >= 18 || s.guardianConsent);
   const confirmed = v.status === "confirmed";
   const canPlay = await videoAccess(v, user);
+  const myPass = user && v.priceMinor !== null ? await activePass(v.clubId, user.id) : null;
 
   return (
     <main className="mx-auto grid max-w-[96rem] gap-8 px-5 py-6 lg:grid-cols-[1fr_24rem] xl:grid-cols-[1fr_26rem]">
       <div className="min-w-0">
-        {!canPlay && v.priceMinor !== null ? <PayToWatch videoId={v.id} title={videoTitle(v)} clubName={v.clubName} priceMinor={v.priceMinor} currency={clubCurrency} poster={v.thumbKey ? `/media/${v.thumbKey}` : undefined} /> : <>
+        {!canPlay && v.priceMinor !== null ? <PayToWatch videoId={v.id} title={videoTitle(v)} clubName={v.clubName} priceMinor={v.priceMinor} currency={clubCurrency} poster={v.thumbKey ? `/media/${v.thumbKey}` : undefined} pass={passPrice !== null && passDays ? { clubId: v.clubId, priceMinor: passPrice, days: passDays } : null} /> : <>
         <VideoPlayer videoId={v.id} poster={v.thumbKey ? `/media/${v.thumbKey}` : undefined} original={{ key: v.storageKey, mime: v.mime, height: v.sourceHeight }} renditions={playback.renditions} chapters={playback.chapters} startAt={startAt || undefined} />
         <ViewPing id={v.id} /></>}
-        {v.priceMinor !== null && canPlay && myClub?.id !== v.clubId && <p className="mt-2 text-xs text-black/55">You paid {formatMoney(v.priceMinor, clubCurrency)} to watch this video.</p>}
+        {v.priceMinor !== null && canPlay && myClub?.id !== v.clubId && <p className="mt-2 text-xs text-black/55">{myPass?.endsAt ? `Your ${v.clubName} season pass runs until ${fmtDay(myPass.endsAt.toISOString().slice(0, 10))}.` : `You paid ${formatMoney(v.priceMinor, clubCurrency)} to watch this video.`}</p>}
         <h1 className="mk-h mt-4 text-2xl md:text-3xl" style={{ letterSpacing: "-0.02em" }}>{videoTitle(v)}</h1>
         <div className="mt-3 flex flex-wrap items-center gap-4">
           <Link href={`/channel/${v.clubSlug}`} className="flex items-center gap-3"><Avatar name={v.clubName} logo={v.clubLogo} accent={v.clubAccent} size={44} />

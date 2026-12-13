@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { HandHeart, Lock } from "lucide-react";
-import { buyVideo, supportCreator } from "@/app/actions/media";
+import { buyPass, buyVideo, supportCreator } from "@/app/actions/media";
 import { WsForm } from "@/components/workspace/forms";
 import { getUser } from "@/lib/auth";
 import { isAdminEmail } from "@/lib/admin";
@@ -10,7 +10,7 @@ import { ageOnDate, formatMoney } from "@/lib/billing/rules";
 import { eq } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 import { feeRate } from "@/lib/sponsorship-data";
-import { ADULT_AGE, DEFAULT_MEDIA_BP, keepPercent, SUPPORT_PRESETS_MINOR } from "@/lib/media-earnings";
+import { ADULT_AGE, DEFAULT_MEDIA_BP, keepPercent, passLabel, SUPPORT_PRESETS_MINOR } from "@/lib/media-earnings";
 
 const METHOD = { card: "Card", mobile_money: "Mobile money" } as const;
 
@@ -54,7 +54,20 @@ export async function PlayerSupport({ playerId }: { playerId: string }) {
 }
 
 /** Shown in place of the player when a club has priced its video and the viewer hasn't paid for it. */
-export async function PayToWatch({ videoId, title, clubName, priceMinor, currency, poster }: { videoId: string; title: string; clubName: string; priceMinor: number; currency: string; poster?: string }) {
+type Providers = Awaited<ReturnType<typeof providersFor>>;
+function PayFields({ providers, country }: { providers: Providers; country: string }) {
+  return <>
+    <input type="hidden" name="country" value={country} />
+    <fieldset className="grid gap-2"><legend className="mb-1 text-[13px] font-semibold text-black/75">Pay with</legend>{providers.map((p, i) => (
+      <label key={p.id} className="flex cursor-pointer items-center gap-3 rounded-md border border-black/15 bg-white p-3 has-[:checked]:border-[#14160f]">
+        <input type="radio" name="provider" value={p.id} defaultChecked={i === 0} className="accent-black" />
+        <span className="flex-1 text-sm"><b className="font-semibold">{p.methods.map((m) => METHOD[m]).join(" or ")}</b><span className="block text-xs text-black/55">Processed securely by {p.name}.</span></span>
+        {p.testMode && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{p.mode === "sandbox" ? "Sandbox: admins only" : "Test mode"}</span>}</label>))}</fieldset>
+    <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="adult" required className="accent-black" />I am 18 or over</label>
+  </>;
+}
+
+export async function PayToWatch({ videoId, title, clubName, priceMinor, currency, poster, pass }: { videoId: string; title: string; clubName: string; priceMinor: number; currency: string; poster?: string; pass?: { clubId: string; priceMinor: number; days: number } | null }) {
   const [user, country] = await Promise.all([getUser(), buyerCountry(undefined)]);
   const providers = user ? await providersFor(country || null, currency, { includeSandbox: isAdminEmail(user.email) }) : [];
   const back = `/watch/${videoId}`;
@@ -70,16 +83,18 @@ export async function PayToWatch({ videoId, title, clubName, priceMinor, currenc
       <div className="bg-white p-5 text-black">
         {!user ? <p className="text-sm"><Link href={`/login?next=${encodeURIComponent(back)}`} className="font-semibold underline">Sign in</Link> to buy this video.</p>
           : !providers.length ? <p className="text-sm text-black/60">Payments in {currency} aren&apos;t open in your country yet.</p>
-          : <WsForm action={buyVideo.bind(null, videoId)} submit={`Pay ${formatMoney(priceMinor, currency)}`} pendingText="Starting payment...">
-            <input type="hidden" name="country" value={country} />
-            <fieldset className="grid gap-2"><legend className="mb-1 text-[13px] font-semibold text-black/75">Pay with</legend>{providers.map((p, i) => (
-              <label key={p.id} className="flex cursor-pointer items-center gap-3 rounded-md border border-black/15 bg-white p-3 has-[:checked]:border-[#14160f]">
-                <input type="radio" name="provider" value={p.id} defaultChecked={i === 0} className="accent-black" />
-                <span className="flex-1 text-sm"><b className="font-semibold">{p.methods.map((m) => METHOD[m]).join(" or ")}</b><span className="block text-xs text-black/55">Processed securely by {p.name}.</span></span>
-                {p.testMode && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{p.mode === "sandbox" ? "Sandbox: admins only" : "Test mode"}</span>}</label>))}</fieldset>
-            <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="adult" required className="accent-black" />I am 18 or over</label>
-            <p className="text-xs text-black/55">The video unlocks once the payment provider confirms your payment.</p>
-          </WsForm>}
+          : <div className="grid gap-6">
+            <WsForm action={buyVideo.bind(null, videoId)} submit={`Pay ${formatMoney(priceMinor, currency)}`} pendingText="Starting payment...">
+              <PayFields providers={providers} country={country} />
+              <p className="text-xs text-black/55">The video unlocks once the payment provider confirms your payment.</p>
+            </WsForm>
+            {pass && <div className="border-t border-black/10 pt-5">
+              <h3 className="font-semibold">Or get a season pass: {formatMoney(pass.priceMinor, currency)} for {passLabel(pass.days)}</h3>
+              <p className="mt-1 text-sm text-black/65">Watch every pay-to-watch video from {clubName}, including new ones, for {passLabel(pass.days)} from when your payment is confirmed.</p>
+              <div className="mt-3"><WsForm action={buyPass.bind(null, pass.clubId)} submit={`Buy season pass for ${formatMoney(pass.priceMinor, currency)}`} pendingText="Starting payment...">
+                <PayFields providers={providers} country={country} />
+              </WsForm></div></div>}
+          </div>}
       </div>
     </section>
   );

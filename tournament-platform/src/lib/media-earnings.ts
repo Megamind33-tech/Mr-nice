@@ -57,7 +57,24 @@ export function ppvPriceProblem(priceMinor: number | null) {
  * Who may play a pay-per-view video's file. Free videos follow the usual visibility rules only. A priced video plays
  * for the club that posted it, platform admins (to review reports), and anyone holding a paid purchase.
  */
-export function canWatch(v: { priceMinor: number | null }, who: { ownsClub: boolean; admin: boolean; purchased: boolean }) {
+export function canWatch(v: { priceMinor: number | null }, who: { ownsClub: boolean; admin: boolean; purchased: boolean; pass?: boolean }) {
   if (v.priceMinor === null) return true;
-  return who.ownsClub || who.admin || who.purchased;
+  return who.ownsClub || who.admin || who.purchased || !!who.pass;
 }
+
+/** Season pass lengths a club can choose. */
+export const PASS_DAYS = [30, 90, 180, 365] as const;
+export const PASS_MAX_MINOR = 200_000;
+export function passProblem(priceMinor: number | null, days: number) {
+  if (priceMinor === null) return null; // no pass on sale
+  if (!(PASS_DAYS as readonly number[]).includes(days)) return "Choose how long the pass lasts.";
+  if (!Number.isInteger(priceMinor) || priceMinor < PPV_MIN_MINOR) return "The lowest pass price is 2.00.";
+  if (priceMinor > PASS_MAX_MINOR) return "The highest pass price is 2,000.00.";
+  return null;
+}
+/** A renewal bought while a pass is still running starts when the current one ends, so no paid days are lost. */
+export function passWindow(now: Date, days: number, currentEnd: Date | null) {
+  const start = currentEnd && currentEnd > now ? currentEnd : now;
+  return { start, end: new Date(start.getTime() + days * 864e5) };
+}
+export const passLabel = (days: number) => (days === 365 ? "1 year" : `${days} days`);

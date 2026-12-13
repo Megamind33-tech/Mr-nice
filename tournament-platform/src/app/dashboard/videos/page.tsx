@@ -9,9 +9,11 @@ import { clubClips, clubForUser, clubVideos } from "@/lib/club-studio";
 import { compact } from "@/lib/sponsor";
 import { BRAND } from "@/lib/brand";
 import { WsForm } from "@/components/workspace/forms";
-import { setVideoPrice } from "@/app/actions/media";
+import { setVideoPass, setVideoPrice } from "@/app/actions/media";
+import { getDb, schema as S } from "@/db";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { formatMoney } from "@/lib/billing/rules";
-import { PPV_MAX_MINOR, PPV_MIN_MINOR } from "@/lib/media-earnings";
+import { PASS_DAYS, PASS_MAX_MINOR, passLabel, PPV_MAX_MINOR, PPV_MIN_MINOR } from "@/lib/media-earnings";
 
 export const metadata: Metadata = { title: `Videos and clips | ${BRAND.name}` };
 const dur = (s: number | null) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "-");
@@ -23,6 +25,8 @@ export default async function Videos() {
   const ctx = user && await clubForUser(user.id);
   if (!ctx) redirect("/login");
   const [videos, clips] = await Promise.all([clubVideos(ctx.club.id), clubClips(ctx.club.id)]);
+  const [{ active }] = await (await getDb()).select({ active: sql<number>`count(distinct ${S.videoPasses.userId})::int` }).from(S.videoPasses)
+    .where(and(eq(S.videoPasses.clubId, ctx.club.id), eq(S.videoPasses.status, "paid"), gt(S.videoPasses.endsAt, new Date())));
   const views = videos.reduce((n, v) => n + v.views, 0), clipViews = clips.reduce((n, c) => n + c.views, 0);
   const watched = clips.reduce((n, c) => n + c.completions, 0);
   return (
@@ -35,6 +39,16 @@ export default async function Videos() {
         <Stat label="Clips" value={clips.length} icon={Scissors} />
         <Stat label="Clip views" value={compact(clipViews)} icon={Film} hint={clipViews ? `${Math.round((watched / clipViews) * 100)}% watched to the end` : undefined} />
       </div>
+      <div className="mt-6"><Panel title="Season pass">
+        <p className="text-sm text-black/65">{ctx.club.videoPassPriceMinor === null ? "No season pass on sale. A pass lets a fan watch all your pay-to-watch videos, including new ones, for a set time." : `On sale: ${formatMoney(ctx.club.videoPassPriceMinor, ctx.club.currency)} for ${passLabel(ctx.club.videoPassDays ?? 0)}. ${active} fan${active === 1 ? " has" : "s have"} a running pass.`}</p>
+        <WsForm action={setVideoPass} submit="Save season pass" saved="Season pass saved." className="mt-3 grid max-w-md gap-3 sm:grid-cols-2">
+          <label className="grid gap-1.5 text-[13px] font-semibold text-black/75">Price ({ctx.club.currency})
+            <input name="price" inputMode="decimal" defaultValue={ctx.club.videoPassPriceMinor === null ? "" : (ctx.club.videoPassPriceMinor / 100).toFixed(2)} placeholder="Empty: not on sale" className="h-10 rounded-md border border-black/15 px-3 font-normal" /></label>
+          <label className="grid gap-1.5 text-[13px] font-semibold text-black/75">Lasts
+            <select name="days" defaultValue={String(ctx.club.videoPassDays ?? 365)} className="h-10 rounded-md border border-black/15 px-3 font-normal">{PASS_DAYS.map((d) => <option key={d} value={d}>{passLabel(d)}</option>)}</select></label>
+          <p className="text-xs text-black/55 sm:col-span-2">{formatMoney(PPV_MIN_MINOR, ctx.club.currency)} to {formatMoney(PASS_MAX_MINOR, ctx.club.currency)}. Changes apply to new passes only. Leave the price empty to stop selling passes. Free videos stay free.</p>
+        </WsForm>
+      </Panel></div>
       <div className="mt-6 grid gap-6 2xl:grid-cols-2">
         <Panel title="Match videos" pad={false}>
           {!videos.length ? <div className="p-4"><Empty title="No videos yet" body="Open a recorded result and upload the match video on its page. Open a video to cut clips from it." /></div> : (
