@@ -76,3 +76,18 @@ export async function results(edition: Edition, cats: { id: string }[]) {
   const votes = Object.fromEntries(counts.map((c) => [c.f, c.n]));
   return new Map(ids.map((id) => [id, scoreFinalists(fin.filter((f) => f.categoryId === id), votes, edition.juryWeightBp)]));
 }
+
+/** Photos for finalists linked to a GSN player or club: the player's photo, or the club's crest. */
+export async function nomineeImages(links: (string | null)[]) {
+  const db = await getDb();
+  const players = links.filter((l): l is string => !!l?.startsWith("/players/")).map((l) => l.slice(9)).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  const clubs = links.filter((l): l is string => !!l?.startsWith("/clubs/")).map((l) => l.slice(7));
+  const [p, c] = await Promise.all([
+    players.length ? db.select({ id: S.players.id, k: S.players.photoKey }).from(S.players).where(inArray(S.players.id, players)) : Promise.resolve([]),
+    clubs.length ? db.select({ slug: S.clubs.slug, k: S.clubs.logoKey }).from(S.clubs).where(inArray(S.clubs.slug, clubs)) : Promise.resolve([]),
+  ]);
+  const m = new Map<string, string>();
+  for (const r of p) if (r.k) m.set(`/players/${r.id}`, `/media/${r.k}`);
+  for (const r of c) if (r.k) m.set(`/clubs/${r.slug}`, `/media/${r.k}`);
+  return m;
+}

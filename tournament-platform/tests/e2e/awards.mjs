@@ -29,15 +29,15 @@ let cat = "", fans = [];
 await step("the panel creates an edition and an award, then opens nominations", async () => {
   await signup(admin, process.env.E2E_ADMIN_EMAIL, "/admin/awards");
   await admin.goto(`${B}/admin/awards`); await settle(admin);
-  const f = formWith(admin, "[name=jury]"); await f.locator("[name=name]").fill(NAME); await f.locator("[name=intro]").fill("The players, clubs and moments of the year, chosen by fans.");
+  const f = formWith(admin, "[name=jury]"); await f.locator("[name=name]").fill(NAME); await f.locator("[name=jury]").fill("50"); await f.locator("[name=intro]").fill("The players, clubs and moments of the year, chosen by fans.");
   await f.getByRole("button", { name: "Create edition" }).click(); await ed.waitFor({ timeout: 15000 });
   const before = await (await admin.request.get(`${B}/awards`)).text();
   const c = ed.locator("form").filter({ has: admin.locator("[name=kind]") }); await c.locator("[name=name]").fill("Player of the Year"); await c.locator("[name=kind]").selectOption("player");
   await c.getByRole("button", { name: "Add award" }).click(); await ed.getByText(/Player of the Year · Player/).waitFor({ timeout: 15000 });
   await advance("Open nominations");
   const pub = await phone(); await pub.goto(`${B}/awards`); await settle(pub); const t = await body(pub);
-  cat = await pub.getByRole("link", { name: "Nominate someone" }).getAttribute("href"); await pub.close();
-  check("the panel creates an edition and an award, then opens nominations", !before.includes(NAME) && t.includes(NAME) && /Nominations open/.test(t) && /0 nominations so far/.test(t) && /\/awards\/.+\/player-of-the-year$/.test(cat), cat);
+  cat = await pub.getByRole("link", { name: "Nominate now" }).getAttribute("href"); await pub.close();
+  check("the panel creates an edition and an award, then opens nominations", /Coming soon/.test(before) && t.includes(NAME) && /Nominations open/.test(t) && /Nominate · 0 so far/.test(t) && /\/awards\/.+\/player-of-the-year$/.test(cat), `${cat} nom ${/Nominations open/.test(t)} zero ${/Nominate · 0 so far/.test(t)} ${t.slice(0, 300)}`);
 });
 
 await step("fans nominate with reasons; a thin reason is refused; the same person groups together", async () => {
@@ -65,7 +65,7 @@ await step("voting can't open without two finalists; the panel shortlists from n
 await step("fans vote once; tallies stay hidden while voting is open", async () => {
   for (const [p, who] of [[fans[0], "Ann Banda"], [fans[1], "Ann Banda"], [fans[2], "Joe Phiri"]]) {
     await p.goto(B + cat); await settle(p); const f = formWith(p, "[name=finalist]");
-    await f.getByLabel(who).check(); await f.getByRole("button", { name: "Cast my vote" }).click(); await p.getByText("Your vote").first().waitFor({ timeout: 15000 });
+    await f.getByLabel(who).check({ force: true }); await f.getByRole("button", { name: "Cast my vote" }).click(); await p.getByText("Your vote").first().waitFor({ timeout: 15000 });
   }
   await fans[0].reload(); await settle(fans[0]); const t = await body(fans[0]);
   check("fans vote once; tallies stay hidden while voting is open", (await fans[0].locator("[name=finalist]").count()) === 0 && /3 votes cast/.test(t) && /Ann Banda\s*Your vote/.test(t) && !/%/.test(t.split("Vote")[1] ?? ""), t.match(/votes cast.{0,80}/)?.[0]);

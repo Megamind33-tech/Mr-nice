@@ -2647,7 +2647,7 @@ export const awardEditions = pgTable("award_editions", {
   name: text("name").notNull(),
   intro: text("intro"),
   stage: text("stage").notNull().default("draft"),
-  juryWeightBp: integer("jury_weight_bp").notNull().default(5000),
+  juryWeightBp: integer("jury_weight_bp").notNull().default(3000),
   ceremonyAt: timestamp("ceremony_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [

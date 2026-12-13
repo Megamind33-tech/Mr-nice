@@ -72,9 +72,10 @@ export async function createEdition(_p: FormState, fd: FormData): Promise<FormSt
   if (!admin) return { error: "Admins only." };
   const name = str(fd, "name");
   if (name.length < 4) return { error: "Name the edition, for example GSN Awards 2027." };
-  const weight = Number(str(fd, "jury") || "50");
+  const weight = Number(str(fd, "jury") || "30");
+  const day = str(fd, "ceremony"); const ceremonyAt = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T18:00:00Z`) : null;
   if (!Number.isInteger(weight) || weight < 0 || weight > 100) return { error: "The jury share is a whole percentage from 0 to 100." };
-  const done = await (await getDb()).insert(S.awardEditions).values({ slug: slugify(name), name, intro: str(fd, "intro").slice(0, 1200) || null, juryWeightBp: weight * 100 }).onConflictDoNothing().returning();
+  const done = await (await getDb()).insert(S.awardEditions).values({ slug: slugify(name), name, intro: str(fd, "intro").slice(0, 1200) || null, juryWeightBp: weight * 100, ceremonyAt }).onConflictDoNothing().returning();
   if (!done.length) return { error: "An edition with this name already exists." };
   await audit(admin.id, "awards.edition", `award:${done[0].id}`, { name });
   refresh();
@@ -172,3 +173,13 @@ export async function hideNomination(nominationId: string): Promise<FormState> {
   return { values: { saved: String(Date.now()) } };
 }
 
+
+export async function setCeremony(editionId: string, _p: FormState, fd: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  if (!admin) return { error: "Admins only." };
+  const day = str(fd, "ceremony");
+  if (day && !/^\d{4}-\d{2}-\d{2}$/.test(day)) return { error: "Choose a date." };
+  await (await getDb()).update(S.awardEditions).set({ ceremonyAt: day ? new Date(`${day}T18:00:00Z`) : null }).where(eq(S.awardEditions.id, editionId));
+  refresh();
+  return { values: { saved: String(Date.now()) } };
+}

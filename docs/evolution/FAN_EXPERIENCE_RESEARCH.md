@@ -219,3 +219,22 @@ Next: the open book (A4), fan-funded goals on top of campaigns (A2), then predic
 - **Placeholders removed:** the fake player cards, the empty partner slots and unconfirmed pricing.
 - **The header** button is now "Join free" and leads to the doors. Dead anchor links were fixed, and GSN Awards
   was added to the menu and footer.
+
+## Awards, round 2 (migration 0061)
+- **Owner decisions (2026-12-13):**
+  - Fans weigh more: the default is now fans 70% and jury 30%. The panel can still set the split per edition.
+  - The first edition, **GSN Awards 2027**, is seeded as a draft with seven awards: Player, Women's Player, Young
+    Player, Club, Coach, Fan Group and Moment of the Year. The panel edits it and opens nominations from
+    `/admin/awards`.
+- **The awards site is redesigned** to feel like a ceremony:
+  - a spotlit hero over a darkened crowd, with a laurel emblem and the edition name in gold foil on Playfair
+    Display;
+  - the ceremony date with a countdown (set on `/admin/awards`);
+  - a timeline of stages;
+  - the awards as framed plaques;
+  - finalists as gold-ringed portraits, using the player's photo or club crest when linked, or engraved initials;
+  - winners revealed in a spotlit card, with the full result and its fan and jury shares below.
+
+  The site uses its own dark forms. Motion is a single entrance on the hero, and it respects reduced-motion
+  settings.
+- While no edition is open, `/awards` previews the edition being prepared, so fans can see what's coming.

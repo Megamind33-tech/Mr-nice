@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { addCategory, addFinalist, advanceStage, createEdition, hideNomination, removeFinalist, setJuryPoints } from "@/app/actions/awards";
+import { addCategory, addFinalist, advanceStage, createEdition, hideNomination, removeFinalist, setCeremony, setJuryPoints } from "@/app/actions/awards";
 import { ActButton, WsArea, WsField, WsForm, WsSelect } from "@/components/workspace/forms";
 import { requireAdmin } from "@/lib/admin";
 import { KIND_LABEL, nextStage, STAGE_LABEL, type Stage } from "@/lib/awards";
@@ -31,7 +31,8 @@ async function View() {
         <WsForm action={createEdition} submit="Create edition" saved="Created as a draft.">
           <WsField label="Name" name="name" required placeholder="GSN Awards 2027" />
           <WsArea label="Introduction" name="intro" rows={3} maxLength={1200} />
-          <WsField label="Jury share of the score, %" name="jury" inputMode="numeric" defaultValue="50" hint="The rest is the fan vote. 0 means fans alone decide." />
+          <WsField label="Ceremony date (optional)" name="ceremony" type="date" />
+          <WsField label="Jury share of the score, %" name="jury" inputMode="numeric" defaultValue="30" hint="The rest is the fan vote. 0 means fans alone decide." />
         </WsForm></section>
       {eds.map((e) => <EditionAdmin key={e.id} e={e as Edition} />)}
     </div>
@@ -50,6 +51,7 @@ async function EditionAdmin({ e }: { e: Edition }) {
         <h2 className="mk-h text-3xl"><Link href={`/awards/${e.slug}`} className="hover:underline">{e.name}</Link></h2>
         <p className="text-sm">Stage: <b>{STAGE_LABEL[e.stage]}</b> · Jury {e.juryWeightBp / 100}%</p>
       </div>
+      <div className="mt-3 max-w-xs"><WsForm action={setCeremony.bind(null, e.id)} submit="Save date" saved="Saved."><WsField label="Ceremony date" name="ceremony" type="date" defaultValue={e.ceremonyAt ? e.ceremonyAt.toISOString().slice(0, 10) : ""} /></WsForm></div>
       {to && <div className="mt-3"><ActButton act={advanceStage.bind(null, e.id)} confirm={NEXT_WARN[e.stage]}>{NEXT_LABEL[e.stage]}</ActButton></div>}
 
       {["draft", "nominations"].includes(e.stage) && <div className="mt-5 max-w-2xl"><h3 className="mb-2 font-semibold">Add an award</h3>
