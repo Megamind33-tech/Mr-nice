@@ -12,8 +12,8 @@ import { requireSeat } from "@/lib/guard";
 import type { ClubArea } from "@/lib/club-access";
 import { Select } from "@/components/org-forms";
 import { CAMPAIGN_CATEGORIES } from "@/lib/campaign";
-import { getCampaigns, getOrders, getPosts, getProducts, getSponsors, getTicketEvents, money, parseSocial } from "@/lib/site-data";
-import { addCampaign, addPost, addProduct, addSponsor, addTicketEvent, removeItem, saveBranding, setOrderStatus } from "@/app/actions/site";
+import { getCampaigns, getOrders, getPosts, getProducts, getSponsors, money, parseSocial } from "@/lib/site-data";
+import { addCampaign, addPost, addProduct, addSponsor, removeItem, saveBranding, setOrderStatus } from "@/app/actions/site";
 import { removeDomain, setDomain, verifyDomain } from "@/app/actions/domain";
 import { BRAND as B2 } from "@/lib/brand";
 import { sendNewsletter } from "@/app/actions/newsletter";
@@ -81,9 +81,6 @@ export default async function SiteSection({ params }: PageProps<"/dashboard/site
           <Field label="Product name" name="name" placeholder="2026/27 Home jersey" required /><div className="grid gap-4 md:grid-cols-2"><Field label={`Price (${cur})`} name="price" required placeholder="45" /><Field label="Sizes" name="sizes" placeholder="S,M,L,XL" hint="Leave empty for one size" /></div><ImagePicker name="imageKey" label="Product photo" /><Area name="description" label="Description" rows={3} /><PlayerPick clubId={club.id} /></ActionForm></Panel>
           <Panel title="Products">{(await getProducts(club.id, true)).map((p) => <div key={p.id} className="flex items-center justify-between gap-3 border-b border-black/5 py-2.5 text-sm last:border-0"><span>{p.name} <b className="text-black">{money(p.priceCents, cur)}</b></span><Del kind="products" id={p.id} /></div>)}</Panel></div>}
 
-        {tab === "tickets" && <div className="grid gap-6 xl:grid-cols-2"><Panel title="Sell tickets for a match or event"><ActionForm action={addTicketEvent} submit="Open ticket sales">
-          <Field label="Title" name="title" placeholder="Gamma City vs Delta Town" required /><Field label="Opponent (optional)" name="opponent" /><Field label="Date and time" name="startsAt" type="datetime-local" required /><Field label="Venue" name="venue" /><div className="grid gap-4 md:grid-cols-2"><Field label={`Ticket price (${cur})`} name="price" required placeholder="5" /><Field label="Capacity (optional)" name="capacity" hint="Sold out automatically when reached" /></div></ActionForm></Panel>
-          <Panel title="Events"><p className="mb-2 text-sm text-black/60">Tickets get a QR code once you mark the order paid. <Link href="/gate" className="font-semibold text-black underline">Check tickets at the gate</Link></p>{(await getTicketEvents(club.id, true)).map((e) => <div key={e.id} className="flex items-center justify-between gap-3 border-b border-black/5 py-2.5 text-sm last:border-0"><span>{e.title} · {e.startsAt.toLocaleDateString("en-GB")} · {e.sold}{e.capacity ? `/${e.capacity}` : ""} sold</span><Del kind="events" id={e.id} /></div>)}</Panel></div>}
 
         {tab === "giving" && <div className="grid gap-6 xl:grid-cols-2"><Panel title="Start a donation campaign"><ActionForm action={addCampaign} submit="Start campaign">
           <Field label="Campaign" name="title" placeholder="New pitch fund" required /><Select label="What it is for" name="category" options={Object.entries(CAMPAIGN_CATEGORIES)} defaultValue="general" /><Field label={`Goal (${cur}, optional)`} name="goal" /><ImagePicker name="imageKey" label="Photo" /><Area name="description" label="What the money is for" rows={5} /></ActionForm></Panel>

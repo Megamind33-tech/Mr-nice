@@ -16,7 +16,7 @@ export async function getChannelExtras(playerId: string, clubId: string | null, 
     db.select({ followers: sql<number>`count(*)::int` }).from(S.playerFollows).where(eq(S.playerFollows.playerId, playerId)),
     userId ? db.select({ x: S.playerFollows.playerId }).from(S.playerFollows).where(and(eq(S.playerFollows.playerId, playerId), eq(S.playerFollows.userId, userId))) : [],
     !clubId ? [] : db.select().from(S.products).where(and(eq(S.products.playerId, playerId), eq(S.products.clubId, clubId), eq(S.products.active, true))).orderBy(desc(S.products.createdAt)).limit(8),
-    !clubId ? [] : db.select().from(S.ticketEvents).where(and(eq(S.ticketEvents.clubId, clubId), eq(S.ticketEvents.active, true), gt(S.ticketEvents.startsAt, new Date()))).orderBy(asc(S.ticketEvents.startsAt)).limit(2),
+    !clubId ? [] : db.select().from(S.ticketEvents).where(and(eq(S.ticketEvents.clubId, clubId), eq(S.ticketEvents.active, true), eq(S.ticketEvents.status, "published"), gt(S.ticketEvents.startsAt, new Date()))).orderBy(asc(S.ticketEvents.startsAt)).limit(2),
     db.select({ f: S.fixtures, home: home.name, homeClub: sql<string>`(select name from ${S.clubs} where id = ${home.clubId})`, away: away.name, awayClub: sql<string>`(select name from ${S.clubs} where id = ${away.clubId})`, competition: S.competitions.name })
       .from(S.fixtures).innerJoin(home, eq(home.id, S.fixtures.homeTeamId)).innerJoin(away, eq(away.id, S.fixtures.awayTeamId))
       .innerJoin(S.competitionSeasons, eq(S.competitionSeasons.id, S.fixtures.competitionSeasonId)).innerJoin(S.competitions, eq(S.competitions.id, S.competitionSeasons.competitionId))

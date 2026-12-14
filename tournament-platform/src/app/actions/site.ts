@@ -143,7 +143,7 @@ export async function placeOrder(clubId: string, kind: "product" | "ticket" | "d
     if (sizes.length && (!size || !sizes.includes(size))) return fail("Choose a size.");
     name = p.name; amount = p.priceCents * qty;
   } else if (kind === "ticket") {
-    const [e] = await db.select().from(S.ticketEvents).where(and(eq(S.ticketEvents.id, itemId), eq(S.ticketEvents.clubId, clubId), eq(S.ticketEvents.active, true)));
+    const [e] = await db.select().from(S.ticketEvents).where(and(eq(S.ticketEvents.id, itemId), eq(S.ticketEvents.clubId, clubId), eq(S.ticketEvents.active, true), eq(S.ticketEvents.status, "published")));
     if (!e) return fail("This event is no longer available.");
     if (e.capacity != null) {
       const { getTicketEvent } = await import("@/lib/site-data");
