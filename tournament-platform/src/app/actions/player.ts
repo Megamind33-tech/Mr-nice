@@ -18,7 +18,7 @@ const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 
 /** A one-time link (valid 7 days) the club sends to a player so they can claim their profile. */
 export async function createClaimLink(playerId: string): Promise<{ url?: string; error?: string }> {
-  const club = await requireClub();
+  const club = await requireClub("squad");
   const db = await getDb();
   const [p] = await db.select().from(S.players).where(and(eq(S.players.id, playerId), eq(S.players.clubId, club.id)));
   if (!p) return { error: "Player not found." };

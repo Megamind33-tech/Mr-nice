@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { notFound, redirect } from "next/navigation";
+import { requireSeat } from "@/lib/guard";
+import { notFound } from "next/navigation";
 import { deleteTest, recordAssessment, recordTest, setMatchLine } from "@/app/actions/talent";
 import { GrowthSections } from "@/components/growth";
 import { ActButton } from "@/components/workspace/forms";
 import { AssessmentForm, MatchLineForm, TestForm } from "@/components/workspace/talent-forms";
 import { PageHead, Panel } from "@/components/workspace/ui";
-import { getUser } from "@/lib/auth";
-import { clubForUser } from "@/lib/club-studio";
 import { getOwnedPlayer } from "@/lib/data";
 import { ageOn } from "@/lib/slug";
 import { matchLines } from "@/lib/talent-data";
@@ -17,9 +16,7 @@ export const metadata: Metadata = { title: `Player development | ${BRAND.name}` 
 
 export default async function PlayerDevelopment({ params }: PageProps<"/dashboard/development/[id]">) {
   await connection();
-  const user = await getUser();
-  const ctx = user && await clubForUser(user.id);
-  if (!ctx) redirect("/login");
+  const ctx = await requireSeat("squad");
   const { id } = await params;
   const p = /^[0-9a-f-]{36}$/.test(id) ? await getOwnedPlayer(ctx.club.id, id) : null;
   if (!p) notFound();

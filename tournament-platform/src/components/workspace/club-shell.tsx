@@ -1,4 +1,5 @@
-import { studioCounts } from "@/lib/club-studio";
+import { studioCounts, type ClubSeat } from "@/lib/club-studio";
+import { areaForPath, type ClubArea } from "@/lib/club-access";
 import type { NavGroup } from "./frame";
 import { WorkspaceShell } from "./shell";
 
@@ -27,7 +28,7 @@ export function clubNav(club: Club, c: Awaited<ReturnType<typeof studioCounts>>)
       { href: `${d}/purchase-orders`, label: "Purchase orders", icon: "receipt" },
       { href: `${d}/shop-codes`, label: "Codes and referrals", icon: "ticket" },
       { href: `${d}/ads`, label: "Ad campaigns", icon: "report" },
-      { href: `${s}/tickets`, label: "Tickets", icon: "ticket" },
+      { href: `${d}/tickets`, label: "Tickets and designs", icon: "ticket" },
       { href: "/gate", label: "Check tickets", icon: "approvals" },
       { href: `${s}/giving`, label: "Donations", icon: "heart" },
       { href: `${d}/earnings`, label: "Earnings", icon: "wallet" },
@@ -57,7 +58,17 @@ export function clubNav(club: Club, c: Awaited<ReturnType<typeof studioCounts>>)
   ];
 }
 
-export async function ClubShell({ club, children }: { club: Club; children: React.ReactNode }) {
+/**
+ * The menu one seat sees: only links into areas the seat holds. Staff never see links that would take them into
+ * money, partner or settings pages, or out to other workspaces. The public website link is open to everyone.
+ */
+export function seatNav(nav: NavGroup[], areas: readonly ClubArea[], slug: string): NavGroup[] {
+  const open = (href: string) => href === `/clubs/${slug}` || (() => { const a = areaForPath(href); return a === "overview" || areas.includes(a); })();
+  return nav.map((g) => ({ ...g, items: g.items.filter((i) => open(i.href)) })).filter((g) => g.items.length);
+}
+
+export async function ClubShell({ seat, children }: { seat: Pick<ClubSeat, "club" | "areas" | "label">; children: React.ReactNode }) {
+  const { club } = seat;
   const counts = await studioCounts(club.id);
-  return <WorkspaceShell current={{ kind: "club", name: club.name, href: "/dashboard", sub: "Club" }} nav={clubNav(club, counts)}>{children}</WorkspaceShell>;
+  return <WorkspaceShell current={{ kind: "club", name: club.name, href: "/dashboard", sub: seat.label === "Owner" || seat.label === "Admin" ? "Club" : `Club · ${seat.label}` }} nav={seatNav(clubNav(club, counts), seat.areas, club.slug)}>{children}</WorkspaceShell>;
 }

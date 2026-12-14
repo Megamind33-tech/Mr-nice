@@ -210,3 +210,40 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* The landing page carries no seasonal banner: the first thing a rights holder sees is the hero. */
 body:has(main.lp) aside[data-promo] { display: none; }
 body:has(.kit-studio-shell) aside[data-promo] { display: none; }
+
+/* Ticket studio: design tokens of the Lumio editor (MIT, see src/vendor/lumio/LICENSE) used by the fork. */
+@theme {
+  --color-ink-950: #0f0d1a;
+  --color-ink-900: #1b1830;
+  --color-ink-800: #2a2740;
+  --color-ink-700: #3d3a52;
+  --color-ink-500: #6b6880;
+  --color-ink-400: #8e8ba3;
+  --color-ink-300: #c4c2d1;
+  --color-ink-200: #e3e1ea;
+  --color-ink-100: #f1f0f5;
+  --color-ink-50: #f8f7fb;
+  --color-brand-50: #f5f0ff;
+  --color-brand-100: #ebe1ff;
+  --color-brand-200: #d7c4ff;
+  --color-brand-500: #8b5cf6;
+  --color-brand-600: #7c3aed;
+  --color-brand-700: #6425d0;
+  --color-danger-600: #dc2626;
+  --shadow-panel: 0 1px 2px rgb(15 13 26 / 0.06), 0 8px 24px rgb(15 13 26 / 0.08);
+  --shadow-pop: 0 4px 12px rgb(15 13 26 / 0.1), 0 16px 40px rgb(15 13 26 / 0.14);
+}
+
+.lumio-editor .canvas-checker {
+  background-color: #e8e6ef;
+}
+
+.lumio-editor :focus-visible {
+  outline: 2px solid var(--color-brand-600);
+  outline-offset: 2px;
+}
+
+.lumio-editor dialog::backdrop,
+dialog.lumio-dialog::backdrop {
+  background: rgb(15 13 26 / 0.45);
+}

@@ -14,7 +14,7 @@ const S = schema;
 const link = (label: string) => z.string().trim().max(300).refine((v) => v === "" || toEmbed(v) !== null, `${label} must be a https link from ${label.toLowerCase()}.com.`);
 
 async function mine(id: string) {
-  const club = await requireClub();
+  const club = await requireClub("matches");
   const db = await getDb();
   const [m] = await db.select().from(S.liveMatches).where(and(eq(S.liveMatches.id, id), eq(S.liveMatches.clubId, club.id)));
   return { club, db, m: m ?? null };
@@ -22,7 +22,7 @@ async function mine(id: string) {
 const done = (id: string) => { revalidatePath("/dashboard/site"); revalidatePath(`/live/${id}`); revalidatePath("/live"); };
 
 export async function createLive(_p: FormState, fd: FormData): Promise<FormState> {
-  const club = await requireClub();
+  const club = await requireClub("matches");
   const parsed = z.object({ title: z.string().trim().min(3, "Name the match.").max(120), opponent: z.string().trim().min(2, "Enter the opponent.").max(80), venue: z.string().trim().max(120), startsAt: z.string().min(8, "Choose the kick-off time."), youtubeUrl: link("YouTube"), facebookUrl: link("Facebook"), fixtureId: z.string().optional() }).safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message, values: rawValues(fd) };
   const d = parsed.data; const when = new Date(d.startsAt);

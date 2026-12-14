@@ -1,0 +1,36 @@
+// Fonts available to designs (see design/fonts.ts). Loaded via @font-face; files download only when used.
+// Adapted from Lumio: latin subsets only, plus the platform's sports display faces.
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-400-italic.css";
+import "@fontsource/inter/latin-700.css";
+import "@fontsource/inter/latin-700-italic.css";
+import "@fontsource/poppins/latin-400.css";
+import "@fontsource/poppins/latin-400-italic.css";
+import "@fontsource/poppins/latin-700.css";
+import "@fontsource/poppins/latin-700-italic.css";
+import "@fontsource/montserrat/latin-400.css";
+import "@fontsource/montserrat/latin-400-italic.css";
+import "@fontsource/montserrat/latin-700.css";
+import "@fontsource/montserrat/latin-700-italic.css";
+import "@fontsource/space-grotesk/latin-400.css";
+import "@fontsource/space-grotesk/latin-700.css";
+import "@fontsource/saira-condensed/latin-400.css";
+import "@fontsource/saira-condensed/latin-700.css";
+import "@fontsource/oswald/latin-400.css";
+import "@fontsource/oswald/latin-700.css";
+import "@fontsource/teko/latin-400.css";
+import "@fontsource/teko/latin-700.css";
+import "@fontsource/bebas-neue/latin-400.css";
+import "@fontsource/anton/latin-400.css";
+import "@fontsource/archivo-black/latin-400.css";
+import "@fontsource/russo-one/latin-400.css";
+import "@fontsource/black-ops-one/latin-400.css";
+import "@fontsource/playfair-display/latin-400.css";
+import "@fontsource/playfair-display/latin-400-italic.css";
+import "@fontsource/playfair-display/latin-700.css";
+import "@fontsource/playfair-display/latin-700-italic.css";
+import "@fontsource/roboto-slab/latin-400.css";
+import "@fontsource/roboto-slab/latin-700.css";
+import "@fontsource/lobster/latin-400.css";
+import "@fontsource/dancing-script/latin-400.css";
+import "@fontsource/dancing-script/latin-700.css";

@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { redirect } from "next/navigation";
+import { requireSeat } from "@/lib/guard";
 import { Avatar, Empty, PageHead } from "@/components/workspace/ui";
-import { getUser } from "@/lib/auth";
-import { clubForUser } from "@/lib/club-studio";
 import { getSquad } from "@/lib/data";
 import { getDb } from "@/db";
 import { sql } from "drizzle-orm";
@@ -15,9 +13,7 @@ export const metadata: Metadata = { title: `Player development | ${BRAND.name}` 
 
 export default async function Development() {
   await connection();
-  const user = await getUser();
-  const ctx = user && await clubForUser(user.id);
-  if (!ctx) redirect("/login");
+  const ctx = await requireSeat("squad");
   const squad = await getSquad(ctx.club.id);
   const db = await getDb();
   const res = await db.execute(sql`select p.id,

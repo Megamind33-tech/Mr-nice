@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getUser } from "@/lib/auth";
-import { getClubByOwner } from "@/lib/data";
+import { clubForArea } from "@/lib/club-studio";
 import { storage } from "@/lib/storage";
 
 const MAX = 6 * 1024 * 1024;
@@ -15,7 +15,8 @@ function sniff(b: Uint8Array): "jpg" | "png" | "webp" | null {
 /** Club image upload (logo, photos, product pictures). Raw bytes in, storage key out. */
 export async function POST(request: Request) {
   const user = await getUser();
-  const club = user ? await getClubByOwner(user.id) : null;
+  // Staff upload for the parts they publish: player photos, news covers, ticket artwork.
+  const club = user ? await clubForArea(user.id, "manage", "squad", "media", "tickets") : null;
   if (!club) return Response.json({ error: "Sign in with your club account." }, { status: 401 });
   const declared = Number(request.headers.get("content-length") ?? 0);
   if (declared > MAX) return Response.json({ error: "Image is larger than 6 MB." }, { status: 413 });

@@ -32,6 +32,7 @@ const MENUS: { label: string; items: Item[] }[] = [
   ] },
   { label: "Competitions", items: [
     { t: "Events", d: "Fixtures, tournaments, live streams and tickets", href: "/events" },
+    { t: "Tickets", d: "Match and event tickets from every club", href: "/tickets" },
     { t: "Tournaments", d: "Cups and leagues, brackets and fixtures", href: "/tournaments" },
     { t: "Match library", d: "Every result, with video", href: "/matches" },
     { t: "Club ratings", d: "Elo ranking from confirmed results", href: "/clubs" },
@@ -145,7 +146,7 @@ export function BtnPair({ a = "Find out more", ah = "/register", b = "Register f
 
 const COLS: [string, [string, string][]][] = [
   ["For you", [["Clubs", "/for/clubs"], ["Leagues and associations", "/for/organisers"], ["Fans", "/for/fans"], ["Players", "/for/players"], ["Brands", "/for/brands"], ["Transfer market", "/transfers"], ["Marketplace", "/market"]]],
-  ["Competitions", [["Events", "/events"], ["Tournaments", "/tournaments"], ["Match library", "/matches"], ["Club ratings", "/clubs"], ["Run a tournament", "/tournaments/new"]]],
+  ["Competitions", [["Events", "/events"], ["Tickets", "/tickets"], ["Tournaments", "/tournaments"], ["Match library", "/matches"], ["Club ratings", "/clubs"], ["Run a tournament", "/tournaments/new"]]],
   ["Community", [["Videos", "/videos"], ["All clubs", "/clubs"], ["Top players", "/players"], ["Live now", "/live"]]],
   ["Company", [["Pricing", "/pricing"], ["GSN Awards", "/awards"], ["Join free", "/join"], ["Sign in", "/login"], ["Terms", "/terms"], ["Privacy", "/privacy"], ["Credits", "/credits"]]],
 ];

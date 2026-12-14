@@ -61,7 +61,15 @@ export async function proxy(request: NextRequest) {
       return NextResponse.rewrite(miss, { status: 404 });
     }
   }
-  if (!slug) return NextResponse.next();
+  if (!slug) {
+    // The club studio layout reads the path to keep each staff member inside the areas their role covers.
+    if (pathname.startsWith("/dashboard")) {
+      const headers = new Headers(request.headers);
+      headers.set("x-gsn-path", pathname);
+      return NextResponse.next({ request: { headers } });
+    }
+    return NextResponse.next();
+  }
   const url = request.nextUrl.clone();
   url.pathname = `/clubs/${slug}${pathname === "/" ? "" : pathname}`;
   url.search = search;

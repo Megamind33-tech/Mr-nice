@@ -14,6 +14,11 @@ import { isAdminEmail } from "@/lib/admin";
 import { buyerCountry } from "@/lib/billing/server";
 import { payChoices } from "@/lib/pay-choices";
 import { ORDER_PURPOSE } from "@/lib/shop-checkout";
+import { eq } from "drizzle-orm";
+import { getDb, schema } from "@/db";
+import { fieldValues, parseStudioDesign } from "@/lib/ticket-studio-design";
+import { DEFAULT_TEMPLATE_ID, templateDoc } from "@/lib/ticket-studio-design/templates";
+import { renderTicketDataUrl } from "@/lib/ticket-render";
 
 export default async function Order({ params }: PageProps<"/clubs/[slug]/order/[id]">) {
   await connection(); // per-request data
@@ -24,17 +29,25 @@ export default async function Order({ params }: PageProps<"/clubs/[slug]/order/[
   if (!o || o.clubId !== club.id) notFound();
   const tickets = o.kind === "ticket" ? (await ticketsForOrder(o.id)).filter((t) => t.status !== "void") : [];
   const paid = o.status === "paid" || o.status === "fulfilled";
+  const [ev] = tickets.length && o.itemId ? await (await getDb()).select().from(schema.ticketEvents).where(eq(schema.ticketEvents.id, o.itemId)) : [];
+  const doc = parseStudioDesign(ev?.design)?.doc ?? templateDoc(DEFAULT_TEMPLATE_ID, { accent: club.accent, club: club.name });
   if (tickets.length && paid) return <><title>{`Your tickets | ${club.name}`}</title><PageHero skin={club.skinId} title="Your tickets" kicker={o.itemName.replace(/ ticket$/, "")} />
     <Wrap className="max-w-2xl py-14">
       <p className="text-lg" style={{ color: "var(--muted)" }}>Show one code per person at the gate, on your phone or printed. Each code gets in once. Do not share a screenshot of it before the match.</p>
-      <ul className="mt-8 grid gap-6 sm:grid-cols-2">{tickets.map((t) => (
-        <li key={t.id} className="p-5 text-center" style={{ background: "var(--card)", color: "var(--card-ink)" }}>
-          <p className="text-sm font-bold uppercase tracking-wider opacity-70">Ticket {t.seq} of {o.quantity}</p>
-          {t.status === "used" ? <p className="mx-auto my-4 flex aspect-square max-w-56 items-center justify-center bg-black/10 text-lg font-bold">Used{t.usedAt ? ` at ${t.usedAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}</p>
-            : <div className="mx-auto my-4 max-w-56 bg-white p-2 [&_svg]:h-auto [&_svg]:w-full" role="img" aria-label={`QR code for ${showCode(t.code)}`} dangerouslySetInnerHTML={{ __html: t.qr }} />}
-          <p className="font-mono text-lg font-semibold">{showCode(t.code)}</p>
-          <p className="mt-1 text-sm opacity-70">{o.buyerName}</p>
-        </li>))}</ul>
+      <ul className="mt-8 grid gap-8">{(await Promise.all(tickets.map(async (t) => {
+        const values = fieldValues({ club: club.name, title: ev?.title ?? o.itemName.replace(/ ticket$/, ""), opponent: ev?.opponent, startsAt: ev?.startsAt ?? o.createdAt, venue: ev?.venue,
+          price: money(Math.round(o.amountCents / Math.max(1, o.quantity)), o.currency), holder: o.buyerName, seat: `Ticket ${t.seq} of ${o.quantity}`, code: showCode(t.code) });
+        const art = await renderTicketDataUrl({ doc, values, qr: t.status === "used" ? null : `TKT-${t.code}`, logoKey: club.logoKey, width: 1400 });
+        return (
+          <li key={t.id} className="p-3 sm:p-4" style={{ background: "var(--card)", color: "var(--card-ink)" }}>
+            <div className={`relative ${t.status === "used" ? "opacity-40" : ""}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- the issued ticket, drawn on the server with its own QR code */}
+              <img src={art} alt={`Ticket ${t.seq} of ${o.quantity}, code ${showCode(t.code)}`} className="block h-auto w-full" />
+            </div>
+            <p className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm"><span className="font-mono text-base font-semibold">{showCode(t.code)}</span>
+              <span className="font-bold uppercase tracking-wider opacity-70">{t.status === "used" ? `Used${t.usedAt ? ` at ${t.usedAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}` : `Ticket ${t.seq} of ${o.quantity}`}</span></p>
+          </li>);
+      })))}</ul>
       <Link href={href(club)} className="mt-10 inline-block border-b-2 pb-0.5 text-sm font-bold uppercase tracking-wider" style={{ borderColor: "var(--hi)" }}>Back to {club.name}</Link>
     </Wrap></>;
   const user = o.status === "requested" ? await getUser() : null;

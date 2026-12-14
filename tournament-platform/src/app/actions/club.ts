@@ -41,7 +41,7 @@ const playerSchema = z.object({
 });
 
 export async function addPlayer(_prev: FormState, formData: FormData): Promise<FormState> {
-  const club = await requireClub();
+  const club = await requireClub("squad");
   const fail = (error: string): FormState => ({ error, values: rawValues(formData) });
   const parsed = playerSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return fail(parsed.error.issues[0].message);
