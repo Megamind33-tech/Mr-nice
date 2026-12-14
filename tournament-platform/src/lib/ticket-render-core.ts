@@ -44,11 +44,12 @@ function woffToSfnt(buf: Buffer): Buffer {
 
 type Canvas = typeof import("canvas");
 type Fabric = typeof import("fabric/node");
+let fontsLoaded: Promise<Canvas> | null = null;
 let engine: Promise<{ canvas: Canvas; fabric: Fabric }> | null = null;
 
-/** Loads node-canvas, registers every studio font, then loads Fabric. Once per process. */
-function load() {
-  engine ??= (async () => {
+/** Loads node-canvas and registers every studio font. Once per process. The graphics studio draws with it directly. */
+export function canvasWithFonts() {
+  fontsLoaded ??= (async () => {
     const canvas = (await import("canvas")) as unknown as Canvas;
     const dir = path.join(os.tmpdir(), "gsn-ticket-fonts");
     fs.mkdirSync(dir, { recursive: true });
@@ -69,6 +70,15 @@ function load() {
         }
       }
     }
+    return canvas;
+  })();
+  return fontsLoaded;
+}
+
+/** Loads node-canvas with the fonts, then Fabric. Once per process. */
+function load() {
+  engine ??= (async () => {
+    const canvas = await canvasWithFonts();
     const fabric = (await import("fabric/node")) as Fabric;
     return { canvas, fabric };
   })();
@@ -83,11 +93,18 @@ const MIME = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" } as cons
 /** Reads a stored club image by its storage key. Supplied by the caller (the app reads its file storage). */
 export type ReadMedia = (key: string) => Promise<Buffer | null>;
 
+/** node-canvas reads PNG and JPEG only: WebP is converted to PNG first. */
+async function asDataUrl(bytes: Buffer, ext: keyof typeof MIME) {
+  if (ext !== "webp") return `data:${MIME[ext]};base64,${bytes.toString("base64")}`;
+  const sharp = (await import("sharp")).default;
+  return `data:image/png;base64,${(await sharp(bytes).png().toBuffer()).toString("base64")}`;
+}
+
 async function mediaDataUrl(src: string, readMedia: ReadMedia): Promise<string | null> {
   const m = MEDIA.exec(src);
   if (!m) return null;
   const bytes = await readMedia(m[1]);
-  return bytes ? `data:${MIME[m[2] as keyof typeof MIME]};base64,${bytes.toString("base64")}` : null;
+  return bytes ? asDataUrl(bytes, m[2] as keyof typeof MIME) : null;
 }
 
 /** Points club images at inline data so Fabric can load them in Node. Missing images are left out. */

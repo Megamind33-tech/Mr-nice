@@ -296,6 +296,19 @@ export const ticketDesigns = pgTable("ticket_designs", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("ticket_designs_club_idx").on(t.clubId)]);
 
+/** A club's graphic from the graphics studio: the spec the server composites into a picture (see lib/graphics/spec.ts). */
+export const graphics = pgTable("graphics", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  spec: jsonb("spec").notNull(),
+  /** The news post this graphic was published to, if any. */
+  postId: uuid("post_id").references(() => posts.id, { onDelete: "set null" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [index("graphics_club_idx").on(t.clubId, t.updatedAt)]);
+
 /**
  * One admission. Issued when the club marks a ticket order paid (one per seat), voided if the order is cancelled.
  * code is the secret printed in the QR; status: valid | used | void. Checking in flips valid to used exactly once.
