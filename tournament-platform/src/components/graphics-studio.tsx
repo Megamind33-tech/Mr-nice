@@ -2,11 +2,11 @@
 /* eslint-disable @next/next/no-img-element -- previews and thumbnails are server-composited PNGs */
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Crop, Download, Eye, EyeOff, Layers, LayoutGrid, Loader2, Lock, Minus, MousePointer2, Palette, Plus, Redo2, Save, Scissors, Send, Shapes, Sun, Type, Undo2, Wand2, X } from "lucide-react";
+import { ArrowLeft, Crop, Download, Image as ImageIcon, Eye, EyeOff, Layers, LayoutGrid, Loader2, Lock, Minus, MousePointer2, Palette, Plus, Redo2, Save, Scissors, Send, Shapes, Sun, Type, Undo2, Wand2, X } from "lucide-react";
 import { deleteGraphic, postGraphic, saveGraphic } from "@/app/actions/graphics";
 import { ELEMENTS, FORMATS, MAX_ELEMENTS, TEMPLATES, elementDef, formatById, newElement, normalizeSpec, templateById, type DesignElement, type ElementDef, type GraphicSpec, type PhotoPlacement } from "@/lib/graphics/spec";
 import { ElementLibrary, ElementPanel, PhotoPanel } from "./graphics-panels";
-import { Check, Panel, Section, Slider, btn, btnBlue, field, iconBtn, label } from "./graphics-ui";
+import { Check, ColorField, Panel, Section, Slider, btn, btnBlue, field, iconBtn, label } from "./graphics-ui";
 
 type Player = { id: string; name: string; position: string; number: number | null; photoKey: string | null };
 type Props = {
@@ -14,7 +14,7 @@ type Props = {
   club: { name: string; slug: string; accent: string; crestKey: string };
   players: Player[]; last: { opponent: string; us: number; them: number; venue: string | null; competition: string | null } | null;
 };
-type Tool = "move" | "template" | "elements" | "text" | "photo" | "light" | "colour" | "size" | "layers";
+type Tool = "move" | "template" | "elements" | "text" | "photo" | "background" | "light" | "colour" | "size" | "layers";
 type Fx = keyof GraphicSpec["fx"];
 
 const TOOLS: { id: Tool; name: string; icon: typeof Type; mobileOnly?: boolean }[] = [
@@ -23,6 +23,7 @@ const TOOLS: { id: Tool; name: string; icon: typeof Type; mobileOnly?: boolean }
   { id: "elements", name: "Elements", icon: Shapes },
   { id: "text", name: "Text", icon: Type },
   { id: "photo", name: "Cut-out", icon: Scissors },
+  { id: "background", name: "Backdrop", icon: ImageIcon },
   { id: "light", name: "Lighting", icon: Sun },
   { id: "colour", name: "Colour", icon: Palette },
   { id: "size", name: "Size", icon: Crop },
@@ -36,7 +37,9 @@ const newId = () => Math.random().toString(36).slice(2, 8);
 const FONT_W = { anton: 0.44, oswald: 0.5, saira: 0.4, inter: 0.62 } as const;
 
 /** How tall a text element is, in the same units as its width (an estimate good enough for handles and hit-testing). */
-function textHeight(el: DesignElement, w: number) {
+function textHeight(el: DesignElement, w: number): number {
+  const lines = Math.min(6, Math.max(1, el.text.split("\n").length));
+  if (lines > 1) return textHeight({ ...el, text: el.text.split("\n").reduce((a, b) => (b.length > a.length ? b : a), "") }, w) * (1 + (lines - 1) * (el.lineHeight || 1));
   if (el.style === "tiles" || el.style === "flap") {
     const list = [...el.text]; const slots = list.reduce((a, c) => a + (c === " " ? 0.5 : 1), 0) || 1;
     const tw = Math.min(w / (slots + 0.1 * (list.length - 1)), w * 0.3); return tw * (el.style === "flap" ? 1.3 : 1.12);
@@ -48,6 +51,7 @@ function textHeight(el: DesignElement, w: number) {
 export function GraphicsStudio({ id, name: initialName, spec: initial, posted: initialPosted, club, players, last }: Props) {
   const [spec, setSpec] = useState<GraphicSpec>(initial);
   const specRef = useRef(initial);
+  const palette = [spec.colors.primary, spec.colors.secondary, club.accent];
   const past = useRef<GraphicSpec[]>([]), future = useRef<GraphicSpec[]>([]), lastPatch = useRef(0);
   const [hist, setHist] = useState({ undo: 0, redo: 0 });
   const [name, setName] = useState(initialName);
@@ -143,13 +147,19 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
     const i = s.elements.findIndex((o) => o.id === eid), j = i + dir; if (i < 0 || j < 0 || j >= s.elements.length) return s;
     const a = [...s.elements]; [a[i], a[j]] = [a[j], a[i]]; return { ...s, elements: a };
   });
+  const clip = useRef<DesignElement | null>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement; if (/INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
+      if (mod && e.key.toLowerCase() === "v" && clip.current) {
+        e.preventDefault(); const nid = newId(), c = clip.current;
+        patch((s) => (s.elements.length < MAX_ELEMENTS ? { ...s, elements: [...s.elements, { ...c, id: nid, x: c.x + 30, y: c.y + 30 }] } : s)); setSel(nid); clip.current = { ...c, x: c.x + 30, y: c.y + 30 }; return;
+      }
       if (!sel) return;
+      if (mod && e.key.toLowerCase() === "c") { const o = specRef.current.elements.find((q) => q.id === sel); if (o) clip.current = o; return; }
       if (mod && e.key.toLowerCase() === "d") { e.preventDefault(); dupEl(sel); return; }
       if (e.key === "Escape") { setSel(null); return; }
       if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); delEl(sel); return; }
@@ -250,6 +260,11 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
       patch((s) => ({ ...s, elements: [...s.elements, el] })); select(el.id); setTool("elements");
     } catch (e) { setMsg({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
   };
+  const uploadBackdrop = async (file: File) => {
+    setBusy("Adding the photo…"); setMsg(null);
+    try { const r = await call("/api/graphics/cutout?keep=1", { method: "POST", body: file }); patch((s) => ({ ...s, bg: { ...s.bg, mode: "photo", key: r.key } })); }
+    catch (e) { setMsg({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
+  };
   const removeBgOfPicture = async (el: DesignElement) => {
     setBusy("Removing the background…"); setMsg(null);
     try { const r = await call(`/api/graphics/cutout?from=${el.img}&quality=best`, { method: "POST" }); patchEl(el.id, { img: r.key }); done(r.engine); }
@@ -267,11 +282,12 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
     setSaving(false);
     if (r.ok) { setDirty(false); setMsg({ kind: "ok", text: "Saved." }); } else setMsg({ kind: "error", text: r.error });
   };
+  const [exp, setExp] = useState<{ type: "png" | "jpg" | "webp"; scale: 1 | 2 }>({ type: "png", scale: 1 });
   const download = async () => {
     setMsg(null);
-    const res = await fetch(`/api/graphics/render?w=${fmt.w}`, { method: "POST", body: JSON.stringify(spec), headers: { "Content-Type": "application/json" } });
+    const res = await fetch(`/api/graphics/render?w=${fmt.w * exp.scale}&fmt=${exp.type}`, { method: "POST", body: JSON.stringify(spec), headers: { "Content-Type": "application/json" } });
     if (!res.ok) { setMsg({ kind: "error", text: "The download could not be made. Try again." }); return; }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob()); a.download = `${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "graphic"}.png`; a.click(); URL.revokeObjectURL(a.href);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob()); a.download = `${name.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "graphic"}.${exp.type}`; a.click(); URL.revokeObjectURL(a.href);
   };
   const post = async () => {
     setPosting(true); setMsg(null);
@@ -388,7 +404,7 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
         <aside aria-label="Panels" className="order-3 flex max-h-[38dvh] min-h-0 shrink-0 flex-col border-t border-black bg-[#323232] lg:max-h-none lg:w-[21rem] lg:border-l lg:border-t-0">
           <Panel title={`Properties · ${selEl && (tool === "move" || tool === "elements") ? "Selected" : toolName}`} grow>
             {tool === "move" && (selEl ? (
-              <ElementPanel el={selEl} onChange={(p) => patchEl(selEl.id, p)} onDelete={() => delEl(selEl.id)} onDuplicate={() => dupEl(selEl.id)} onOrder={(d) => orderEl(selEl.id, d)} onRemoveBg={() => removeBgOfPicture(selEl)} busy={!!busy} />
+              <ElementPanel el={selEl} onChange={(p) => patchEl(selEl.id, p)} onDelete={() => delEl(selEl.id)} onDuplicate={() => dupEl(selEl.id)} onOrder={(d) => orderEl(selEl.id, d)} onRemoveBg={() => removeBgOfPicture(selEl)} busy={!!busy} palette={palette} />
             ) : (
               <div className="grid gap-3 text-[13px] text-[#a8a8a8]">
                 <p>Click an element on the picture to edit it, or drag the player to move them.</p>
@@ -404,7 +420,7 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
                     {([["edit", "Edit selected"], ["add", "Add new"]] as const).map(([t, n]) => <button key={t} role="tab" aria-selected={elTab === t} type="button" onClick={() => setElTab(t)} className={`h-7 flex-1 rounded-[3px] text-xs ${elTab === t ? "bg-[#2680eb] text-white" : "bg-[#4a4a4a] hover:bg-[#555]"}`}>{n}</button>)}
                   </div>)}
                 {selEl && elTab === "edit"
-                  ? <ElementPanel el={selEl} onChange={(p) => patchEl(selEl.id, p)} onDelete={() => delEl(selEl.id)} onDuplicate={() => dupEl(selEl.id)} onOrder={(d) => orderEl(selEl.id, d)} onRemoveBg={() => removeBgOfPicture(selEl)} busy={!!busy} />
+                  ? <ElementPanel el={selEl} onChange={(p) => patchEl(selEl.id, p)} onDelete={() => delEl(selEl.id)} onDuplicate={() => dupEl(selEl.id)} onOrder={(d) => orderEl(selEl.id, d)} onRemoveBg={() => removeBgOfPicture(selEl)} busy={!!busy} palette={palette} />
                   : <ElementLibrary spec={spec} onAdd={addEl} onPicture={addPicture} busy={!!busy} />}
               </div>)}
 
@@ -430,6 +446,21 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
               <PhotoPanel place={cur} slot={slot} two={tpl.players === 2} setSlot={setSlot} players={players} busy={!!busy} hasPhoto={true}
                 onUpload={upload} onPick={pickPlayer} onRedo={redoCut} onChange={patchPhoto} onUseSample={() => patch((s) => ({ ...s, [slotKey]: { ...s[slotKey], key: "", src: "" } }))} />)}
 
+            {tool === "background" && (
+              <div className="grid gap-3">
+                <p className="text-xs text-[#a8a8a8]">Change what is behind everything: the template&apos;s own look, a flat colour, a blend, or your own photo.</p>
+                <ul className="grid grid-cols-2 gap-1.5">{([["template", "Template look"], ["solid", "Flat colour"], ["gradient", "Colour blend"], ["photo", "My photo"]] as const).map(([m, n]) => (
+                  <li key={m}><button type="button" aria-pressed={spec.bg.mode === m} onClick={() => patch((s) => ({ ...s, bg: { ...s.bg, mode: m } }))} className={`h-8 w-full rounded-[3px] border text-xs ${spec.bg.mode === m ? "border-[#2680eb] bg-[#2680eb]/30 text-white" : "border-[#1a1a1a] bg-[#3c3c3c] hover:bg-[#484848]"}`}>{n}</button></li>))}</ul>
+                {(spec.bg.mode === "solid" || spec.bg.mode === "gradient") && <ColorField name={spec.bg.mode === "solid" ? "Colour" : "Top colour"} value={spec.bg.color} palette={palette} onChange={(v) => patch((s) => ({ ...s, bg: { ...s.bg, color: v } }))} />}
+                {spec.bg.mode === "gradient" && (<>
+                  <ColorField name="Bottom colour" value={spec.bg.color2} palette={palette} onChange={(v) => patch((s) => ({ ...s, bg: { ...s.bg, color2: v } }))} />
+                  <Slider name="Direction" value={spec.bg.angle} min={0} max={360} step={5} onChange={(v) => patch((s) => ({ ...s, bg: { ...s.bg, angle: v } }))} fmt={(v) => `${Math.round(v)}°`} /></>)}
+                {spec.bg.mode === "photo" && (<>
+                  <label className={`${btn} cursor-pointer`}><ImageIcon className="size-4" />{spec.bg.key ? "Change the photo" : "Choose a photo"}
+                    <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={!!busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void uploadBackdrop(f); }} /></label>
+                  <Slider name="Darken the photo" value={spec.bg.dim} min={0} max={0.9} onChange={(v) => patch((s) => ({ ...s, bg: { ...s.bg, dim: v } }))} fmt={(v) => `${Math.round(v * 100)}%`} /></>)}
+              </div>)}
+
             {tool === "light" && (
               <div className="grid gap-3">
                 <p className={label}>Lighting</p>
@@ -443,10 +474,8 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
 
             {tool === "colour" && (
               <div className="grid gap-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="grid gap-1"><span className={label}>Main colour</span><input type="color" value={spec.colors.primary} onChange={(e) => patch((s) => ({ ...s, colors: { ...s.colors, primary: e.target.value } }))} className="h-9 w-full rounded-[3px] border border-[#1a1a1a] bg-[#1f1f1f] p-0.5" /></label>
-                  <label className="grid gap-1"><span className={label}>Second colour</span><input type="color" value={spec.colors.secondary} onChange={(e) => patch((s) => ({ ...s, colors: { ...s.colors, secondary: e.target.value } }))} className="h-9 w-full rounded-[3px] border border-[#1a1a1a] bg-[#1f1f1f] p-0.5" /></label>
-                </div>
+                <ColorField name="Main colour" value={spec.colors.primary} palette={palette} onChange={(v) => patch((s) => ({ ...s, colors: { ...s.colors, primary: v } }))} />
+                <ColorField name="Second colour" value={spec.colors.secondary} palette={palette} onChange={(v) => patch((s) => ({ ...s, colors: { ...s.colors, secondary: v } }))} />
                 <button type="button" className={btn} onClick={() => patch((s) => ({ ...s, colors: { ...s.colors, primary: club.accent } }))}>Use my club colour</button>
                 {club.crestKey && <Check checked={!!spec.crest} onChange={(v) => patch((s) => ({ ...s, crest: v ? club.crestKey : "" }))}>Show my club crest in the corner</Check>}
               </div>)}
@@ -456,6 +485,9 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
                 <li key={f.id}><button type="button" aria-pressed={f.id === spec.format} onClick={() => patch((s) => ({ ...s, format: f.id }))} className={`flex w-full items-center justify-between rounded-[3px] border px-3 py-2 text-left text-[13px] ${f.id === spec.format ? "border-[#2680eb] bg-[#2680eb]/25 text-white" : "border-[#1a1a1a] bg-[#3c3c3c] hover:bg-[#484848]"}`}>
                   <span><span className="block font-semibold">{f.label}</span><span className="block text-[11px] text-[#a0a0a0]">{f.use}</span></span>
                   <span className="text-[11px] tabular-nums text-[#a0a0a0]">{f.w}×{f.h}</span></button></li>))}
+                <li className="grid gap-2 border-t border-[#1a1a1a] pt-3"><p className={label}>Download as</p>
+                  <div className="flex gap-1">{(["png", "jpg", "webp"] as const).map((t) => <button key={t} type="button" aria-pressed={exp.type === t} onClick={() => setExp((x) => ({ ...x, type: t }))} className={`h-7 flex-1 rounded-[3px] text-xs uppercase ${exp.type === t ? "bg-[#2680eb] text-white" : "bg-[#4a4a4a] hover:bg-[#555]"}`}>{t}</button>)}</div>
+                  <div className="flex gap-1">{([1, 2] as const).map((n) => <button key={n} type="button" aria-pressed={exp.scale === n} onClick={() => setExp((x) => ({ ...x, scale: n }))} className={`h-7 flex-1 rounded-[3px] text-xs ${exp.scale === n ? "bg-[#2680eb] text-white" : "bg-[#4a4a4a] hover:bg-[#555]"}`}>{n === 1 ? "Standard" : "Double size (sharper)"}</button>)}</div></li>
                 <li><form action={deleteGraphic.bind(null, id)} className="pt-2"><button className="h-8 text-xs text-[#9a9a9a] underline hover:text-[#ff8a8a]">Delete this graphic</button></form></li>
               </ul>)}
 

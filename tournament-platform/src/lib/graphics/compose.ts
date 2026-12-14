@@ -260,7 +260,8 @@ async function fight(e: Env, spec: GraphicSpec, read: ReadMedia) {
   const u = Math.min(W, H * (wide ? 1.5 : 0.8));
 
   x.fillStyle = css(deep.map((v) => v * 0.05)); x.fillRect(0, 0, W, H);
-  radial(x, pcx, H * 0.42, Math.max(W, H) * 0.6, deep, 1);
+  const custom = await paintBackground(e, x, spec, read);
+  if (!custom) radial(x, pcx, H * 0.42, Math.max(W, H) * 0.6, deep, 1);
   const smoke = tinted(e, await fx("smoke"), hot, wide ? 0.5 : 0.5, 0.5); blend(x, smoke.c, W, H, "screen", spec.fx.smoke * 1.35);
   const bm = await blurred(e, beams(e, hot, [[pcx - W * 0.35, -H * 0.06, 1.25], [pcx + W * 0.35, -H * 0.06, 1.89], [pcx, -H * 0.09, 1.57]]), H * 0.03);
   blend(x, bm.c, W, H, "screen", 0.8 * spec.fx.beams * 1.4);
@@ -310,7 +311,8 @@ async function broadcast(e: Env, spec: GraphicSpec, read: ReadMedia) {
   const u = Math.min(W, H * (wide ? 1.6 : 0.8));
 
   const bgG = x.createLinearGradient(0, 0, 0, H); bgG.addColorStop(0, css(base)); bgG.addColorStop(1, css(base.map((v) => v / 3))); x.fillStyle = bgG; x.fillRect(0, 0, W, H);
-  radial(x, W / 2, H * 0.42, Math.max(W, H) * 0.62, c1.map((v, i) => v * 0.5 + [0, 0, 50][i]) as Rgb, 1);
+  const custom = await paintBackground(e, x, spec, read);
+  if (!custom) radial(x, W / 2, H * 0.42, Math.max(W, H) * 0.62, c1.map((v, i) => v * 0.5 + [0, 0, 50][i]) as Rgb, 1);
   blend(x, tinted(e, await fx("smoke"), c1, 0.6, 0.5).c, W, H, "screen", spec.fx.smoke * 1.1);
   // Light streaks, with a second pass in the secondary colour offset to one side.
   const st = layer(e); st.x.fillStyle = "#fff";
@@ -389,15 +391,15 @@ async function broadcast(e: Env, spec: GraphicSpec, read: ReadMedia) {
 export async function renderGraphic(input: unknown, read: ReadMedia, width?: number): Promise<Buffer> {
   const spec = normalizeSpec(input), f = formatById(spec.format), t = templateById(spec.template)!;
   const canvas = await canvasWithFonts();
-  const w = Math.min(2400, Math.max(120, Math.round(width ?? f.w)));
+  const w = Math.min(4000, Math.max(120, Math.round(width ?? f.w)));
   const e: Env = { canvas, W: f.w, H: f.h, s: w / f.w };
   const out = t.family === "fight" ? await fight(e, spec, read) : await broadcast(e, spec, read);
   if (spec.elements.length) {
     // Cards, text and pictures go over the finished picture (the layer context is already in design units).
     const pics: Pics = new Map();
-    for (const el of spec.elements) if (el.kind === "image" && el.img && !pics.has(el.img)) {
+    for (const el of spec.elements) if (el.kind === "image" && el.img && !el.hide) {
       const bytes = await read(el.img).catch(() => null);
-      if (bytes) pics.set(el.img, await canvas.loadImage(await elementPicture(bytes, el)));
+      if (bytes) pics.set(el.id, await canvas.loadImage(await elementPicture(bytes, el, spec.colors.primary)));
     }
     const cx = out.getContext("2d") as Ctx; cx.save();
     for (const el of spec.elements) drawElement(cx, el, f.w, f.h, pics);
@@ -406,13 +408,35 @@ export async function renderGraphic(input: unknown, read: ReadMedia, width?: num
   return png(out);
 }
 
-/** Brightness, contrast, colour and blur for a picture layer (done once, in sharp, before drawing). */
-async function elementPicture(bytes: Buffer, el: { bright: number; contrast: number; sat: number; blur: number }) {
+/** A picture layer's look: a one-click filter, then brightness, contrast, colour and blur (done once, in sharp, before drawing). */
+async function elementPicture(bytes: Buffer, el: { bright: number; contrast: number; sat: number; blur: number; filter: string }, primary: string) {
   let img = sharp(bytes).ensureAlpha().resize({ width: 1600, withoutEnlargement: true });
+  const [pr, pg, pb] = rgb(primary);
+  if (el.filter === "bw") img = img.greyscale();
+  else if (el.filter === "warm") img = img.recomb([[1.12, 0.04, 0], [0, 1, 0], [0, 0.02, 0.82]]);
+  else if (el.filter === "cool") img = img.recomb([[0.86, 0, 0], [0, 1, 0.04], [0.02, 0.06, 1.18]]);
+  else if (el.filter === "vivid") img = img.modulate({ saturation: 1.45 }).linear(1.12, -12);
+  else if (el.filter === "fade") img = img.modulate({ saturation: 0.8 }).linear(0.82, 34);
+  else if (el.filter === "duotone") img = img.greyscale().linear(1.15, -8).tint({ r: pr, g: pg, b: pb });
   if (el.bright !== 1 || el.sat !== 1) img = img.modulate({ brightness: el.bright, saturation: el.sat });
   if (el.contrast !== 1) img = img.linear([el.contrast, el.contrast, el.contrast, 1], [128 * (1 - el.contrast), 128 * (1 - el.contrast), 128 * (1 - el.contrast), 0]);
   if (el.blur > 0.02) img = img.blur(Math.max(0.3, el.blur * 12));
   return img.png().toBuffer();
+}
+
+/** Replaces the template's backdrop with a colour, a gradient or a picture. Returns true when it painted. */
+async function paintBackground(e: Env, x: Ctx, spec: GraphicSpec, read: ReadMedia): Promise<boolean> {
+  const b = spec.bg, { W, H } = e;
+  if (b.mode === "solid") { x.fillStyle = b.color; x.fillRect(0, 0, W, H); return true; }
+  if (b.mode === "gradient") {
+    const a = (b.angle * Math.PI) / 180, dx = Math.sin(a), dy = -Math.cos(a), r = (Math.abs(dx * W) + Math.abs(dy * H)) / 2;
+    const g = x.createLinearGradient(W / 2 - dx * r, H / 2 - dy * r, W / 2 + dx * r, H / 2 + dy * r); g.addColorStop(0, b.color); g.addColorStop(1, b.color2); x.fillStyle = g; x.fillRect(0, 0, W, H); return true;
+  }
+  if (b.mode === "photo" && b.key) {
+    const bytes = await read(b.key).catch(() => null);
+    if (bytes) { const img = await e.canvas.loadImage(await sharp(bytes).png().toBuffer()); cover(x, img, W, H); x.fillStyle = `rgba(0,0,0,${b.dim})`; x.fillRect(0, 0, W, H); return true; }
+  }
+  return false;
 }
 
 /** A small thumbnail of one element on a dark swatch, for the studio's element library. */

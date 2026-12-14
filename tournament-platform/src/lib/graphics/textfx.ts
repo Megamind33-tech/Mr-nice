@@ -67,7 +67,8 @@ export function flapTile(x: Ctx, cx: number, cy: number, tw: number, th: number,
 }
 
 /** Draws `text` as a layer centred on (cx, cy), `w` design pixels wide. Returns the height it used. */
-export function drawStyled(x: Ctx, text: string, style: TextStyle, cx: number, cy: number, w: number, o: TextOpts): number {
+export type Extra = { size?: number; tile?: number; align?: "left" | "center" | "right" };
+export function drawStyled(x: Ctx, text: string, style: TextStyle, cx: number, cy: number, w: number, o: TextOpts, ex: Extra = {}): number {
   const t = text || "";
   if (!t.trim()) return 0;
   const { font, color, color2, tracking } = o;
@@ -76,8 +77,9 @@ export function drawStyled(x: Ctx, text: string, style: TextStyle, cx: number, c
 
   if (style === "tiles" || style === "flap") {
     const list = [...t]; const slots = list.reduce((a, ch) => a + (ch === " " ? 0.5 : 1), 0);
-    const gap = 0.1, tw = Math.min(w / (slots + gap * (list.length - 1)), w * 0.3), th = tw * (style === "flap" ? 1.3 : 1.12);
-    let px = cx - (slots * tw + gap * tw * (list.length - 1)) / 2; const last = list.map((c, i) => (c !== " " ? i : -1)).filter((i) => i >= 0).pop();
+    const gap = 0.1, tw = ex.tile ?? Math.min(w / (slots + gap * (list.length - 1)), w * 0.3), th = tw * (style === "flap" ? 1.3 : 1.12);
+    const lineW = slots * tw + gap * tw * (list.length - 1);
+    let px = ex.align === "left" ? cx - w / 2 : ex.align === "right" ? cx + w / 2 - lineW : cx - lineW / 2; const last = list.map((c, i) => (c !== " " ? i : -1)).filter((i) => i >= 0).pop();
     list.forEach((ch, i) => {
       const sw = (ch === " " ? 0.5 : 1) * tw, mid = px + sw / 2; px += sw + gap * tw;
       if (ch === " ") return;
@@ -95,7 +97,9 @@ export function drawStyled(x: Ctx, text: string, style: TextStyle, cx: number, c
     x.restore(); return th;
   }
 
-  const size = fitSize(x, t, font, w, tracking), cs = chars(x, t, font, size, tracking, cx), base = cy + size * 0.36;
+  const size = ex.size ?? fitSize(x, t, font, w, tracking), lineW = measure(x, t, font, size, tracking).total;
+  const lcx = ex.align === "left" ? cx - w / 2 + lineW / 2 : ex.align === "right" ? cx + w / 2 - lineW / 2 : cx;
+  const cs = chars(x, t, font, size, tracking, lcx), base = cy + size * 0.36;
   setFont(x, font, size);
   const each = (fn: (c: { ch: string; c: number; a: number }, i: number) => void) => cs.forEach((c, i) => { if (c.ch !== " ") fn(c, i); });
   const shadow = (a: number, blur: number, dy: number) => { x.shadowColor = `rgba(0,0,0,${a})`; x.shadowBlur = blur; x.shadowOffsetY = dy; };
@@ -143,4 +147,22 @@ export function drawStyled(x: Ctx, text: string, style: TextStyle, cx: number, c
   }
   x.restore();
   return size * 1.1;
+}
+
+/** The tile size (design pixels) that fits the longest of several lines into `w`. */
+function tileFor(lines: string[], w: number) {
+  const slots = (l: string) => [...l].reduce((a, c) => a + (c === " " ? 0.5 : 1), 0) + 0.1 * Math.max(0, [...l].length - 1);
+  return Math.min(w / Math.max(1, ...lines.map(slots)), w * 0.3);
+}
+
+/** Several lines of styled text, all at one size, aligned left, centre or right inside a box `w` wide. Returns the block's height. */
+export function drawBlock(x: Ctx, text: string, style: TextStyle, w: number, o: TextOpts, align: "left" | "center" | "right", lineHeight: number): number {
+  const lines = text.split("\n").slice(0, 6);
+  if (lines.length === 1) return drawStyled(x, lines[0], style, 0, 0, w, o, { align });
+  const longest = lines.reduce((a, b) => (b.length > a.length ? b : a), "");
+  const tile = style === "tiles" || style === "flap" ? tileFor(lines, w) : undefined;
+  const size = tile ? undefined : fitSize(x, longest, o.font, w, o.tracking);
+  const lh = (tile ? tile * (style === "flap" ? 1.3 : 1.12) * 1.08 : size! * 1.05) * lineHeight;
+  lines.forEach((ln, i) => drawStyled(x, ln, style, 0, (i - (lines.length - 1) / 2) * lh, w, o, { size, tile, align }));
+  return lh * lines.length;
 }

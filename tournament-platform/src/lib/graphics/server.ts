@@ -23,8 +23,9 @@ export async function storeImage(bytes: Uint8Array, ext: "png" | "jpg" | "webp" 
   return key;
 }
 
-export function pngResponse(body: Buffer, cache: string, name?: string) {
+export type ExportFormat = "png" | "jpg" | "webp";
+export function pngResponse(body: Buffer, cache: string, name?: string, type = "image/png") {
   return new Response(new Uint8Array(body), {
-    headers: { "Content-Type": "image/png", "Cache-Control": cache, "X-Content-Type-Options": "nosniff", ...(name ? { "Content-Disposition": `attachment; filename="${name}"` } : {}) },
+    headers: { "Content-Type": type, "Cache-Control": cache, "X-Content-Type-Options": "nosniff", ...(name ? { "Content-Disposition": `attachment; filename="${name}"` } : {}) },
   });
 }

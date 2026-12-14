@@ -194,7 +194,17 @@ export type DesignElement = {
   bright: number; contrast: number; sat: number; blur: number;
   /** A soft shadow under the element, 0 to 1. */
   shadow: number;
+  /** Text: left, centre or right; line height; slanted. */
+  align: "left" | "center" | "right"; lineHeight: number; italic: boolean;
+  /** Shapes: fade from the colour to the second colour; an outline; corner roundness (boxes). */
+  grad: boolean; gradAngle: number; stroke: number; strokeColor: string; radius: number;
+  /** Pictures: a one-click look, a crop (fractions cut from each side) and a shape to cut the picture to. */
+  filter: PictureFilter; crop: { l: number; t: number; r: number; b: number }; mask: PictureMask;
 };
+export type PictureFilter = "none" | "bw" | "warm" | "cool" | "vivid" | "fade" | "duotone";
+export const PICTURE_FILTERS: { id: PictureFilter; label: string }[] = [{ id: "none", label: "Original" }, { id: "bw", label: "Black and white" }, { id: "warm", label: "Warm" }, { id: "cool", label: "Cool" }, { id: "vivid", label: "Vivid" }, { id: "fade", label: "Faded" }, { id: "duotone", label: "Team colours" }];
+export type PictureMask = "none" | "circle" | "rounded" | "hexagon" | "diamond" | "star" | "shield";
+export const PICTURE_MASKS: { id: PictureMask; label: string }[] = [{ id: "none", label: "None" }, { id: "rounded", label: "Rounded" }, { id: "circle", label: "Circle" }, { id: "hexagon", label: "Hexagon" }, { id: "diamond", label: "Diamond" }, { id: "star", label: "Star" }, { id: "shield", label: "Shield" }];
 export const MAX_ELEMENTS = 40;
 /** A fresh element of a library entry, coloured from the design's palette. */
 export function newElement(def: ElementDef, primary: string, secondary: string, id = Math.random().toString(36).slice(2, 8)): DesignElement {
@@ -213,6 +223,8 @@ export function newElement(def: ElementDef, primary: string, secondary: string, 
     id, kind: def.kind, x: 500, y: 500, w: def.w, rot: 0, color, color2, a: 1, text: def.text ?? "", text2: def.text2 ?? "", text3: def.text3 ?? "",
     font: "anton", style: st ?? "plain", tracking: st === "tiles" || st === "flap" ? 0 : 0.02, img: "", flip: false, blend: "normal", hide: false, lock: false,
     bright: 1, contrast: 1, sat: 1, blur: 0, shadow: def.kind === "text" ? 0.4 : 0.5,
+    align: "center", lineHeight: 1.05, italic: false, grad: false, gradAngle: 90, stroke: 0, strokeColor: "#ffffff", radius: 0.18,
+    filter: "none", crop: { l: 0, t: 0, r: 0, b: 0 }, mask: "none",
   };
 }
 const FONT_IDS = FONTS.map((f) => f.id) as string[];
@@ -232,17 +244,22 @@ function normElements(raw: unknown): DesignElement[] {
       id: typeof o.id === "string" && /^[a-z0-9]{4,12}$/.test(o.id) ? o.id : Math.random().toString(36).slice(2, 8),
       kind: d.kind, x: clamp(o.x, -200, 1200, 500), y: clamp(o.y, -200, 1200, 500), w: clamp(o.w, 20, 2400, d.w), rot: clamp(o.rot, -180, 180, 0),
       color: hex(o.color, "#ffffff"), color2: hex(o.color2, "#101010"), a: clamp(o.a, 0.05, 1, 1),
-      text: str(o.text, ("text" in d && d.text) || ""), text2: str(o.text2, ("text2" in d && d.text2) || ""), text3: str(o.text3, ("text3" in d && d.text3) || ""),
+      text: str(o.text, ("text" in d && d.text) || "", d.kind === "text" ? 120 : 60), text2: str(o.text2, ("text2" in d && d.text2) || ""), text3: str(o.text3, ("text3" in d && d.text3) || ""),
       font: (FONT_IDS.includes(String(o.font)) ? o.font : "anton") as FontId,
       style: (STYLE_IDS.includes(String(o.style)) ? o.style : ("textStyle" in d && d.textStyle) || "plain") as TextStyle,
       tracking: clamp(o.tracking, -0.1, 0.6, 0.02), img, flip: o.flip === true,
       blend: ((BLENDS as readonly string[]).includes(String(o.blend)) ? o.blend : "normal") as Blend, hide: o.hide === true, lock: o.lock === true,
       bright: clamp(o.bright, 0.2, 2, 1), contrast: clamp(o.contrast, 0.2, 2, 1), sat: clamp(o.sat, 0, 2, 1), blur: clamp(o.blur, 0, 1, 0), shadow: clamp(o.shadow, 0, 1, d.kind === "text" || d.kind === "image" ? 0 : 0.5),
+      align: (["left", "center", "right"].includes(String(o.align)) ? o.align : "center") as DesignElement["align"], lineHeight: clamp(o.lineHeight, 0.7, 2, 1.05), italic: o.italic === true,
+      grad: o.grad === true, gradAngle: clamp(o.gradAngle, 0, 360, 90), stroke: clamp(o.stroke, 0, 1, 0), strokeColor: hex(o.strokeColor, "#ffffff"), radius: clamp(o.radius, 0, 1, 0.18),
+      filter: (PICTURE_FILTERS.some((f) => f.id === o.filter) ? o.filter : "none") as PictureFilter, mask: (PICTURE_MASKS.some((m) => m.id === o.mask) ? o.mask : "none") as PictureMask,
+      crop: ((c) => ({ l: clamp(c.l, 0, 0.45, 0), t: clamp(c.t, 0, 0.45, 0), r: clamp(c.r, 0, 0.45, 0), b: clamp(c.b, 0, 0.45, 0) }))((o.crop && typeof o.crop === "object" ? o.crop : {}) as Record<string, unknown>),
     });
   }
   return out;
 }
 
+export type Background = { mode: "template" | "solid" | "gradient" | "photo"; color: string; color2: string; angle: number; key: string; dim: number };
 export type GraphicSpec = {
   v: 1;
   template: string;
@@ -256,6 +273,8 @@ export type GraphicSpec = {
   photo2: PhotoPlacement;
   /** The club's crest (storage key), drawn small in a corner. Empty: none. */
   crest: string;
+  /** The backdrop: the template's own look, a colour, a gradient or a picture (with a darkening veil). */
+  bg: Background;
   /** Words typed into fields the current template does not have, kept so switching templates never loses them. */
   memo: Record<string, string>;
   /** Text, cards, shapes, icons, badges and pictures placed over the design, bottom first. */
@@ -297,6 +316,7 @@ export function normalizeSpec(raw: unknown): GraphicSpec {
     photo: photo(o.photo), photo2: photo(o.photo2),
     crest: typeof o.crest === "string" && /^[0-9a-f-]{36}\.(png|jpg|webp)$/.test(o.crest) ? o.crest : "",
     memo, elements: normElements(o.elements),
+    bg: ((b) => ({ mode: (["template", "solid", "gradient", "photo"].includes(String(b.mode)) ? b.mode : "template") as Background["mode"], color: typeof b.color === "string" && HEX.test(b.color) ? b.color : "#10131c", color2: typeof b.color2 === "string" && HEX.test(b.color2) ? b.color2 : t.colors[1], angle: clamp(b.angle, 0, 360, 180), key: typeof b.key === "string" && /^[0-9a-f-]{36}\.png$/.test(b.key) ? b.key : "", dim: clamp(b.dim, 0, 0.9, 0.35) }))((o.bg && typeof o.bg === "object" ? o.bg : {}) as Record<string, unknown>),
   };
 }
 

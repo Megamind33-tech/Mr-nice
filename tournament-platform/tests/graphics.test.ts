@@ -59,3 +59,29 @@ test("elements are sanitised and drawn", async () => {
   const png = await renderGraphic(spec, async () => null, 400);
   assert.equal(png.subarray(1, 4).toString(), "PNG");
 });
+
+test("editing tools: multi-line text, backdrops, fills and picture options are kept and drawn", async () => {
+  const { normalizeSpec } = await import("../src/lib/graphics/spec.ts");
+  const { renderGraphic } = await import("../src/lib/graphics/compose.ts");
+  const spec = normalizeSpec({
+    template: "mvp", bg: { mode: "gradient", color: "#102040", color2: "#c01030", angle: 90 },
+    elements: [
+      { kind: "text", style: "outline", text: "BIG NIGHT\nAT HOME", align: "left", lineHeight: 1.3, italic: true, x: 500, y: 300 },
+      { kind: "circle", grad: true, gradAngle: 45, stroke: 8, strokeColor: "#ffffff", x: 300, y: 700 },
+      { kind: "rounded", radius: 0.4, x: 700, y: 700 },
+      { kind: "text", align: "sideways", filter: "nope", mask: "nope", crop: { l: 5 }, x: 500, y: 500 },
+    ],
+  });
+  assert.equal(spec.bg.mode, "gradient");
+  assert.equal(spec.elements[0].text, "BIG NIGHT\nAT HOME");
+  assert.equal(spec.elements[0].italic, true);
+  assert.equal(spec.elements[3].align, "center");
+  assert.equal(spec.elements[3].filter, "none");
+  assert.equal(spec.elements[3].mask, "none");
+  assert.ok(spec.elements[3].crop.l <= 0.8);
+  assert.equal(normalizeSpec({ template: "mvp", bg: { mode: "nonsense" } }).bg.mode, "template");
+  const png = await renderGraphic(spec, async () => null, 400);
+  assert.equal((await sharp(png).metadata()).width, 400);
+  const big = await renderGraphic(spec, async () => null, 3000);
+  assert.equal((await sharp(big).metadata()).width, 3000);
+});

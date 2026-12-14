@@ -1,5 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
+import { useState } from "react";
 
 /** Shared look for the graphics studio: a dark, Photoshop-style workspace with one blue for selection. */
 export const field = "h-8 w-full rounded-[3px] border border-[#1a1a1a] !bg-[#1f1f1f] px-2 text-[13px] !text-[#e0e0e0] placeholder:text-[#777] focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-[#4a9eff]";
@@ -31,4 +32,22 @@ export function Section({ title, children }: { title: string; children: ReactNod
 }
 export function Check({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
   return <label className="flex items-center gap-2 text-[13px] text-[#d4d4d4]"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-[#4a9eff]" />{children}</label>;
+}
+
+const BASIC = ["#ffffff", "#000000", "#ff2d2d", "#ff8a00", "#ffd23c", "#32d296", "#2d8cff", "#aa5aff", "#ff50b4"];
+/** A colour picker with a hex box, the design's own colours, and common colours: faster than the browser's bare colour well. */
+export function ColorField({ name, value, onChange, palette = [] }: { name: string; value: string; onChange: (v: string) => void; palette?: string[] }) {
+  const [text, setText] = useState<string | null>(null);
+  const shown = text ?? value.toUpperCase();
+  const swatches = [...new Set([...palette, ...BASIC].map((c) => c.toLowerCase()))];
+  return (
+    <div className="grid gap-1.5">
+      <span className={label}>{name}</span>
+      <div className="flex items-center gap-1.5">
+        <input type="color" aria-label={`${name} picker`} value={value} onChange={(e) => onChange(e.target.value)} className="h-8 w-9 shrink-0 rounded-[3px] border border-[#1a1a1a] bg-[#1f1f1f] p-0.5" />
+        <input aria-label={`${name} hex`} value={shown} maxLength={7} onChange={(e) => { setText(e.target.value); if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onChange(e.target.value.toLowerCase()); }} onBlur={() => setText(null)} className={`${field} font-mono uppercase`} />
+      </div>
+      <div className="flex flex-wrap gap-1">{swatches.map((c) => <button key={c} type="button" aria-label={`Use ${c}`} onClick={() => { onChange(c); setText(null); }} style={{ background: c }} className={`size-5 rounded-[3px] border ${c === value.toLowerCase() ? "border-white" : "border-[#1a1a1a]"}`} />)}</div>
+    </div>
+  );
 }

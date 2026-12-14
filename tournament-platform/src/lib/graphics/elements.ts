@@ -1,6 +1,6 @@
 import type { CanvasRenderingContext2D as Ctx, Image } from "canvas";
 import { elementDef, rgb, type DesignElement, type FontId } from "./spec.ts";
-import { FAMILY, darken, drawStyled, flapTile, fitSize, ink, lighten } from "./textfx.ts";
+import { FAMILY, darken, drawBlock, flapTile, fitSize, ink, lighten } from "./textfx.ts";
 
 /**
  * Draws the text, cards, shapes, icons, badges and pictures a designer placed over the picture. Units are design pixels.
@@ -37,6 +37,20 @@ function label(x: Ctx, s: string, font: FontId, cx: number, cy: number, maxW: nu
 
 export type Pics = Map<string, Image>;
 
+/** The outline a picture is cut to. */
+function maskPath(x: Ctx, mask: string, w: number, h: number) {
+  const L = -w / 2, T = -h / 2;
+  switch (mask) {
+    case "circle": x.beginPath(); x.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2); break;
+    case "rounded": rr(x, L, T, w, h, Math.min(w, h) * 0.14); break;
+    case "hexagon": poly(x, [[L + w * 0.25, T], [L + w * 0.75, T], [L + w, 0], [L + w * 0.75, -T], [L + w * 0.25, -T], [L, 0]]); break;
+    case "diamond": poly(x, [[0, T], [w / 2, 0], [0, -T], [L, 0]]); break;
+    case "shield": x.beginPath(); x.moveTo(L, T); x.lineTo(-L, T); x.lineTo(-L, T + h * 0.55); x.bezierCurveTo(-L, T + h * 0.85, L + w * 0.62, T + h * 0.93, 0, -T); x.bezierCurveTo(L + w * 0.38, T + h * 0.93, L, T + h * 0.85, L, T + h * 0.55); x.closePath(); break;
+    case "star": x.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.42 : 1, a = -Math.PI / 2 + (i * Math.PI) / 5; x.lineTo(Math.cos(a) * r * (w / 2), Math.sin(a) * r * (h / 2)); } x.closePath(); break;
+    default: x.beginPath(); x.rect(L, T, w, h);
+  }
+}
+
 export function drawElement(x: Ctx, el: DesignElement, W: number, H: number, pics?: Pics) {
   const d = elementDef(el.kind); if (el.hide) return;
   const w = (el.w / 1000) * W, c = el.color, c2 = el.color2;
@@ -45,30 +59,45 @@ export function drawElement(x: Ctx, el: DesignElement, W: number, H: number, pic
   x.globalAlpha = el.a; if (el.blend !== "normal") x.globalCompositeOperation = el.blend === "screen" ? "screen" : el.blend === "multiply" ? "multiply" : "overlay";
   const k = el.kind;
 
-  if (k === "text") { drawStyled(x, el.text, el.style, 0, 0, w, { font: el.font, color: c, color2: c2, tracking: el.tracking, shadow: el.shadow }); x.restore(); return; }
+  if (k === "text") {
+    if (el.italic) x.transform(1, 0, -0.22, 1, 0, 0);
+    drawBlock(x, el.text, el.style, w, { font: el.font, color: c, color2: c2, tracking: el.tracking, shadow: el.shadow }, el.align, el.lineHeight); x.restore(); return;
+  }
   if (k === "image") {
-    const img = pics?.get(el.img);
-    if (img) { const h = (w * img.height) / img.width; if (el.shadow > 0) drop(x, w * 0.05 * el.shadow * 2, 0.6 * el.shadow); x.drawImage(img, -w / 2, -h / 2, w, h); }
+    const img = pics?.get(el.id);
+    if (img) {
+      const cr = el.crop, sw = img.width * (1 - cr.l - cr.r), sh = img.height * (1 - cr.t - cr.b), h = (w * sh) / sw;
+      if (el.shadow > 0) drop(x, w * 0.05 * el.shadow * 2, 0.6 * el.shadow);
+      if (el.mask !== "none") { x.save(); maskPath(x, el.mask, w, h); x.clip(); nodrop(x); x.drawImage(img, img.width * cr.l, img.height * cr.t, sw, sh, -w / 2, -h / 2, w, h); x.restore(); }
+      else x.drawImage(img, img.width * cr.l, img.height * cr.t, sw, sh, -w / 2, -h / 2, w, h);
+      if (el.stroke > 0) { nodrop(x); x.strokeStyle = el.strokeColor; x.lineWidth = Math.max(1, el.stroke * w * 0.06); x.lineJoin = "round"; if (el.mask !== "none") { maskPath(x, el.mask, w, h); x.stroke(); } else { x.strokeRect(-w / 2, -h / 2, w, h); } }
+    }
     x.restore(); return;
   }
   if (!d) { x.restore(); return; }
   const h = w * d.aspect, L = -w / 2, T = -h / 2, on = ink(c), on2 = ink(c2);
   if (el.shadow > 0 && !["text", "image", "line", "frame", "hatch", "dots", "burst"].includes(k)) drop(x, Math.max(6, Math.min(w, h * 2) * 0.07) * el.shadow * 2, 0.55 * Math.min(1, el.shadow * 1.6));
 
+  const fillFor = (): string | CanvasGradient => {
+    if (!el.grad) return c;
+    const a = (el.gradAngle * Math.PI) / 180, dx = Math.sin(a), dy = -Math.cos(a), r = Math.abs(dx * w) / 2 + Math.abs(dy * h) / 2;
+    const g = x.createLinearGradient(-dx * r, -dy * r, dx * r, dy * r); g.addColorStop(0, c); g.addColorStop(1, c2); return g;
+  };
+  const outline = () => { if (el.stroke > 0) { nodrop(x); x.strokeStyle = el.strokeColor; x.lineWidth = Math.max(1, el.stroke * Math.min(w, h) * 0.12); x.lineJoin = "round"; x.stroke(); } };
   switch (k) {
-    case "rect": case "rounded": x.fillStyle = c; rr(x, L, T, w, h, k === "rounded" ? h * 0.18 : 0); x.fill(); break;
-    case "circle": x.fillStyle = c; x.beginPath(); x.arc(0, 0, w / 2, 0, Math.PI * 2); x.fill(); break;
+    case "rect": case "rounded": x.fillStyle = fillFor(); rr(x, L, T, w, h, k === "rounded" ? Math.min(w, h) * el.radius : 0); x.fill(); outline(); break;
+    case "circle": x.fillStyle = fillFor(); x.beginPath(); x.arc(0, 0, w / 2, 0, Math.PI * 2); x.fill(); outline(); break;
     case "ring": x.strokeStyle = c; x.lineWidth = w * 0.07; x.beginPath(); x.arc(0, 0, w / 2 - w * 0.035, 0, Math.PI * 2); x.stroke(); break;
-    case "triangle": x.fillStyle = c; poly(x, [[0, T], [w / 2, -T], [-w / 2, -T]]); x.fill(); break;
-    case "diamond": x.fillStyle = c; poly(x, [[0, T], [w / 2, 0], [0, -T], [-w / 2, 0]]); x.fill(); break;
-    case "hexagon": x.fillStyle = c; poly(x, [[-w / 4, T], [w / 4, T], [w / 2, 0], [w / 4, -T], [-w / 4, -T], [-w / 2, 0]]); x.fill(); break;
-    case "star": { x.fillStyle = c; x.beginPath(); for (let i = 0; i < 10; i++) { const r = (i % 2 ? 0.4 : 1) * (w / 2), a = -Math.PI / 2 + (i * Math.PI) / 5; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); x.fill(); break; }
+    case "triangle": x.fillStyle = fillFor(); poly(x, [[0, T], [w / 2, -T], [-w / 2, -T]]); x.fill(); outline(); break;
+    case "diamond": x.fillStyle = fillFor(); poly(x, [[0, T], [w / 2, 0], [0, -T], [-w / 2, 0]]); x.fill(); outline(); break;
+    case "hexagon": x.fillStyle = fillFor(); poly(x, [[-w / 4, T], [w / 4, T], [w / 2, 0], [w / 4, -T], [-w / 4, -T], [-w / 2, 0]]); x.fill(); outline(); break;
+    case "star": { x.fillStyle = fillFor(); x.beginPath(); for (let i = 0; i < 10; i++) { const r = (i % 2 ? 0.4 : 1) * (w / 2), a = -Math.PI / 2 + (i * Math.PI) / 5; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); x.fill(); outline(); break; }
     case "shield": {
       x.fillStyle = vg(x, T, -T, [[0, lighten(c, 0.25)], [1, darken(c, 0.2)]]);
       x.beginPath(); x.moveTo(L, T); x.lineTo(L + w, T); x.lineTo(L + w, T + h * 0.55); x.bezierCurveTo(L + w, T + h * 0.85, L + w * 0.62, T + h * 0.93, 0, -T); x.bezierCurveTo(L + w * 0.38, T + h * 0.93, L, T + h * 0.85, L, T + h * 0.55); x.closePath(); x.fill();
       nodrop(x); x.strokeStyle = rgba("#ffffff", 0.5); x.lineWidth = w * 0.025; x.stroke(); break;
     }
-    case "slant": x.fillStyle = c; poly(x, [[L + h * 0.9, T], [L + w, T], [L + w - h * 0.9, -T], [L, -T]]); x.fill(); break;
+    case "slant": x.fillStyle = fillFor(); poly(x, [[L + h * 0.9, T], [L + w, T], [L + w - h * 0.9, -T], [L, -T]]); x.fill(); outline(); break;
     case "chevrons": { x.strokeStyle = c; x.lineWidth = w * 0.1; x.lineJoin = "miter"; for (let i = 0; i < 3; i++) { const ox = L + w * (0.12 + i * 0.3); x.globalAlpha = el.a * (0.45 + i * 0.275); x.beginPath(); x.moveTo(ox, T); x.lineTo(ox + w * 0.24, 0); x.lineTo(ox, -T); x.stroke(); } break; }
     case "burst": {
       const g = x.createRadialGradient(0, 0, 0, 0, 0, w / 2); g.addColorStop(0, rgba(c, 0.95)); g.addColorStop(1, rgba(c, 0));

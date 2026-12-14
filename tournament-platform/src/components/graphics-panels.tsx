@@ -1,9 +1,9 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- previews and thumbnails are server-composited PNGs */
 import { useState } from "react";
-import { Copy, ChevronDown, ChevronUp, FlipHorizontal2, ImagePlus, Loader2, Lock, LockOpen, Scissors, Trash2, Upload, Wand2 } from "lucide-react";
-import { BLENDS, ELEMENTS, FONTS, TEXT_STYLES, elementDef, type DesignElement, type ElementDef, type ElementGroup, type GraphicSpec, type PhotoPlacement } from "@/lib/graphics/spec";
-import { Check, Section, Slider, btn, checker, field, iconBtn, label } from "./graphics-ui";
+import { AlignCenter, AlignLeft, AlignRight, Italic, Copy, ChevronDown, ChevronUp, FlipHorizontal2, ImagePlus, Loader2, Lock, LockOpen, Scissors, Trash2, Upload, Wand2 } from "lucide-react";
+import { BLENDS, ELEMENTS, FONTS, PICTURE_FILTERS, PICTURE_MASKS, TEXT_STYLES, elementDef, type DesignElement, type ElementDef, type ElementGroup, type GraphicSpec, type PhotoPlacement } from "@/lib/graphics/spec";
+import { Check, ColorField, Section, Slider, btn, checker, field, iconBtn, label } from "./graphics-ui";
 
 const GROUPS: ElementGroup[] = ["Text", "Cards", "Shapes", "Icons", "Badges"];
 
@@ -44,7 +44,8 @@ export function ElementLibrary({ spec, onAdd, onPicture, busy }: { spec: Graphic
 const ALIGN = [["Left", (e: DesignElement) => ({ x: e.w / 2 })], ["Centre", () => ({ x: 500 })], ["Right", (e: DesignElement) => ({ x: 1000 - e.w / 2 })], ["Top", () => ({ y: 60 })], ["Middle", () => ({ y: 500 })], ["Bottom", () => ({ y: 940 })]] as const;
 
 /** Every control for the selected element. */
-export function ElementPanel({ el, onChange, onDelete, onDuplicate, onOrder, onRemoveBg, busy }: {
+export function ElementPanel({ el, onChange, onDelete, onDuplicate, onOrder, onRemoveBg, busy, palette = [] }: {
+  palette?: string[];
   el: DesignElement; onChange: (p: Partial<DesignElement>) => void; onDelete: () => void; onDuplicate: () => void; onOrder: (d: 1 | -1) => void; onRemoveBg: () => void; busy: boolean;
 }) {
   const d = elementDef(el.kind), isText = el.kind === "text", isImg = el.kind === "image";
@@ -61,7 +62,10 @@ export function ElementPanel({ el, onChange, onDelete, onDuplicate, onOrder, onR
         </span>
       </div>
 
-      {!isImg && d?.labels?.map((l, i) => l && (
+      {isText && (
+        <label className="grid gap-1"><span className={label}>Words (Enter starts a new line)</span>
+          <textarea value={el.text} rows={3} maxLength={120} onChange={(e) => onChange({ text: e.target.value })} className="rounded-[3px] border border-[#1a1a1a] !bg-[#1f1f1f] p-2 text-[13px] !text-[#e0e0e0] focus-visible:outline-1 focus-visible:outline-[#4a9eff]" /></label>)}
+      {!isImg && !isText && d?.labels?.map((l, i) => l && (
         <label key={i} className="grid gap-1"><span className={label}>{l}</span>
           <input value={i === 0 ? el.text : i === 1 ? el.text2 : el.text3} maxLength={60} onChange={(e) => onChange(i === 0 ? { text: e.target.value } : i === 1 ? { text2: e.target.value } : { text3: e.target.value })} className={field} /></label>))}
 
@@ -73,14 +77,26 @@ export function ElementPanel({ el, onChange, onDelete, onDuplicate, onOrder, onR
           <label className="grid gap-1"><span className={label}>Font</span>
             <select value={el.font} onChange={(e) => onChange({ font: e.target.value as DesignElement["font"] })} className={field}>{FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select></label>
           <Slider name="Letter spacing" value={el.tracking} min={-0.05} max={0.5} step={0.01} onChange={(v) => onChange({ tracking: v })} fmt={(v) => `${Math.round(v * 100)}`} />
+          <Slider name="Line height" value={el.lineHeight} min={0.7} max={1.8} step={0.05} onChange={(v) => onChange({ lineHeight: v })} fmt={(v) => v.toFixed(2)} />
+          <div role="group" aria-label="Text alignment" className="flex gap-1">
+            {([["left", AlignLeft], ["center", AlignCenter], ["right", AlignRight]] as const).map(([a, Ic]) => <button key={a} type="button" aria-label={`Align ${a}`} aria-pressed={el.align === a} onClick={() => onChange({ align: a })} className={`${iconBtn} flex-1 ${el.align === a ? "!bg-[#2680eb]/50" : ""}`}><Ic className="size-4" /></button>)}
+            <button type="button" aria-label="Italic" aria-pressed={el.italic} onClick={() => onChange({ italic: !el.italic })} className={`${iconBtn} flex-1 ${el.italic ? "!bg-[#2680eb]/50" : ""}`}><Italic className="size-4" /></button>
+          </div>
         </Section>)}
 
       {!isImg && (
         <Section title="Colour">
-          <div className="grid grid-cols-2 gap-3">
-            <label className="grid gap-1"><span className={label}>{isText ? (el.style === "flap" ? "Letters" : el.style === "tiles" ? "Blocks" : "Main") : "Main"}</span><input type="color" value={el.color} onChange={(e) => onChange({ color: e.target.value })} className="h-8 w-full rounded-[3px] border border-[#1a1a1a] bg-[#1f1f1f] p-0.5" /></label>
-            {(d?.color2 || isText) && <label className="grid gap-1"><span className={label}>{isText ? (el.style === "flap" ? "Tiles" : el.style === "tiles" ? "Letters" : "Second") : "Second"}</span><input type="color" value={el.color2} onChange={(e) => onChange({ color2: e.target.value })} className="h-8 w-full rounded-[3px] border border-[#1a1a1a] bg-[#1f1f1f] p-0.5" /></label>}
-          </div>
+          <ColorField name={isText ? (el.style === "flap" ? "Letters" : el.style === "tiles" ? "Blocks" : "Main") : "Main"} value={el.color} onChange={(v) => onChange({ color: v })} palette={palette} />
+          {(d?.color2 || isText) && <ColorField name={isText ? (el.style === "flap" ? "Tiles" : el.style === "tiles" ? "Letters" : "Second") : "Second"} value={el.color2} onChange={(v) => onChange({ color2: v })} palette={palette} />}
+        </Section>)}
+
+      {!isImg && !isText && d?.group === "Shapes" && (
+        <Section title="Fill and outline">
+          <Check checked={el.grad} onChange={(v) => onChange({ grad: v })}>Blend into the second colour</Check>
+          {el.grad && <Slider name="Blend direction" value={el.gradAngle} min={0} max={360} step={5} onChange={(v) => onChange({ gradAngle: v })} fmt={(v) => `${Math.round(v)}°`} />}
+          <Slider name="Outline" value={el.stroke} min={0} max={30} step={1} onChange={(v) => onChange({ stroke: v })} fmt={(v) => `${Math.round(v)}`} />
+          {el.stroke > 0 && <ColorField name="Outline colour" value={el.strokeColor} onChange={(v) => onChange({ strokeColor: v })} palette={palette} />}
+          {el.kind === "rounded" && <Slider name="Corner roundness" value={el.radius} min={0} max={0.5} step={0.01} onChange={(v) => onChange({ radius: v })} fmt={(v) => `${Math.round(v * 200)}%`} />}
         </Section>)}
 
       <Section title="Size and position">
@@ -104,6 +120,14 @@ export function ElementPanel({ el, onChange, onDelete, onDuplicate, onOrder, onR
 
       {isImg && (
         <Section title="Picture">
+          <p className={label}>Filter</p>
+          <ul className="grid grid-cols-3 gap-1">{PICTURE_FILTERS.map((f) => <li key={f.id}><button type="button" aria-pressed={el.filter === f.id} onClick={() => onChange({ filter: f.id })} className={`h-7 w-full rounded-[3px] border text-[11px] ${el.filter === f.id ? "border-[#2680eb] bg-[#2680eb]/30 text-white" : "border-[#1a1a1a] bg-[#3c3c3c] hover:bg-[#484848]"}`}>{f.label}</button></li>)}</ul>
+          <p className={label}>Shape</p>
+          <ul className="grid grid-cols-4 gap-1">{PICTURE_MASKS.map((m) => <li key={m.id}><button type="button" aria-pressed={el.mask === m.id} onClick={() => onChange({ mask: m.id })} className={`h-7 w-full rounded-[3px] border text-[11px] ${el.mask === m.id ? "border-[#2680eb] bg-[#2680eb]/30 text-white" : "border-[#1a1a1a] bg-[#3c3c3c] hover:bg-[#484848]"}`}>{m.label}</button></li>)}</ul>
+          <p className={label}>Crop</p>
+          {([["l", "Left"], ["r", "Right"], ["t", "Top"], ["b", "Bottom"]] as const).map(([k, n]) => <Slider key={k} name={n} value={el.crop[k]} min={0} max={0.8} step={0.01} onChange={(v) => onChange({ crop: { ...el.crop, [k]: v } })} fmt={pct} />)}
+          <Slider name="Outline" value={el.stroke} min={0} max={30} step={1} onChange={(v) => onChange({ stroke: v })} fmt={(v) => `${Math.round(v)}`} />
+          {el.stroke > 0 && <ColorField name="Outline colour" value={el.strokeColor} onChange={(v) => onChange({ strokeColor: v })} palette={palette} />}
           <Slider name="Brightness" value={el.bright} min={0.3} max={1.8} onChange={(v) => onChange({ bright: v })} fmt={pct} />
           <Slider name="Contrast" value={el.contrast} min={0.5} max={1.6} onChange={(v) => onChange({ contrast: v })} fmt={pct} />
           <Slider name="Colour" value={el.sat} min={0} max={2} onChange={(v) => onChange({ sat: v })} fmt={pct} />

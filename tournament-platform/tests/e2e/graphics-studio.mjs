@@ -112,6 +112,11 @@ await step("elements: cards, lettering styles, handles, undo", async () => {
   await p.getByLabel("Words").fill("WHAT A GOAL"); await settled();
   await p.getByRole("button", { name: "Flip board" }).click(); await settled();
   check("text styles can be switched", (await p.getByRole("button", { name: "Flip board", pressed: true }).count()) === 1);
+  await p.getByLabel("Words").fill("BIG NIGHT\nAT HOME"); await settled();
+  await p.getByRole("button", { name: "Italic" }).click(); await p.getByRole("button", { name: "Align left" }).click(); await settled();
+  check("text takes several lines, italic and alignment", (await p.getByRole("button", { name: "Italic", pressed: true }).count()) === 1);
+  await p.getByLabel(/ hex$/).first().fill("#ff2d2d"); await settled();
+  check("colours can be typed as hex", true);
   await shot(p, "gfx-6-elements");
   await p.getByRole("button", { name: "Undo" }).click(); await p.getByRole("button", { name: "Redo" }).click();
   check("undo and redo work", true);
@@ -125,6 +130,14 @@ await step("the background remover is visible and shows before and after", async
   check("quality choice", (await p.getByRole("button", { name: /Fast \(about 3 s\)/ }).count()) === 1);
   check("before and after", (await p.getByText("Before and after").count()) === 1 || (await p.getByText("Current picture").count()) === 1);
   await shot(p, "gfx-7-cutout");
+});
+await step("the backdrop can be changed", async () => {
+  await p.getByRole("button", { name: "Backdrop", exact: true }).click();
+  const b = await previewSrc();
+  await p.getByRole("button", { name: "Colour blend" }).click(); await settled();
+  await p.waitForFunction((v) => document.querySelector("img[alt$=' preview']").src !== v, b, { timeout: 20000 });
+  check("a colour blend backdrop is drawn", true);
+  await shot(p, "gfx-8-backdrop");
 });
 await step("save, download and reload", async () => {
   await p.getByRole("button", { name: "Save", exact: true }).click(); await p.getByText("Saved.").waitFor({ timeout: 15000 });
