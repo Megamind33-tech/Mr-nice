@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { SiteHeader } from "@/components/site-header";
-import { TicketArt } from "@/components/tickets/ticket-art";
 import { marketTickets } from "@/lib/ticket-studio";
 import { BRAND } from "@/lib/brand";
 
@@ -44,7 +43,8 @@ async function Body({ searchParams }: { searchParams: PageProps<"/tickets">["sea
         <ul className="mt-8 grid gap-6 md:grid-cols-2">{rows.map((t) => (
           <li key={t.key} className="flex flex-col border border-black/10 bg-white transition hover:border-black">
             <Link href={t.href} className="block p-3" aria-label={`${t.title} by ${t.seller}: buy tickets`}>
-              <TicketArt design={t.design} values={t.values} crestKey={t.crestKey} crestText={t.seller} uid={t.key} title={`${t.title}, ${t.values.date} ${t.values.time}`} />
+              {/* eslint-disable-next-line @next/next/no-img-element -- server-rendered ticket artwork */}
+              <img src={t.art} alt={`${t.title}, ${t.values.date} ${t.values.time}`} loading="lazy" className="block h-auto w-full" />
             </Link>
             <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-black/10 px-4 py-3 text-sm">
               <span className="min-w-0 flex-1"><Link href={t.sellerHref} className="font-semibold hover:underline">{t.seller}</Link>

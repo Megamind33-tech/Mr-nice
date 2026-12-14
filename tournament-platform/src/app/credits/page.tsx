@@ -53,6 +53,7 @@ export default function Credits() {
       </Sec>
       <Sec id="software" n={4} t="Open-source software">
         <p>{BRAND.name} runs on open-source software, including Next.js, React, PostgreSQL, Drizzle ORM, Tailwind CSS, Lucide icons and Zod, each used under its own open-source licence.</p>
+        <p className="mt-3">The ticket studio is built on <a href="https://github.com/vipinyadav01/lumio-design-studio" className="underline" target="_blank" rel="noopener noreferrer">Lumio Design Studio</a>, copyright 2026 Vipin Yadav, used and adapted under the MIT License, and draws with <a href="https://fabricjs.com" className="underline" target="_blank" rel="noopener noreferrer">Fabric.js</a> (MIT). Ticket typefaces (Inter, Poppins, Montserrat, Space Grotesk, Saira Condensed, Oswald, Teko, Bebas Neue, Anton, Archivo Black, Russo One, Black Ops One, Playfair Display, Roboto Slab, Lobster and Dancing Script) come from Fontsource under the SIL Open Font License.</p>
       </Sec>
       <Sec id="brand" n={5} t="The GSN name and logo">
         <p>The {BRAND.fullName} name and logo belong to {BRAND.name} and may not be used without permission. Club names, crests and kits belong to their clubs.</p>

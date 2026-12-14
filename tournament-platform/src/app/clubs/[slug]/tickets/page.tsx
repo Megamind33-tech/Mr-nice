@@ -3,10 +3,10 @@ import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { D, href, Wrap } from "@/components/club-site/blocks";
 import { PageHero } from "@/components/club-site/shell";
-import { TicketArt } from "@/components/tickets/ticket-art";
 import { getTicketEvents, money } from "@/lib/site-data";
 import { loadSiteClub } from "@/lib/site-club";
-import { designOr, fieldValues } from "@/lib/ticket-design";
+import { fieldValues } from "@/lib/ticket-studio-design";
+import { eventArtUrl } from "@/lib/ticket-studio";
 
 /** The club's published tickets, each shown on the ticket the club designed. */
 export default async function Tickets({ params }: PageProps<"/clubs/[slug]/tickets">) {
@@ -23,7 +23,8 @@ export default async function Tickets({ params }: PageProps<"/clubs/[slug]/ticke
         return (
           <li key={e.id} className="flex flex-col" style={{ background: "var(--card)", color: "var(--card-ink)" }}>
             <Link href={href(club, `/tickets/${e.id}`)} className="block p-4 transition hover:opacity-90" aria-label={`${e.title}: buy tickets`}>
-              <TicketArt design={designOr(e.design, club.accent)} values={values} crestKey={club.logoKey} crestText={club.name} uid={e.id} title={`${e.title}, ${values.date} ${values.time}`} />
+              {/* eslint-disable-next-line @next/next/no-img-element -- server-rendered ticket artwork */}
+              <img src={eventArtUrl(e, club, 1000)} alt={`${e.title}, ${values.date} ${values.time}`} loading="lazy" className="block h-auto w-full" />
             </Link>
             <div className="mt-auto flex items-stretch">
               <div className="flex-1 px-5 py-4"><div style={D(club.skinId)} className="text-xl">{values.date} · {values.time}</div>
