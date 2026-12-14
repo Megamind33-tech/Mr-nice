@@ -2,8 +2,9 @@ import path from "node:path";
 import sharp from "sharp";
 import type { Canvas, CanvasRenderingContext2D as Ctx, Image } from "canvas";
 import { canvasWithFonts } from "../ticket-render-core.ts";
+import { drawElement } from "./elements.ts";
 import { boxBlur } from "./pixels.ts";
-import { formatById, mix, normalizeSpec, rgb, templateById, type GraphicSpec, type PhotoPlacement } from "./spec.ts";
+import { elementDef, formatById, mix, normalizeSpec, rgb, templateById, type GraphicSpec, type PhotoPlacement } from "./spec.ts";
 
 /**
  * Composites a graphic the way a retoucher would: photographic smoke, sparks and light on a dark base, the player lit
@@ -374,5 +375,23 @@ export async function renderGraphic(input: unknown, read: ReadMedia, width?: num
   const w = Math.min(2400, Math.max(120, Math.round(width ?? f.w)));
   const e: Env = { canvas, W: f.w, H: f.h, s: w / f.w };
   const out = t.family === "fight" ? await fight(e, spec, read) : await broadcast(e, spec, read);
+  if (spec.elements.length) {
+    // Cards go over the finished picture (the layer context is already in design units).
+    const cx = out.getContext("2d") as Ctx; cx.save();
+    for (const el of spec.elements) drawElement(cx, el, f.w, f.h, spec.colors.primary);
+    cx.restore();
+  }
   return png(out);
+}
+
+/** A small thumbnail of one element on a dark swatch, for the studio's element library. */
+export async function renderElementPreview(kind: string, color: string, width = 240): Promise<Buffer> {
+  const d = elementDef(kind); if (!d) throw new Error("unknown element");
+  const canvas = await canvasWithFonts();
+  const W = 600, H = 400, c = canvas.createCanvas(width, Math.round((width * H) / W)), x = c.getContext("2d");
+  x.scale(width / W, width / W);
+  x.fillStyle = "#1f1f1f"; x.fillRect(0, 0, W, H);
+  const fit = Math.min(0.86 * W, 0.78 * H / d.aspect), el = { id: "p", kind: d.kind, x: 500, y: 500, w: (fit / W) * 1000, rot: 0, color, text: d.text ?? "", text2: d.text2 ?? "", a: 1 };
+  drawElement(x, el, W, H, color);
+  return png(c);
 }

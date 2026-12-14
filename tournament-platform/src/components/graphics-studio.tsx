@@ -2,9 +2,9 @@
 /* eslint-disable @next/next/no-img-element -- previews and thumbnails are server-composited PNGs */
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Crop, Download, Eye, EyeOff, ImagePlus, LayoutGrid, Loader2, Lock, Minus, Move, Palette, Plus, Save, Send, Sun, Trash2, Type, Wand2, X } from "lucide-react";
+import { ArrowLeft, Crop, Download, Eye, EyeOff, ImagePlus, LayoutGrid, Loader2, Lock, Minus, Move, Palette, Plus, Save, Send, Shapes, Sun, Trash2, Type, Wand2, X, Copy, ChevronUp, ChevronDown } from "lucide-react";
 import { deleteGraphic, postGraphic, saveGraphic } from "@/app/actions/graphics";
-import { FORMATS, TEMPLATES, formatById, normalizeSpec, templateById, type GraphicSpec } from "@/lib/graphics/spec";
+import { ELEMENTS, FORMATS, MAX_ELEMENTS, TEMPLATES, elementDef, formatById, normalizeSpec, templateById, type DesignElement, type ElementDef, type GraphicSpec } from "@/lib/graphics/spec";
 
 type Player = { id: string; name: string; position: string; number: number | null; photoKey: string | null };
 type Props = {
@@ -12,7 +12,7 @@ type Props = {
   club: { name: string; slug: string; accent: string; crestKey: string };
   players: Player[]; last: { opponent: string; us: number; them: number; venue: string | null; competition: string | null } | null;
 };
-type Tool = "move" | "template" | "text" | "photo" | "light" | "colour" | "size";
+type Tool = "move" | "elements" | "template" | "text" | "photo" | "light" | "colour" | "size";
 type Fx = keyof GraphicSpec["fx"];
 
 /** A Photoshop-style dark workspace: neutral greys with one blue for selection. */
@@ -24,6 +24,7 @@ const label = "text-[11px] uppercase tracking-wide text-[#9a9a9a]";
 const TOOLS: { id: Tool; name: string; icon: typeof Move; key: string }[] = [
   { id: "move", name: "Move", icon: Move, key: "V" },
   { id: "template", name: "Templates", icon: LayoutGrid, key: "T" },
+  { id: "elements", name: "Elements", icon: Shapes, key: "E" },
   { id: "text", name: "Text", icon: Type, key: "X" },
   { id: "photo", name: "Photo", icon: ImagePlus, key: "P" },
   { id: "light", name: "Lighting", icon: Sun, key: "L" },
@@ -32,6 +33,8 @@ const TOOLS: { id: Tool; name: string; icon: typeof Move; key: string }[] = [
 ];
 const FX: [Fx, string][] = [["beams", "Light beams"], ["embers", "Sparks and dust"], ["smoke", "Smoke"], ["grain", "Film grain"]];
 const FX_DEFAULT: Record<Fx, number> = { smoke: 0.55, embers: 0.9, beams: 0.6, grain: 0.5 };
+
+const newId = () => Math.random().toString(36).slice(2, 8);
 
 function Slider({ name, value, min, max, step = 0.05, onChange, fmt }: { name: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; fmt?: (v: number) => string }) {
   return (
@@ -66,6 +69,7 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
   const [headline, setHeadline] = useState("");
   const [story, setStory] = useState("");
   const [posting, setPosting] = useState(false);
+  const [sel, setSel] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [stash, setStash] = useState<Partial<Record<Fx, number>>>({});
   const [area, setArea] = useState({ w: 800, h: 600 });
@@ -105,21 +109,65 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
   useEffect(() => { if (!msg || msg.kind === "error") return; const t = setTimeout(() => setMsg(null), 4500); return () => clearTimeout(t); }, [msg]);
 
   const frame = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number; which: 1 | 2 } | null>(null);
+  const drag = useRef<{ x: number; y: number; which: 1 | 2 | "el"; id?: string } | null>(null);
   const placement = (which: 1 | 2) => (which === 1 ? spec.photo : spec.photo2);
+  /** Topmost element under the pointer (rotation taken into account), or null. */
+  const hit = (e: React.PointerEvent) => {
+    const r = frame.current!.getBoundingClientRect();
+    for (const el of [...spec.elements].reverse()) {
+      const d = elementDef(el.kind)!, w = (el.w / 1000) * r.width, h = Math.max(w * d.aspect, 14);
+      const dx = e.clientX - r.left - (el.x / 1000) * r.width, dy = e.clientY - r.top - (el.y / 1000) * r.height, a = (-el.rot * Math.PI) / 180;
+      const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+      if (Math.abs(lx) <= w / 2 && Math.abs(ly) <= h / 2) return el.id;
+    }
+    return null;
+  };
   const onDown = (e: React.PointerEvent) => {
     const r = frame.current!.getBoundingClientRect();
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    const id = hit(e);
+    if (id) { drag.current = { x: e.clientX, y: e.clientY, which: "el", id }; setSel(id); setTool("elements"); return; }
+    setSel(null);
     const which: 1 | 2 = tpl.players === 2 && (e.clientX - r.left) / r.width > 0.5 ? 2 : 1;
-    drag.current = { x: e.clientX, y: e.clientY, which }; setSlot(which); (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    drag.current = { x: e.clientX, y: e.clientY, which }; setSlot(which);
   };
   const onMove = (e: React.PointerEvent) => {
     const d = drag.current; if (!d) return;
     const r = frame.current!.getBoundingClientRect();
     const dx = ((e.clientX - d.x) / r.width) * 1000, dy = ((e.clientY - d.y) / r.height) * 1000;
     d.x = e.clientX; d.y = e.clientY;
-    patch((s) => { const k = d.which === 1 ? "photo" : "photo2"; return { ...s, [k]: { ...s[k], dx: s[k].dx + dx, dy: s[k].dy + dy } }; });
+    if (d.which === "el") { patchEl(d.id!, (o) => ({ x: o.x + dx, y: o.y + dy })); return; }
+    const w = d.which;
+    patch((s) => { const k = w === 1 ? "photo" : "photo2"; return { ...s, [k]: { ...s[k], dx: s[k].dx + dx, dy: s[k].dy + dy } }; });
   };
   const onUp = () => { drag.current = null; };
+
+  const patchEl = (eid: string, fn: (o: DesignElement) => Partial<DesignElement>) => patch((s) => ({ ...s, elements: s.elements.map((o) => (o.id === eid ? { ...o, ...fn(o) } : o)) }));
+  const addEl = (d: ElementDef) => {
+    if (spec.elements.length >= MAX_ELEMENTS) { setMsg({ kind: "error", text: `You can place up to ${MAX_ELEMENTS} elements. Remove one first.` }); return; }
+    const id = newId();
+    patch((s) => ({ ...s, elements: [...s.elements, { id, kind: d.kind, x: 500, y: 500, w: d.w, rot: 0, color: s.colors.primary, text: d.text ?? "", text2: d.text2 ?? "", a: 1 }] }));
+    setSel(id);
+  };
+  const delEl = (eid: string) => { patch((s) => ({ ...s, elements: s.elements.filter((o) => o.id !== eid) })); setSel(null); };
+  const dupEl = (eid: string) => {
+    const id = newId();
+    patch((s) => { const o = s.elements.find((q) => q.id === eid); return o && s.elements.length < MAX_ELEMENTS ? { ...s, elements: [...s.elements, { ...o, id, x: o.x + 30, y: o.y + 30 }] } : s; });
+    setSel(id);
+  };
+  const moveEl = (eid: string, dir: 1 | -1) => patch((s) => {
+    const i = s.elements.findIndex((o) => o.id === eid), j = i + dir; if (i < 0 || j < 0 || j >= s.elements.length) return s;
+    const a = [...s.elements]; [a[i], a[j]] = [a[j], a[i]]; return { ...s, elements: a };
+  });
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (!sel || !(e.key === "Delete" || e.key === "Backspace") || /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
+      e.preventDefault(); delEl(sel);
+    };
+    window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
+  });
+  const selEl = spec.elements.find((o) => o.id === sel) ?? null;
 
   const cut = async (res: Response) => {
     const body = await res.json().catch(() => ({}));
@@ -222,6 +270,8 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
                 className="relative shrink-0 cursor-move touch-none select-none bg-black shadow-[0_0_0_1px_#000,0_8px_40px_rgba(0,0,0,0.7)]" style={{ width: shownW, height: shownH }}>
                 {preview && (
                   <img src={preview} alt={`${tpl.name} preview`} draggable={false} className={`block size-full transition-opacity ${rendering ? "opacity-70" : ""}`} />)}
+                {selEl && (() => { const d = elementDef(selEl.kind)!; return (
+                  <span aria-hidden className="pointer-events-none absolute border border-[#4a9eff] shadow-[0_0_0_1px_rgba(0,0,0,0.5)]" style={{ left: `${selEl.x / 10}%`, top: `${selEl.y / 10}%`, width: `${selEl.w / 10}%`, height: `${(selEl.w / 10) * d.aspect * (fmt.w / fmt.h)}%`, minHeight: 14, transform: `translate(-50%,-50%) rotate(${selEl.rot}deg)` }} />); })()}
                 {(rendering || cutting) && <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1.5 rounded-[3px] bg-black/75 px-2 py-1 text-xs text-white"><Loader2 className="size-3.5 animate-spin" />{cutting ? "Removing the background…" : "Drawing…"}</span>}
               </div>
             </div>
@@ -240,6 +290,33 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
                 <Slider name="Across" value={cur.dx} min={-400} max={400} step={1} onChange={(v) => patch((s) => ({ ...s, [slotKey]: { ...s[slotKey], dx: v } }))} fmt={(v) => `${Math.round(v / 10)}`} />
                 <Slider name="Up and down" value={cur.dy} min={-400} max={400} step={1} onChange={(v) => patch((s) => ({ ...s, [slotKey]: { ...s[slotKey], dy: v } }))} fmt={(v) => `${Math.round(v / 10)}`} />
                 <button type="button" className={btn} onClick={() => patch((s) => ({ ...s, [slotKey]: { ...s[slotKey], dx: 0, dy: 0, scale: 1 } }))}>Reset position</button>
+              </div>)}
+
+            {tool === "elements" && (
+              <div className="grid gap-4">
+                {selEl && (() => { const d = elementDef(selEl.kind)!; return (
+                  <div className="grid gap-3 rounded-[3px] border border-[#1a1a1a] bg-[#2b2b2b] p-3">
+                    <p className="flex items-center justify-between text-[13px] font-semibold text-white">{d.label}
+                      <span className="flex gap-1">
+                        <button type="button" aria-label="Bring forward" onClick={() => moveEl(selEl.id, 1)} className="grid size-7 place-items-center rounded-[3px] bg-[#4a4a4a] hover:bg-[#555]"><ChevronUp className="size-4" /></button>
+                        <button type="button" aria-label="Send back" onClick={() => moveEl(selEl.id, -1)} className="grid size-7 place-items-center rounded-[3px] bg-[#4a4a4a] hover:bg-[#555]"><ChevronDown className="size-4" /></button>
+                        <button type="button" aria-label="Duplicate element" onClick={() => dupEl(selEl.id)} className="grid size-7 place-items-center rounded-[3px] bg-[#4a4a4a] hover:bg-[#555]"><Copy className="size-4" /></button>
+                        <button type="button" aria-label="Delete element" onClick={() => delEl(selEl.id)} className="grid size-7 place-items-center rounded-[3px] bg-[#4a4a4a] hover:bg-[#7a2a2a]"><Trash2 className="size-4" /></button></span></p>
+                    {d.labels?.map((l, i) => l && (
+                      <label key={i} className="grid gap-1"><span className={label}>{l}</span>
+                        <input value={i === 0 ? selEl.text : selEl.text2} maxLength={40} onChange={(e) => patchEl(selEl.id, () => (i === 0 ? { text: e.target.value.toUpperCase() } : { text2: e.target.value.toUpperCase() }))} className={field} /></label>))}
+                    <label className="grid gap-1"><span className={label}>Colour</span><input type="color" value={selEl.color} onChange={(e) => patchEl(selEl.id, () => ({ color: e.target.value }))} className="h-8 w-full rounded-[3px] border border-[#1a1a1a] bg-[#1f1f1f] p-0.5" /></label>
+                    <Slider name="Size" value={selEl.w} min={60} max={1200} step={5} onChange={(v) => patchEl(selEl.id, () => ({ w: v }))} fmt={(v) => `${Math.round(v / 10)}%`} />
+                    <Slider name="Turn" value={selEl.rot} min={-180} max={180} step={1} onChange={(v) => patchEl(selEl.id, () => ({ rot: v }))} fmt={(v) => `${Math.round(v)}°`} />
+                    <Slider name="See-through" value={selEl.a} min={0.1} max={1} onChange={(v) => patchEl(selEl.id, () => ({ a: v }))} fmt={(v) => `${Math.round(v * 100)}%`} />
+                  </div>); })()}
+                {(["Cards", "Shapes", "Badges"] as const).map((g) => (
+                  <div key={g}><p className={`${label} mb-1.5`}>{g}</p>
+                    <ul className="grid grid-cols-3 gap-2">{ELEMENTS.filter((d) => d.group === g).map((d) => (
+                      <li key={d.kind}><button type="button" onClick={() => addEl(d)} aria-label={`Add ${d.label}`} className="block w-full overflow-hidden rounded-[3px] bg-[#1f1f1f] outline outline-2 outline-transparent hover:outline-[#666]">
+                        <img src={`/graphic-art/element/${d.kind}?c=${encodeURIComponent(spec.colors.primary.slice(1))}`} alt="" loading="lazy" className="block aspect-[3/2] w-full object-contain p-1.5" />
+                        <span className="block truncate px-1.5 pb-1 text-[11px] text-[#d0d0d0]">{d.label}</span></button></li>))}</ul></div>))}
+                <p className="text-xs text-[#9a9a9a]">Click one to add it, then drag it on the picture. Press Delete to remove the selected one.</p>
               </div>)}
 
             {tool === "template" && (
@@ -304,6 +381,10 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
 
           <Panel title="Layers">
             <ul className="-m-1 grid gap-px text-[13px]" aria-label="Layers">
+              {[...spec.elements].reverse().map((o) => (
+                <li key={o.id}><button type="button" onClick={() => { setSel(o.id); setTool("elements"); }} aria-pressed={sel === o.id} className={`flex w-full items-center gap-2 rounded-[3px] px-1.5 py-1 text-left ${sel === o.id ? "bg-[#2680eb]/35" : "hover:bg-[#3d3d3d]"}`}>
+                  <Eye className="size-4 shrink-0 text-[#c4c4c4]" aria-hidden /><span className="grid size-7 shrink-0 place-items-center rounded-[2px] bg-[#1f1f1f] text-[#9a9a9a]"><Shapes className="size-3.5" /></span>
+                  <span className="min-w-0"><span className="block truncate">{o.text || elementDef(o.kind)!.label}</span><span className="block truncate text-[11px] text-[#8a8a8a]">{elementDef(o.kind)!.label}</span></span></button></li>))}
               {!!club.crestKey && <li className="flex items-center gap-2 rounded-[3px] px-1.5 py-1 hover:bg-[#3d3d3d]">
                 <button type="button" aria-label={spec.crest ? "Hide crest" : "Show crest"} onClick={() => patch((s) => ({ ...s, crest: s.crest ? "" : club.crestKey }))} className="grid size-5 place-items-center text-[#c4c4c4]">{spec.crest ? <Eye className="size-4" /> : <EyeOff className="size-4 opacity-50" />}</button>
                 <span className="size-7 shrink-0 overflow-hidden rounded-[2px] bg-[#1f1f1f]"><img src={`/media/${club.crestKey}`} alt="" className="size-full object-contain" /></span><span className="truncate">Club crest</span></li>}

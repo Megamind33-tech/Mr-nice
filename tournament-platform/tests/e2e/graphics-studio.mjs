@@ -90,6 +90,22 @@ await step("upload a photo: the background is removed on the server", async () =
   check("dragging the player moves them", true);
   await shot(p, "gfx-4-photo");
 });
+await step("elements: add a card, edit it, drag it, remove it", async () => {
+  await p.getByRole("button", { name: "Elements", exact: true }).click();
+  const before = await previewSrc();
+  await p.getByRole("button", { name: "Add Score card" }).click(); await settled();
+  await p.waitForFunction((b) => document.querySelector("img[alt$=' preview']").src !== b, before, { timeout: 15000 });
+  check("a card appears on the picture", true);
+  await p.getByLabel("Score line").fill("LIONS 4 – 0 ROVERS"); await settled();
+  const b2 = await previewSrc();
+  const box = await p.locator("img[alt$=' preview']").boundingBox();
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.mouse.move(box.x + box.width / 2, box.y + box.height * 0.2, { steps: 5 }); await p.mouse.up(); await settled();
+  await p.waitForFunction((b) => document.querySelector("img[alt$=' preview']").src !== b, b2, { timeout: 15000 });
+  check("dragging the card moves it", true);
+  await shot(p, "gfx-6-elements");
+  await p.getByRole("button", { name: "Delete element" }).click(); await settled();
+  check("card removed", (await p.getByRole("button", { name: "Delete element" }).count()) === 0);
+});
 await step("save, download and reload", async () => {
   await p.getByRole("button", { name: "Save", exact: true }).click(); await p.getByText("Saved.").waitFor({ timeout: 15000 });
   const dl = p.waitForEvent("download", { timeout: 60000 });

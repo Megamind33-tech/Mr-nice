@@ -26,7 +26,7 @@ test("a stored key is accepted only if it is a storage png", () => {
 });
 
 test("an oversized or unreadable spec is refused", () => {
-  assert.equal(specProblem({ a: "x".repeat(9000) }), "That design is too large.");
+  assert.equal(specProblem({ a: "x".repeat(17000) }), "That design is too large.");
   assert.equal(specProblem(null), "That design could not be read.");
   assert.equal(specProblem(defaultSpec("signed")), null);
 });
@@ -48,4 +48,14 @@ test("every template renders in every format at the right proportions", { timeou
     assert.equal(m.width, 160, `${t.id} ${f.id}`);
     assert.equal(m.height, Math.round((160 * formatById(f.id).h) / formatById(f.id).w), `${t.id} ${f.id}`);
   }
+});
+
+test("elements are sanitised and drawn", async () => {
+  const { normalizeSpec, ELEMENTS } = await import("../src/lib/graphics/spec.ts");
+  const spec = normalizeSpec({ template: "mvp", elements: [...ELEMENTS.map((d) => ({ kind: d.kind, x: 500, y: 500 })), { kind: "bogus" }, { kind: "pill", x: 99999, color: "red" }] });
+  assert.equal(spec.elements.length, ELEMENTS.length + 1);
+  assert.ok(spec.elements.every((e) => e.x <= 1000 && /^#[0-9a-f]{6}$/i.test(e.color)));
+  const { renderGraphic } = await import("../src/lib/graphics/compose.ts");
+  const png = await renderGraphic(spec, async () => null, 400);
+  assert.equal(png.subarray(1, 4).toString(), "PNG");
 });
