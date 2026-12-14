@@ -2,9 +2,11 @@
 /* eslint-disable @next/next/no-img-element -- previews and thumbnails are server-composited PNGs */
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Crop, Download, Eye, EyeOff, ImagePlus, LayoutGrid, Loader2, Lock, Minus, Move, Palette, Plus, Save, Send, Shapes, Sun, Trash2, Type, Wand2, X, Copy, ChevronUp, ChevronDown } from "lucide-react";
+import { ArrowLeft, Crop, Download, Eye, EyeOff, Layers, LayoutGrid, Loader2, Lock, Minus, MousePointer2, Palette, Plus, Redo2, Save, Scissors, Send, Shapes, Sun, Type, Undo2, Wand2, X } from "lucide-react";
 import { deleteGraphic, postGraphic, saveGraphic } from "@/app/actions/graphics";
-import { ELEMENTS, FORMATS, MAX_ELEMENTS, TEMPLATES, elementDef, formatById, normalizeSpec, templateById, type DesignElement, type ElementDef, type GraphicSpec } from "@/lib/graphics/spec";
+import { ELEMENTS, FORMATS, MAX_ELEMENTS, TEMPLATES, elementDef, formatById, newElement, normalizeSpec, templateById, type DesignElement, type ElementDef, type GraphicSpec, type PhotoPlacement } from "@/lib/graphics/spec";
+import { ElementLibrary, ElementPanel, PhotoPanel } from "./graphics-panels";
+import { Check, Panel, Section, Slider, btn, btnBlue, field, iconBtn, label } from "./graphics-ui";
 
 type Player = { id: string; name: string; position: string; number: number | null; photoKey: string | null };
 type Props = {
@@ -12,56 +14,51 @@ type Props = {
   club: { name: string; slug: string; accent: string; crestKey: string };
   players: Player[]; last: { opponent: string; us: number; them: number; venue: string | null; competition: string | null } | null;
 };
-type Tool = "move" | "elements" | "template" | "text" | "photo" | "light" | "colour" | "size";
+type Tool = "move" | "template" | "elements" | "text" | "photo" | "light" | "colour" | "size" | "layers";
 type Fx = keyof GraphicSpec["fx"];
 
-/** A Photoshop-style dark workspace: neutral greys with one blue for selection. */
-const field = "h-8 w-full rounded-[3px] border border-[#1a1a1a] !bg-[#1f1f1f] px-2 text-[13px] !text-[#e0e0e0] placeholder:text-[#777] focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-[#4a9eff]";
-const btn = "inline-flex h-8 items-center justify-center gap-1.5 rounded-[3px] border border-[#1a1a1a] bg-[#4a4a4a] px-3 text-[13px] text-[#e8e8e8] hover:bg-[#555] disabled:opacity-50 focus-visible:outline-1 focus-visible:outline-[#4a9eff]";
-const btnBlue = "inline-flex h-8 items-center justify-center gap-1.5 rounded-[3px] bg-[#2680eb] px-3 text-[13px] font-semibold text-white hover:bg-[#1473e6] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white";
-const label = "text-[11px] uppercase tracking-wide text-[#9a9a9a]";
-
-const TOOLS: { id: Tool; name: string; icon: typeof Move; key: string }[] = [
-  { id: "move", name: "Move", icon: Move, key: "V" },
-  { id: "template", name: "Templates", icon: LayoutGrid, key: "T" },
-  { id: "elements", name: "Elements", icon: Shapes, key: "E" },
-  { id: "text", name: "Text", icon: Type, key: "X" },
-  { id: "photo", name: "Photo", icon: ImagePlus, key: "P" },
-  { id: "light", name: "Lighting", icon: Sun, key: "L" },
-  { id: "colour", name: "Colour", icon: Palette, key: "C" },
-  { id: "size", name: "Size", icon: Crop, key: "S" },
+const TOOLS: { id: Tool; name: string; icon: typeof Type; mobileOnly?: boolean }[] = [
+  { id: "move", name: "Select", icon: MousePointer2 },
+  { id: "template", name: "Templates", icon: LayoutGrid },
+  { id: "elements", name: "Elements", icon: Shapes },
+  { id: "text", name: "Text", icon: Type },
+  { id: "photo", name: "Cut-out", icon: Scissors },
+  { id: "light", name: "Lighting", icon: Sun },
+  { id: "colour", name: "Colour", icon: Palette },
+  { id: "size", name: "Size", icon: Crop },
+  { id: "layers", name: "Layers", icon: Layers, mobileOnly: true },
 ];
 const FX: [Fx, string][] = [["beams", "Light beams"], ["embers", "Sparks and dust"], ["smoke", "Smoke"], ["grain", "Film grain"]];
 const FX_DEFAULT: Record<Fx, number> = { smoke: 0.55, embers: 0.9, beams: 0.6, grain: 0.5 };
-
+/** Words the other family of templates calls the same thing, so switching template carries your text across. */
+const ALIAS: Record<string, string> = { top: "word", word: "top", sub: "line", line: "sub", home: "name", name: "home", away: "club", club: "away" };
 const newId = () => Math.random().toString(36).slice(2, 8);
+const FONT_W = { anton: 0.44, oswald: 0.5, saira: 0.4, inter: 0.62 } as const;
 
-function Slider({ name, value, min, max, step = 0.05, onChange, fmt }: { name: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; fmt?: (v: number) => string }) {
-  return (
-    <label className="grid gap-0.5 text-[13px] text-[#d4d4d4]">
-      <span className="flex justify-between"><span>{name}</span><span className="tabular-nums text-[#9a9a9a]">{fmt ? fmt(value) : value.toFixed(2)}</span></span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="h-5 w-full accent-[#4a9eff]" />
-    </label>
-  );
-}
-function Panel({ title, children, grow }: { title: string; children: React.ReactNode; grow?: boolean }) {
-  return (
-    <section className={`flex min-h-0 flex-col border-b border-[#1a1a1a] bg-[#323232] ${grow ? "flex-1" : ""}`}>
-      <header className="flex h-7 shrink-0 items-center border-b border-[#1a1a1a] bg-[#2b2b2b] px-3 text-[11px] font-semibold uppercase tracking-wider text-[#b8b8b8]">{title}</header>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">{children}</div>
-    </section>
-  );
+/** How tall a text element is, in the same units as its width (an estimate good enough for handles and hit-testing). */
+function textHeight(el: DesignElement, w: number) {
+  if (el.style === "tiles" || el.style === "flap") {
+    const list = [...el.text]; const slots = list.reduce((a, c) => a + (c === " " ? 0.5 : 1), 0) || 1;
+    const tw = Math.min(w / (slots + 0.1 * (list.length - 1)), w * 0.3); return tw * (el.style === "flap" ? 1.3 : 1.12);
+  }
+  const nat = Math.max(1, [...el.text].length) * (FONT_W[el.font] + el.tracking);
+  return Math.min(w / nat, w * 0.6) * 1.05;
 }
 
 export function GraphicsStudio({ id, name: initialName, spec: initial, posted: initialPosted, club, players, last }: Props) {
   const [spec, setSpec] = useState<GraphicSpec>(initial);
+  const specRef = useRef(initial);
+  const past = useRef<GraphicSpec[]>([]), future = useRef<GraphicSpec[]>([]), lastPatch = useRef(0);
+  const [hist, setHist] = useState({ undo: 0, redo: 0 });
   const [name, setName] = useState(initialName);
   const [tool, setTool] = useState<Tool>("move");
   const [slot, setSlot] = useState<1 | 2>(1);
+  const [sel, setSel] = useState<string | null>(null);
+  const [elTab, setElTab] = useState<"edit" | "add">("add");
   const [preview, setPreview] = useState<string | null>(null);
   const [rendering, setRendering] = useState(true);
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const [cutting, setCutting] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [posted, setPosted] = useState(initialPosted);
@@ -69,12 +66,26 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
   const [headline, setHeadline] = useState("");
   const [story, setStory] = useState("");
   const [posting, setPosting] = useState(false);
-  const [sel, setSel] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [guides, setGuides] = useState({ x: false, y: false });
+  const [aspects, setAspects] = useState<Record<string, number>>({});
   const [stash, setStash] = useState<Partial<Record<Fx, number>>>({});
   const [area, setArea] = useState({ w: 800, h: 600 });
   const tpl = templateById(spec.template)!, fmt = formatById(spec.format);
-  const patch = useCallback((fn: (s: GraphicSpec) => GraphicSpec) => { setSpec((s) => normalizeSpec(fn(s))); setDirty(true); }, []);
+
+  /** Every change goes through here: sanitised, and recorded so Undo works (a drag or a slider is one step). */
+  const patch = useCallback((fn: (s: GraphicSpec) => GraphicSpec) => {
+    const cur = specRef.current, next = normalizeSpec(fn(cur)), now = Date.now();
+    if (now - lastPatch.current > 700) { past.current.push(cur); if (past.current.length > 80) past.current.shift(); }
+    lastPatch.current = now; future.current = []; specRef.current = next;
+    setSpec(next); setDirty(true); setHist({ undo: past.current.length, redo: 0 });
+  }, []);
+  const undo = () => { const p = past.current.pop(); if (!p) return; future.current.push(specRef.current); specRef.current = p; lastPatch.current = 0; setSpec(p); setDirty(true); setHist({ undo: past.current.length, redo: future.current.length }); };
+  const redo = () => { const n = future.current.pop(); if (!n) return; past.current.push(specRef.current); specRef.current = n; lastPatch.current = 0; setSpec(n); setDirty(true); setHist({ undo: past.current.length, redo: future.current.length }); };
+  const patchEl = (eid: string, p: Partial<DesignElement>) => patch((s) => ({ ...s, elements: s.elements.map((o) => (o.id === eid ? { ...o, ...p } : o)) }));
+  const patchPhoto = (p: Partial<PhotoPlacement>) => patch((s) => ({ ...s, [slot === 1 ? "photo" : "photo2"]: { ...s[slot === 1 ? "photo" : "photo2"], ...p } }));
+  const selEl = spec.elements.find((o) => o.id === sel) ?? null;
+  const select = (eid: string | null) => { setSel(eid); if (eid) { setElTab("edit"); setTool((t) => (t === "elements" || t === "move" ? t : "move")); } };
 
   const stage = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -82,7 +93,7 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
     const ro = new ResizeObserver(() => setArea({ w: el.clientWidth, h: el.clientHeight })); ro.observe(el);
     setArea({ w: el.clientWidth, h: el.clientHeight }); return () => ro.disconnect();
   }, []);
-  const fit = Math.max(0.05, Math.min((area.w - 72) / fmt.w, (area.h - 72) / fmt.h));
+  const fit = Math.max(0.05, Math.min((area.w - 56) / fmt.w, (area.h - 56) / fmt.h));
   const shownW = Math.round(fmt.w * fit * zoom), shownH = Math.round(fmt.h * fit * zoom), pct = Math.round(fit * zoom * 100);
   const renderW = shownW > 900 ? 1500 : 900;
 
@@ -101,6 +112,13 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
     return () => { clearTimeout(t); ctl.abort(); };
   }, [spec, renderW]);
 
+  // Picture layers: learn each picture's shape so the handles fit it.
+  useEffect(() => {
+    for (const el of spec.elements) if (el.kind === "image" && el.img && !(el.img in aspects)) {
+      const im = new Image(); im.onload = () => setAspects((a) => ({ ...a, [el.img]: im.naturalHeight / Math.max(1, im.naturalWidth) })); im.src = `/media/${el.img}`;
+    }
+  }, [spec.elements, aspects]);
+
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -108,92 +126,141 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
   }, [dirty]);
   useEffect(() => { if (!msg || msg.kind === "error") return; const t = setTimeout(() => setMsg(null), 4500); return () => clearTimeout(t); }, [msg]);
 
-  const frame = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number; which: 1 | 2 | "el"; id?: string } | null>(null);
-  const placement = (which: 1 | 2) => (which === 1 ? spec.photo : spec.photo2);
-  /** Topmost element under the pointer (rotation taken into account), or null. */
-  const hit = (e: React.PointerEvent) => {
-    const r = frame.current!.getBoundingClientRect();
-    for (const el of [...spec.elements].reverse()) {
-      const d = elementDef(el.kind)!, w = (el.w / 1000) * r.width, h = Math.max(w * d.aspect, 14);
-      const dx = e.clientX - r.left - (el.x / 1000) * r.width, dy = e.clientY - r.top - (el.y / 1000) * r.height, a = (-el.rot * Math.PI) / 180;
-      const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
-      if (Math.abs(lx) <= w / 2 && Math.abs(ly) <= h / 2) return el.id;
-    }
-    return null;
-  };
-  const onDown = (e: React.PointerEvent) => {
-    const r = frame.current!.getBoundingClientRect();
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    const id = hit(e);
-    if (id) { drag.current = { x: e.clientX, y: e.clientY, which: "el", id }; setSel(id); setTool("elements"); return; }
-    setSel(null);
-    const which: 1 | 2 = tpl.players === 2 && (e.clientX - r.left) / r.width > 0.5 ? 2 : 1;
-    drag.current = { x: e.clientX, y: e.clientY, which }; setSlot(which);
-  };
-  const onMove = (e: React.PointerEvent) => {
-    const d = drag.current; if (!d) return;
-    const r = frame.current!.getBoundingClientRect();
-    const dx = ((e.clientX - d.x) / r.width) * 1000, dy = ((e.clientY - d.y) / r.height) * 1000;
-    d.x = e.clientX; d.y = e.clientY;
-    if (d.which === "el") { patchEl(d.id!, (o) => ({ x: o.x + dx, y: o.y + dy })); return; }
-    const w = d.which;
-    patch((s) => { const k = w === 1 ? "photo" : "photo2"; return { ...s, [k]: { ...s[k], dx: s[k].dx + dx, dy: s[k].dy + dy } }; });
-  };
-  const onUp = () => { drag.current = null; };
-
-  const patchEl = (eid: string, fn: (o: DesignElement) => Partial<DesignElement>) => patch((s) => ({ ...s, elements: s.elements.map((o) => (o.id === eid ? { ...o, ...fn(o) } : o)) }));
+  /* ---------------------------------------------------------------- elements */
+  const heightOf = (el: DesignElement, wpx: number) => (el.kind === "text" ? textHeight(el, wpx) : el.kind === "image" ? wpx * (aspects[el.img] ?? 1) : wpx * (elementDef(el.kind)?.aspect ?? 1));
   const addEl = (d: ElementDef) => {
     if (spec.elements.length >= MAX_ELEMENTS) { setMsg({ kind: "error", text: `You can place up to ${MAX_ELEMENTS} elements. Remove one first.` }); return; }
-    const id = newId();
-    patch((s) => ({ ...s, elements: [...s.elements, { id, kind: d.kind, x: 500, y: 500, w: d.w, rot: 0, color: s.colors.primary, text: d.text ?? "", text2: d.text2 ?? "", a: 1 }] }));
-    setSel(id);
+    const el = { ...newElement(d, spec.colors.primary, spec.colors.secondary, newId()), x: 500 + (spec.elements.length % 5) * 24, y: 500 + (spec.elements.length % 5) * 24 };
+    patch((s) => ({ ...s, elements: [...s.elements, el] })); select(el.id); setTool("elements");
   };
-  const delEl = (eid: string) => { patch((s) => ({ ...s, elements: s.elements.filter((o) => o.id !== eid) })); setSel(null); };
+  const delEl = (eid: string) => { patch((s) => ({ ...s, elements: s.elements.filter((o) => o.id !== eid) })); setSel(null); setElTab("add"); };
   const dupEl = (eid: string) => {
-    const id = newId();
-    patch((s) => { const o = s.elements.find((q) => q.id === eid); return o && s.elements.length < MAX_ELEMENTS ? { ...s, elements: [...s.elements, { ...o, id, x: o.x + 30, y: o.y + 30 }] } : s; });
-    setSel(id);
+    const nid = newId();
+    patch((s) => { const o = s.elements.find((q) => q.id === eid); return o && s.elements.length < MAX_ELEMENTS ? { ...s, elements: [...s.elements, { ...o, id: nid, x: o.x + 30, y: o.y + 30 }] } : s; });
+    setSel(nid);
   };
-  const moveEl = (eid: string, dir: 1 | -1) => patch((s) => {
+  const orderEl = (eid: string, dir: 1 | -1) => patch((s) => {
     const i = s.elements.findIndex((o) => o.id === eid), j = i + dir; if (i < 0 || j < 0 || j >= s.elements.length) return s;
     const a = [...s.elements]; [a[i], a[j]] = [a[j], a[i]]; return { ...s, elements: a };
   });
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (!sel || !(e.key === "Delete" || e.key === "Backspace") || /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
-      e.preventDefault(); delEl(sel);
+      const t = e.target as HTMLElement; if (/INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
+      if (!sel) return;
+      if (mod && e.key.toLowerCase() === "d") { e.preventDefault(); dupEl(sel); return; }
+      if (e.key === "Escape") { setSel(null); return; }
+      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); delEl(sel); return; }
+      const step = e.shiftKey ? 10 : 2, mv: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+      if (mv[e.key]) { e.preventDefault(); const o = specRef.current.elements.find((q) => q.id === sel); if (o && !o.lock) patchEl(sel, { x: o.x + mv[e.key][0], y: o.y + mv[e.key][1] }); }
     };
     window.addEventListener("keydown", key); return () => window.removeEventListener("keydown", key);
   });
-  const selEl = spec.elements.find((o) => o.id === sel) ?? null;
 
-  const cut = async (res: Response) => {
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error ?? "The cut-out failed. Try another photo.");
-    return body as { key: string; engine: string };
+  /* ---------------------------------------------------------------- pointer: move, resize, turn */
+  const frame = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; mode: "player" | "el" | "resize" | "rotate"; id?: string; which?: 1 | 2; rx?: number; ry?: number } | null>(null);
+  const placement = (which: 1 | 2) => (which === 1 ? spec.photo : spec.photo2);
+  const hit = (e: React.PointerEvent) => {
+    const r = frame.current!.getBoundingClientRect();
+    for (const el of [...spec.elements].reverse()) {
+      if (el.hide || el.lock) continue;
+      const w = (el.w / 1000) * r.width, h = Math.max(heightOf(el, w), 14);
+      const dx = e.clientX - r.left - (el.x / 1000) * r.width, dy = e.clientY - r.top - (el.y / 1000) * r.height, a = (-el.rot * Math.PI) / 180;
+      const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+      if (Math.abs(lx) <= w / 2 && Math.abs(ly) <= h / 2) return el;
+    }
+    return null;
   };
-  const setPhotoKey = (key: string) => patch((s) => ({ ...s, [slot === 1 ? "photo" : "photo2"]: { key, dx: 0, dy: 0, scale: 1 } }));
-  const upload = async (file: File) => {
-    setCutting(true); setMsg(null);
-    try { setPhotoKey((await cut(await fetch("/api/graphics/cutout", { method: "POST", body: file }))).key); setMsg({ kind: "ok", text: "Background removed. Drag the player on the picture to place them." }); setTool("move"); }
-    catch (e) { setMsg({ kind: "error", text: (e as Error).message }); } finally { setCutting(false); }
+  const onDown = (e: React.PointerEvent) => {
+    const r = frame.current!.getBoundingClientRect();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const el = hit(e);
+    if (el) { drag.current = { x: e.clientX, y: e.clientY, mode: "el", id: el.id, rx: el.x, ry: el.y }; select(el.id); return; }
+    setSel(null);
+    const which: 1 | 2 = tpl.players === 2 && (e.clientX - r.left) / r.width > 0.5 ? 2 : 1;
+    drag.current = { x: e.clientX, y: e.clientY, mode: "player", which }; setSlot(which);
   };
-  const pickPlayer = async (pid: string) => {
+  const startHandle = (mode: "resize" | "rotate") => (e: React.PointerEvent) => {
+    e.stopPropagation(); (frame.current as HTMLElement).setPointerCapture(e.pointerId);
+    drag.current = { x: e.clientX, y: e.clientY, mode, id: sel ?? undefined };
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current; if (!d) return;
+    const r = frame.current!.getBoundingClientRect();
+    if (d.mode === "el" && d.id) {
+      d.rx! += ((e.clientX - d.x) / r.width) * 1000; d.ry! += ((e.clientY - d.y) / r.height) * 1000; d.x = e.clientX; d.y = e.clientY;
+      const sx = Math.abs(d.rx! - 500) < 8, sy = Math.abs(d.ry! - 500) < 8; setGuides({ x: sx, y: sy });
+      patchEl(d.id, { x: sx ? 500 : d.rx!, y: sy ? 500 : d.ry! }); return;
+    }
+    if ((d.mode === "resize" || d.mode === "rotate") && d.id) {
+      const el = specRef.current.elements.find((q) => q.id === d.id); if (!el) return;
+      const cx = r.left + (el.x / 1000) * r.width, cy = r.top + (el.y / 1000) * r.height;
+      if (d.mode === "rotate") {
+        let a = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI + 90; if (a > 180) a -= 360;
+        const snap = Math.round(a / 15) * 15; if (Math.abs(a - snap) < 4) a = snap; patchEl(d.id, { rot: Math.round(a) });
+      } else {
+        const w0 = (el.w / 1000) * r.width, asp = heightOf(el, w0) / w0, dist = Math.hypot(e.clientX - cx, e.clientY - cy);
+        patchEl(d.id, { w: Math.round(Math.min(2400, Math.max(30, (((2 * dist) / Math.sqrt(1 + asp * asp)) / r.width) * 1000))) });
+      }
+      return;
+    }
+    const dx = ((e.clientX - d.x) / r.width) * 1000, dy = ((e.clientY - d.y) / r.height) * 1000; d.x = e.clientX; d.y = e.clientY;
+    const which = d.which!;
+    patch((s) => { const k = which === 1 ? "photo" : "photo2"; return { ...s, [k]: { ...s[k], dx: s[k].dx + dx, dy: s[k].dy + dy } }; });
+  };
+  const onUp = () => { drag.current = null; setGuides({ x: false, y: false }); };
+
+  /* ---------------------------------------------------------------- pictures and the background remover */
+  const call = async (url: string, init: RequestInit) => {
+    const res = await fetch(url, init); const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error ?? "That picture could not be processed. Try another.");
+    return body as { key: string; src: string; engine: string };
+  };
+  const fresh = (key: string, src: string): Partial<PhotoPlacement> => ({ key, src, dx: 0, dy: 0, scale: 1, flip: false, bright: 1, contrast: 1, sat: 1, edge: 0, soft: 0 });
+  const done = (engine: string) => setMsg({ kind: "ok", text: `Background removed.${engine === "birefnet" ? " (Best engine.)" : ""} Drag the player to place them.` });
+  const upload = async (file: File, q: "best" | "fast") => {
+    setBusy("Removing the background…"); setMsg(null);
+    try { const r = await call(`/api/graphics/cutout?quality=${q}`, { method: "POST", body: file }); patchPhoto(fresh(r.key, r.src)); done(r.engine); }
+    catch (e) { setMsg({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
+  };
+  const pickPlayer = async (pid: string, q: "best" | "fast") => {
     const p = players.find((x) => x.id === pid); if (!p) return;
     const line = [p.number != null ? `#${p.number}` : "", p.position].filter(Boolean).join(" · ").toUpperCase();
-    patch((s) => ({ ...s, text: { ...s.text, ...(tpl.fields.some((f) => f.key === "name") ? { name: p.name } : {}), ...(line && tpl.fields.some((f) => f.key === "line") ? { line } : {}) } }));
+    patch((s) => ({ ...s, text: { ...s.text, ...(tpl.fields.some((f) => f.key === "name") ? { name: p.name.toUpperCase() } : {}), ...(line && tpl.fields.some((f) => f.key === "line") ? { line } : {}) } }));
     if (!p.photoKey) { setMsg({ kind: "error", text: `${p.name} has no photo yet. Add one on the squad page, or upload a photo here.` }); return; }
-    setCutting(true); setMsg(null);
-    try { setPhotoKey((await cut(await fetch(`/api/graphics/cutout?from=${p.photoKey}`, { method: "POST" }))).key); }
-    catch (e) { setMsg({ kind: "error", text: (e as Error).message }); } finally { setCutting(false); }
+    setBusy("Removing the background…"); setMsg(null);
+    try { const r = await call(`/api/graphics/cutout?from=${p.photoKey}&quality=${q}`, { method: "POST" }); patchPhoto(fresh(r.key, r.src)); done(r.engine); }
+    catch (e) { setMsg({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
+  };
+  const redoCut = async (q: "best" | "fast") => {
+    const src = placement(slot).src; if (!src) return;
+    setBusy("Removing the background again…"); setMsg(null);
+    try { const r = await call(`/api/graphics/cutout?from=${src}&quality=${q}`, { method: "POST" }); patchPhoto({ key: r.key }); done(r.engine); }
+    catch (e) { setMsg({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
+  };
+  const addPicture = async (file: File, removeBg: boolean) => {
+    if (spec.elements.length >= MAX_ELEMENTS) { setMsg({ kind: "error", text: `You can place up to ${MAX_ELEMENTS} elements.` }); return; }
+    setBusy(removeBg ? "Removing the background…" : "Adding the picture…"); setMsg(null);
+    try {
+      const r = await call(`/api/graphics/cutout${removeBg ? "?quality=best" : "?keep=1"}`, { method: "POST", body: file });
+      const el = { ...newElement(ELEMENTS[0], "#ffffff", "#ffffff", newId()), kind: "image" as const, img: r.key, w: 420, text: "", shadow: 0.35, style: "plain" as const };
+      patch((s) => ({ ...s, elements: [...s.elements, el] })); select(el.id); setTool("elements");
+    } catch (e) { setMsg({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
+  };
+  const removeBgOfPicture = async (el: DesignElement) => {
+    setBusy("Removing the background…"); setMsg(null);
+    try { const r = await call(`/api/graphics/cutout?from=${el.img}&quality=best`, { method: "POST" }); patchEl(el.id, { img: r.key }); done(r.engine); }
+    catch (e) { setMsg({ kind: "error", text: (e as Error).message }); } finally { setBusy(null); }
   };
   const fillResult = () => {
     if (!last) return;
-    patch((s) => ({ ...s, text: { ...s.text, ...(s.text.home !== undefined ? { home: club.name.toUpperCase(), away: last.opponent, mid: tpl.id === "full-time" ? `${last.us} – ${last.them}` : s.text.mid, sub: [last.competition, last.venue].filter(Boolean).join(" · ") || s.text.sub } : {}) } }));
+    patch((s) => ({ ...s, text: { ...s.text, ...(s.text.home !== undefined ? { home: club.name.toUpperCase(), away: last.opponent.toUpperCase(), mid: tpl.id === "full-time" || tpl.id === "half-time" ? `${last.us} – ${last.them}` : s.text.mid, sub: [last.competition, last.venue].filter(Boolean).join(" · ").toUpperCase() || s.text.sub } : {}) } }));
   };
 
+  /* ---------------------------------------------------------------- save, download, post */
   const save = async () => {
     setSaving(true); setMsg(null);
     const r = await saveGraphic(id, name, spec);
@@ -214,7 +281,8 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
   };
   const switchTemplate = (tid: string) => patch((s) => {
     const next = templateById(tid)!, text: Record<string, string> = {};
-    for (const f of next.fields) text[f.key] = s.text[f.key] !== undefined && ["name", "club", "home", "away", "sub"].includes(f.key) ? s.text[f.key] : next.sample[f.key];
+    // Carry every word across: what you typed for the same field, else the matching field of the other family, else the sample.
+    for (const f of next.fields) text[f.key] = s.text[f.key] ?? s.memo[f.key] ?? s.text[ALIAS[f.key]] ?? s.memo[ALIAS[f.key]] ?? next.sample[f.key];
     return { ...s, template: tid, text, colors: { primary: next.colors[0], secondary: next.colors[1] } };
   });
   const toggleFx = (k: Fx) => {
@@ -226,14 +294,45 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
   const slotKey = slot === 1 ? "photo" : "photo2", cur = placement(slot);
   const thumb = (key: string, n: 1 | 2) => (key && !key.startsWith("sample") ? `/media/${key}` : `/graphics/samples/player-${key.startsWith("sample-") ? key.slice(7) : n}.webp`);
   const toolName = TOOLS.find((t) => t.id === tool)!.name;
+  const kindName = (o: DesignElement) => (o.kind === "image" ? "Picture" : o.kind === "text" ? "Text" : elementDef(o.kind)!.label);
+
+  const layersList = (
+    <ul className="-m-1 grid gap-px text-[13px]" aria-label="Layers">
+      {[...spec.elements].reverse().map((o) => (
+        <li key={o.id} className={`flex items-center gap-1 rounded-[3px] px-1.5 py-1 ${sel === o.id ? "bg-[#2680eb]/35" : "hover:bg-[#3d3d3d]"}`}>
+          <button type="button" aria-label={`${o.hide ? "Show" : "Hide"} ${kindName(o)}`} onClick={() => patchEl(o.id, { hide: !o.hide })} className="grid size-5 shrink-0 place-items-center text-[#c4c4c4]">{o.hide ? <EyeOff className="size-4 opacity-50" /> : <Eye className="size-4" />}</button>
+          <button type="button" onClick={() => { select(o.id); setTool("elements"); }} aria-pressed={sel === o.id} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+            <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-[2px] bg-[#1f1f1f] text-[#9a9a9a]">{o.kind === "image" ? <img src={`/media/${o.img}`} alt="" className="size-full object-contain" /> : o.kind === "text" ? <Type className="size-3.5" /> : <Shapes className="size-3.5" />}</span>
+            <span className="min-w-0"><span className={`block truncate ${o.hide ? "text-[#7a7a7a]" : ""}`}>{o.text || kindName(o)}</span><span className="block truncate text-[11px] text-[#8a8a8a]">{kindName(o)}</span></span></button>
+          {o.lock && <Lock className="size-3.5 shrink-0 text-[#9a9a9a]" aria-label="Locked" />}
+        </li>))}
+      {!!club.crestKey && <li className="flex items-center gap-2 rounded-[3px] px-1.5 py-1 hover:bg-[#3d3d3d]">
+        <button type="button" aria-label={spec.crest ? "Hide crest" : "Show crest"} onClick={() => patch((s) => ({ ...s, crest: s.crest ? "" : club.crestKey }))} className="grid size-5 place-items-center text-[#c4c4c4]">{spec.crest ? <Eye className="size-4" /> : <EyeOff className="size-4 opacity-50" />}</button>
+        <span className="size-7 shrink-0 overflow-hidden rounded-[2px] bg-[#1f1f1f]"><img src={`/media/${club.crestKey}`} alt="" className="size-full object-contain" /></span><span className="truncate">Club crest</span></li>}
+      {tpl.fields.map((f) => (
+        <li key={f.key}><button type="button" onClick={() => { setSel(null); setTool("text"); }} className="flex w-full items-center gap-2 rounded-[3px] px-1.5 py-1 text-left hover:bg-[#3d3d3d]">
+          <Eye className="size-4 shrink-0 text-[#c4c4c4]" aria-hidden /><span className="grid size-7 shrink-0 place-items-center rounded-[2px] bg-[#1f1f1f] text-[#9a9a9a]"><Type className="size-3.5" /></span>
+          <span className="min-w-0"><span className="block truncate">{spec.text[f.key] || f.label}</span><span className="block truncate text-[11px] text-[#8a8a8a]">{f.label}</span></span></button></li>))}
+      {([1, 2] as const).slice(0, tpl.players).map((n) => (
+        <li key={n}><button type="button" onClick={() => { setSel(null); setSlot(n); setTool("photo"); }} aria-pressed={slot === n && tool === "photo"} className={`flex w-full items-center gap-2 rounded-[3px] px-1.5 py-1 text-left ${slot === n && tool === "photo" ? "bg-[#2680eb]/35" : "hover:bg-[#3d3d3d]"}`}>
+          <Eye className="size-4 shrink-0 text-[#c4c4c4]" aria-hidden /><img src={thumb(placement(n).key, n)} alt="" className="size-7 shrink-0 rounded-[2px] bg-[#1f1f1f] object-contain" /><span className="truncate">{tpl.players === 2 ? `Player ${n}` : "Player"} (cut-out)</span></button></li>))}
+      {FX.map(([k, n]) => (
+        <li key={k} className="flex items-center gap-2 rounded-[3px] px-1.5 py-1 hover:bg-[#3d3d3d]">
+          <button type="button" aria-label={`${spec.fx[k] > 0 ? "Hide" : "Show"} ${n}`} onClick={() => toggleFx(k)} className="grid size-5 place-items-center text-[#c4c4c4]">{spec.fx[k] > 0 ? <Eye className="size-4" /> : <EyeOff className="size-4 opacity-50" />}</button>
+          <button type="button" onClick={() => { setSel(null); setTool("light"); }} className="flex min-w-0 flex-1 items-center gap-2 text-left"><span className="grid size-7 shrink-0 place-items-center rounded-[2px] bg-[#1f1f1f] text-[#9a9a9a]"><Sun className="size-3.5" /></span><span className={`truncate ${spec.fx[k] > 0 ? "" : "text-[#7a7a7a]"}`}>{n}</span></button></li>))}
+      <li className="flex items-center gap-2 rounded-[3px] px-1.5 py-1"><Lock className="size-4 shrink-0 text-[#8a8a8a]" aria-hidden /><span className="size-7 shrink-0 rounded-[2px]" style={{ background: `linear-gradient(135deg, ${spec.colors.secondary}, #0a0a0a)` }} /><span className="truncate text-[#a8a8a8]">Background</span></li>
+    </ul>
+  );
 
   return (
     <div style={{ colorScheme: "dark" }} className="fixed inset-x-0 top-0 z-[80] flex h-dvh flex-col bg-[#1e1e1e] font-sans text-[#d4d4d4]" role="application" aria-label="Graphics studio">
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-black bg-[#2b2b2b] px-2">
+      <header className="flex h-10 shrink-0 items-center gap-1.5 border-b border-black bg-[#2b2b2b] px-2">
         <Link href="/dashboard/graphics" onClick={leave} className="inline-flex h-8 items-center gap-1 rounded-[3px] px-2 text-[13px] text-[#cfcfcf] hover:bg-[#3a3a3a]" aria-label="Back to all graphics"><ArrowLeft className="size-4" /><span className="hidden sm:inline">Graphics</span></Link>
-        <span className="hidden text-[13px] font-semibold text-white md:inline">Graphics Studio</span>
+        <span className="hidden text-[13px] font-semibold text-white xl:inline">Graphics Studio</span>
         <label className="sr-only" htmlFor="gname">Name</label>
-        <input id="gname" value={name} maxLength={80} onChange={(e) => { setName(e.target.value); setDirty(true); }} className={`${field} mx-auto min-w-0 max-w-[18rem] text-center`} />
+        <input id="gname" value={name} maxLength={80} onChange={(e) => { setName(e.target.value); setDirty(true); }} className={`${field} mx-auto min-w-0 max-w-[16rem] text-center`} />
+        <button type="button" onClick={undo} disabled={!hist.undo} className={iconBtn} aria-label="Undo" title="Undo (Ctrl+Z)"><Undo2 className="size-4" /></button>
+        <button type="button" onClick={redo} disabled={!hist.redo} className={iconBtn} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Redo2 className="size-4" /></button>
         <button type="button" onClick={save} disabled={saving} className={btn} aria-label="Save">{saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}<span className="hidden sm:inline">Save</span></button>
         <button type="button" onClick={download} className={btn} aria-label="Download"><Download className="size-4" /><span className="hidden sm:inline">Download</span></button>
         <button type="button" onClick={() => setPostOpen(true)} className={btnBlue} aria-label="Post to website"><Send className="size-4" /><span className="hidden sm:inline">{posted ? "Post again" : "Post to website"}</span></button>
@@ -242,9 +341,7 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
       <div className="flex h-9 shrink-0 items-center gap-3 overflow-x-auto border-b border-black bg-[#3c3c3c] px-3 text-[13px]">
         <span className="shrink-0 font-semibold text-white">{toolName}</span>
         <span className="h-4 w-px shrink-0 bg-[#555]" />
-        {tpl.players === 2 && (
-          <span role="group" aria-label="Which player" className="flex shrink-0 items-center gap-1"><span className={label}>Layer</span>
-            {([1, 2] as const).map((n) => <button key={n} type="button" aria-pressed={slot === n} onClick={() => setSlot(n)} className={`h-6 rounded-[3px] px-2 text-xs ${slot === n ? "bg-[#2680eb] text-white" : "bg-[#4a4a4a] hover:bg-[#555]"}`}>Player {n}</button>)}</span>)}
+        <span className="hidden shrink-0 text-xs text-[#a8a8a8] md:inline">{selEl ? "Drag to move · corner square resizes · round handle turns · Delete removes" : tool === "photo" ? "Upload a photo and the background is removed for you" : "Click anything on the picture to edit it"}</span>
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
           <label className="sr-only" htmlFor="docsize">Document size</label>
           <select id="docsize" value={spec.format} onChange={(e) => patch((s) => ({ ...s, format: e.target.value as GraphicSpec["format"] }))} className="h-6 max-w-40 rounded-[3px] border border-[#1a1a1a] !bg-[#1f1f1f] px-1.5 text-xs !text-[#e0e0e0]">{FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label} · {f.w}×{f.h}</option>)}</select>
@@ -255,24 +352,31 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div role="toolbar" aria-label="Tools" aria-orientation="vertical" className="order-2 flex shrink-0 gap-0.5 overflow-x-auto border-t border-black bg-[#323232] p-1 lg:order-1 lg:w-12 lg:flex-col lg:overflow-visible lg:border-r lg:border-t-0 lg:p-1.5">
-          {TOOLS.map(({ id: tid, name: tn, icon: Icon, key }) => (
-            <button key={tid} type="button" aria-label={tn} aria-pressed={tool === tid} title={`${tn} (${key})`} onClick={() => setTool(tid)}
-              className={`grid size-10 shrink-0 place-items-center rounded-[3px] lg:size-9 ${tool === tid ? "bg-[#2680eb] text-white" : "text-[#c4c4c4] hover:bg-[#444]"}`}><Icon className="size-[18px]" /></button>))}
+        <div role="toolbar" aria-label="Tools" aria-orientation="vertical" className="order-2 flex shrink-0 gap-0.5 overflow-x-auto border-t border-black bg-[#323232] p-1 lg:order-1 lg:w-[68px] lg:flex-col lg:overflow-y-auto lg:overflow-x-visible lg:border-r lg:border-t-0 lg:p-1.5">
+          {TOOLS.map(({ id: tid, name: tn, icon: Icon, mobileOnly }) => (
+            <button key={tid} type="button" aria-label={tn} aria-pressed={tool === tid} onClick={() => { setTool(tid); if (tid !== "move" && tid !== "elements") setSel(null); }}
+              className={`flex w-14 shrink-0 flex-col items-center gap-0.5 rounded-[3px] py-1.5 text-[10px] lg:w-full ${mobileOnly ? "lg:hidden" : ""} ${tool === tid ? "bg-[#2680eb] text-white" : "text-[#c4c4c4] hover:bg-[#444]"}`}><Icon className="size-[18px]" aria-hidden />{tn}</button>))}
         </div>
 
         <div className="relative order-1 min-h-0 min-w-0 flex-1 lg:order-2">
-          <div aria-hidden className="pointer-events-none absolute left-0 right-0 top-0 z-10 hidden h-4 border-b border-black bg-[#2b2b2b] lg:block" style={{ backgroundImage: "repeating-linear-gradient(90deg,#6a6a6a 0 1px,transparent 1px 50px)", backgroundSize: "50px 6px", backgroundRepeat: "repeat-x", backgroundPosition: "16px bottom" }} />
-          <div aria-hidden className="pointer-events-none absolute bottom-0 left-0 top-0 z-10 hidden w-4 border-r border-black bg-[#2b2b2b] lg:block" style={{ backgroundImage: "repeating-linear-gradient(0deg,#6a6a6a 0 1px,transparent 1px 50px)", backgroundSize: "6px 50px", backgroundRepeat: "repeat-y", backgroundPosition: "right 16px" }} />
-          <div ref={stage} className="absolute inset-0 overflow-auto bg-[#282828] lg:left-4 lg:top-4">
-            <div className="grid min-h-full min-w-full place-items-center p-9">
+          <div ref={stage} className="absolute inset-0 overflow-auto bg-[#282828]">
+            <div className="grid min-h-full min-w-full place-items-center p-7">
               <div ref={frame} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
                 className="relative shrink-0 cursor-move touch-none select-none bg-black shadow-[0_0_0_1px_#000,0_8px_40px_rgba(0,0,0,0.7)]" style={{ width: shownW, height: shownH }}>
-                {preview && (
-                  <img src={preview} alt={`${tpl.name} preview`} draggable={false} className={`block size-full transition-opacity ${rendering ? "opacity-70" : ""}`} />)}
-                {selEl && (() => { const d = elementDef(selEl.kind)!; return (
-                  <span aria-hidden className="pointer-events-none absolute border border-[#4a9eff] shadow-[0_0_0_1px_rgba(0,0,0,0.5)]" style={{ left: `${selEl.x / 10}%`, top: `${selEl.y / 10}%`, width: `${selEl.w / 10}%`, height: `${(selEl.w / 10) * d.aspect * (fmt.w / fmt.h)}%`, minHeight: 14, transform: `translate(-50%,-50%) rotate(${selEl.rot}deg)` }} />); })()}
-                {(rendering || cutting) && <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1.5 rounded-[3px] bg-black/75 px-2 py-1 text-xs text-white"><Loader2 className="size-3.5 animate-spin" />{cutting ? "Removing the background…" : "Drawing…"}</span>}
+                {preview && <img src={preview} alt={`${tpl.name} preview`} draggable={false} className={`block size-full transition-opacity ${rendering ? "opacity-70" : ""}`} />}
+                {guides.x && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-[#ff3d9a]" />}
+                {guides.y && <span aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-[#ff3d9a]" />}
+                {selEl && !selEl.hide && (() => {
+                  const wpx = (selEl.w / 1000) * shownW, hpx = Math.max(heightOf(selEl, wpx), 14);
+                  return (
+                    <span className="pointer-events-none absolute border border-[#4a9eff] shadow-[0_0_0_1px_rgba(0,0,0,0.5)]" style={{ left: `${selEl.x / 10}%`, top: `${selEl.y / 10}%`, width: wpx, height: hpx, transform: `translate(-50%,-50%) rotate(${selEl.rot}deg)` }}>
+                      {!selEl.lock && <>
+                        <span aria-hidden className="absolute -top-6 left-1/2 h-6 w-px bg-[#4a9eff]" />
+                        <span role="presentation" data-handle="rotate" onPointerDown={startHandle("rotate")} className="pointer-events-auto absolute -top-8 left-1/2 size-3.5 -translate-x-1/2 cursor-grab rounded-full border-2 border-[#4a9eff] bg-white" />
+                        <span role="presentation" data-handle="resize" onPointerDown={startHandle("resize")} className="pointer-events-auto absolute -bottom-2 -right-2 size-3.5 cursor-nwse-resize border-2 border-[#4a9eff] bg-white" />
+                      </>}
+                    </span>); })()}
+                {(rendering || busy) && <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1.5 rounded-[3px] bg-black/75 px-2 py-1 text-xs text-white"><Loader2 className="size-3.5 animate-spin" />{busy ?? "Drawing…"}</span>}
               </div>
             </div>
           </div>
@@ -281,48 +385,33 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
               {msg.text}<button type="button" onClick={() => setMsg(null)} aria-label="Dismiss" className="grid size-5 place-items-center rounded hover:bg-white/10"><X className="size-3.5" /></button></p>)}
         </div>
 
-        <aside aria-label="Panels" className="order-3 flex max-h-[30dvh] min-h-0 shrink-0 flex-col border-t border-black bg-[#323232] lg:max-h-none lg:w-80 lg:border-l lg:border-t-0">
-          <Panel title={`Properties · ${toolName}`} grow>
-            {tool === "move" && (
-              <div className="grid gap-3">
-                <p className="text-[13px] text-[#a8a8a8]">Drag the player on the picture to move them{tpl.players === 2 ? ". The left half moves player 1, the right half player 2" : ""}.</p>
-                <Slider name="Size" value={cur.scale} min={0.5} max={1.8} step={0.01} onChange={(v) => patch((s) => ({ ...s, [slotKey]: { ...s[slotKey], scale: v } }))} fmt={(v) => `${Math.round(v * 100)}%`} />
-                <Slider name="Across" value={cur.dx} min={-400} max={400} step={1} onChange={(v) => patch((s) => ({ ...s, [slotKey]: { ...s[slotKey], dx: v } }))} fmt={(v) => `${Math.round(v / 10)}`} />
-                <Slider name="Up and down" value={cur.dy} min={-400} max={400} step={1} onChange={(v) => patch((s) => ({ ...s, [slotKey]: { ...s[slotKey], dy: v } }))} fmt={(v) => `${Math.round(v / 10)}`} />
-                <button type="button" className={btn} onClick={() => patch((s) => ({ ...s, [slotKey]: { ...s[slotKey], dx: 0, dy: 0, scale: 1 } }))}>Reset position</button>
-              </div>)}
+        <aside aria-label="Panels" className="order-3 flex max-h-[38dvh] min-h-0 shrink-0 flex-col border-t border-black bg-[#323232] lg:max-h-none lg:w-[21rem] lg:border-l lg:border-t-0">
+          <Panel title={`Properties · ${selEl && (tool === "move" || tool === "elements") ? "Selected" : toolName}`} grow>
+            {tool === "move" && (selEl ? (
+              <ElementPanel el={selEl} onChange={(p) => patchEl(selEl.id, p)} onDelete={() => delEl(selEl.id)} onDuplicate={() => dupEl(selEl.id)} onOrder={(d) => orderEl(selEl.id, d)} onRemoveBg={() => removeBgOfPicture(selEl)} busy={!!busy} />
+            ) : (
+              <div className="grid gap-3 text-[13px] text-[#a8a8a8]">
+                <p>Click an element on the picture to edit it, or drag the player to move them.</p>
+                <button type="button" onClick={() => setTool("elements")} className={btn}><Shapes className="size-4" />Add text, cards and shapes</button>
+                <button type="button" onClick={() => setTool("photo")} className={btn}><Scissors className="size-4" />Cut out a photo</button>
+                <ul className="grid gap-1 text-xs"><li>Ctrl+Z undoes, Ctrl+Shift+Z redoes.</li><li>Arrow keys nudge the selected element, Delete removes it.</li><li>A pink line appears when something is centred.</li></ul>
+              </div>))}
 
             {tool === "elements" && (
-              <div className="grid gap-4">
-                {selEl && (() => { const d = elementDef(selEl.kind)!; return (
-                  <div className="grid gap-3 rounded-[3px] border border-[#1a1a1a] bg-[#2b2b2b] p-3">
-                    <p className="flex items-center justify-between text-[13px] font-semibold text-white">{d.label}
-                      <span className="flex gap-1">
-                        <button type="button" aria-label="Bring forward" onClick={() => moveEl(selEl.id, 1)} className="grid size-7 place-items-center rounded-[3px] bg-[#4a4a4a] hover:bg-[#555]"><ChevronUp className="size-4" /></button>
-                        <button type="button" aria-label="Send back" onClick={() => moveEl(selEl.id, -1)} className="grid size-7 place-items-center rounded-[3px] bg-[#4a4a4a] hover:bg-[#555]"><ChevronDown className="size-4" /></button>
-                        <button type="button" aria-label="Duplicate element" onClick={() => dupEl(selEl.id)} className="grid size-7 place-items-center rounded-[3px] bg-[#4a4a4a] hover:bg-[#555]"><Copy className="size-4" /></button>
-                        <button type="button" aria-label="Delete element" onClick={() => delEl(selEl.id)} className="grid size-7 place-items-center rounded-[3px] bg-[#4a4a4a] hover:bg-[#7a2a2a]"><Trash2 className="size-4" /></button></span></p>
-                    {d.labels?.map((l, i) => l && (
-                      <label key={i} className="grid gap-1"><span className={label}>{l}</span>
-                        <input value={i === 0 ? selEl.text : selEl.text2} maxLength={40} onChange={(e) => patchEl(selEl.id, () => (i === 0 ? { text: e.target.value.toUpperCase() } : { text2: e.target.value.toUpperCase() }))} className={field} /></label>))}
-                    <label className="grid gap-1"><span className={label}>Colour</span><input type="color" value={selEl.color} onChange={(e) => patchEl(selEl.id, () => ({ color: e.target.value }))} className="h-8 w-full rounded-[3px] border border-[#1a1a1a] bg-[#1f1f1f] p-0.5" /></label>
-                    <Slider name="Size" value={selEl.w} min={60} max={1200} step={5} onChange={(v) => patchEl(selEl.id, () => ({ w: v }))} fmt={(v) => `${Math.round(v / 10)}%`} />
-                    <Slider name="Turn" value={selEl.rot} min={-180} max={180} step={1} onChange={(v) => patchEl(selEl.id, () => ({ rot: v }))} fmt={(v) => `${Math.round(v)}°`} />
-                    <Slider name="See-through" value={selEl.a} min={0.1} max={1} onChange={(v) => patchEl(selEl.id, () => ({ a: v }))} fmt={(v) => `${Math.round(v * 100)}%`} />
-                  </div>); })()}
-                {(["Cards", "Shapes", "Badges"] as const).map((g) => (
-                  <div key={g}><p className={`${label} mb-1.5`}>{g}</p>
-                    <ul className="grid grid-cols-3 gap-2">{ELEMENTS.filter((d) => d.group === g).map((d) => (
-                      <li key={d.kind}><button type="button" onClick={() => addEl(d)} aria-label={`Add ${d.label}`} className="block w-full overflow-hidden rounded-[3px] bg-[#1f1f1f] outline outline-2 outline-transparent hover:outline-[#666]">
-                        <img src={`/graphic-art/element/${d.kind}?c=${encodeURIComponent(spec.colors.primary.slice(1))}`} alt="" loading="lazy" className="block aspect-[3/2] w-full object-contain p-1.5" />
-                        <span className="block truncate px-1.5 pb-1 text-[11px] text-[#d0d0d0]">{d.label}</span></button></li>))}</ul></div>))}
-                <p className="text-xs text-[#9a9a9a]">Click one to add it, then drag it on the picture. Press Delete to remove the selected one.</p>
+              <div className="grid gap-3">
+                {selEl && (
+                  <div role="tablist" aria-label="Elements mode" className="flex gap-1">
+                    {([["edit", "Edit selected"], ["add", "Add new"]] as const).map(([t, n]) => <button key={t} role="tab" aria-selected={elTab === t} type="button" onClick={() => setElTab(t)} className={`h-7 flex-1 rounded-[3px] text-xs ${elTab === t ? "bg-[#2680eb] text-white" : "bg-[#4a4a4a] hover:bg-[#555]"}`}>{n}</button>)}
+                  </div>)}
+                {selEl && elTab === "edit"
+                  ? <ElementPanel el={selEl} onChange={(p) => patchEl(selEl.id, p)} onDelete={() => delEl(selEl.id)} onDuplicate={() => dupEl(selEl.id)} onOrder={(d) => orderEl(selEl.id, d)} onRemoveBg={() => removeBgOfPicture(selEl)} busy={!!busy} />
+                  : <ElementLibrary spec={spec} onAdd={addEl} onPicture={addPicture} busy={!!busy} />}
               </div>)}
 
             {tool === "template" && (
               <ul className="grid grid-cols-3 gap-2">{TEMPLATES.map((t) => (
                 <li key={t.id}><button type="button" onClick={() => switchTemplate(t.id)} aria-label={t.name} aria-pressed={t.id === spec.template} className={`block w-full overflow-hidden rounded-[3px] bg-[#1f1f1f] text-left outline outline-2 ${t.id === spec.template ? "outline-[#4a9eff]" : "outline-transparent hover:outline-[#666]"}`}>
-                                    <img src={`/graphic-art/template/${t.id}?w=240`} alt="" loading="lazy" className="block aspect-[4/5] w-full object-cover" />
+                  <img src={`/graphic-art/template/${t.id}?w=240`} alt="" loading="lazy" className="block aspect-[4/5] w-full object-cover" />
                   <span className="block truncate px-1.5 py-1 text-[11px] text-[#d0d0d0]">{t.name}</span></button></li>))}</ul>)}
 
             {tool === "text" && (
@@ -331,23 +420,15 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
                   <label key={f.key} className="grid gap-1"><span className={label}>{f.label}</span>
                     <input value={spec.text[f.key] ?? ""} maxLength={f.max} onChange={(e) => patch((s) => ({ ...s, text: { ...s.text, [f.key]: e.target.value } }))} className={field} /></label>))}
                 {last && tpl.family === "broadcast" && <button type="button" onClick={fillResult} className={btn}><Wand2 className="size-4" />Fill from my last match ({last.us}–{last.them} v {last.opponent})</button>}
+                <Section title="More words">
+                  <button type="button" onClick={() => addEl(ELEMENTS.find((e) => e.kind === "text" && e.textStyle === "plain")!)} className={btn}><Type className="size-4" />Add a text box</button>
+                  <button type="button" onClick={() => { setTool("elements"); setSel(null); }} className={btn}>Sticker, neon and flip-board lettering…</button>
+                </Section>
               </div>)}
 
             {tool === "photo" && (
-              <div className="grid gap-3">
-                <label className={`${btn} cursor-pointer`}>
-                  {cutting ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />}Upload a photo
-                  <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={cutting} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
-                </label>
-                <p className="text-xs text-[#9a9a9a]">The background is removed for you on our server (about 10 to 20 seconds). A photo with the player fully in view, in good light, cuts out best.</p>
-                {!!players.length && (
-                  <label className="grid gap-1"><span className={label}>Or choose from your squad</span>
-                    <select defaultValue="" disabled={cutting} onChange={(e) => { if (e.target.value) void pickPlayer(e.target.value); }} className={field}>
-                      <option value="">Choose a player…</option>
-                      {players.map((p) => <option key={p.id} value={p.id}>{p.number != null ? `${p.number} · ` : ""}{p.name}{p.photoKey ? "" : " (no photo)"}</option>)}
-                    </select></label>)}
-                {cur.key && !cur.key.startsWith("sample") && <button type="button" className={btn} onClick={() => patch((s) => ({ ...s, [slotKey]: { key: "", dx: 0, dy: 0, scale: 1 } }))}><Trash2 className="size-4" />Use the sample player instead</button>}
-              </div>)}
+              <PhotoPanel place={cur} slot={slot} two={tpl.players === 2} setSlot={setSlot} players={players} busy={!!busy} hasPhoto={true}
+                onUpload={upload} onPick={pickPlayer} onRedo={redoCut} onChange={patchPhoto} onUseSample={() => patch((s) => ({ ...s, [slotKey]: { ...s[slotKey], key: "", src: "" } }))} />)}
 
             {tool === "light" && (
               <div className="grid gap-3">
@@ -367,7 +448,7 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
                   <label className="grid gap-1"><span className={label}>Second colour</span><input type="color" value={spec.colors.secondary} onChange={(e) => patch((s) => ({ ...s, colors: { ...s.colors, secondary: e.target.value } }))} className="h-9 w-full rounded-[3px] border border-[#1a1a1a] bg-[#1f1f1f] p-0.5" /></label>
                 </div>
                 <button type="button" className={btn} onClick={() => patch((s) => ({ ...s, colors: { ...s.colors, primary: club.accent } }))}>Use my club colour</button>
-                {club.crestKey && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={!!spec.crest} onChange={(e) => patch((s) => ({ ...s, crest: e.target.checked ? club.crestKey : "" }))} className="size-4 accent-[#4a9eff]" />Show my club crest in the corner</label>}
+                {club.crestKey && <Check checked={!!spec.crest} onChange={(v) => patch((s) => ({ ...s, crest: v ? club.crestKey : "" }))}>Show my club crest in the corner</Check>}
               </div>)}
 
             {tool === "size" && (
@@ -377,31 +458,11 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
                   <span className="text-[11px] tabular-nums text-[#a0a0a0]">{f.w}×{f.h}</span></button></li>))}
                 <li><form action={deleteGraphic.bind(null, id)} className="pt-2"><button className="h-8 text-xs text-[#9a9a9a] underline hover:text-[#ff8a8a]">Delete this graphic</button></form></li>
               </ul>)}
+
+            {tool === "layers" && layersList}
           </Panel>
 
-          <Panel title="Layers">
-            <ul className="-m-1 grid gap-px text-[13px]" aria-label="Layers">
-              {[...spec.elements].reverse().map((o) => (
-                <li key={o.id}><button type="button" onClick={() => { setSel(o.id); setTool("elements"); }} aria-pressed={sel === o.id} className={`flex w-full items-center gap-2 rounded-[3px] px-1.5 py-1 text-left ${sel === o.id ? "bg-[#2680eb]/35" : "hover:bg-[#3d3d3d]"}`}>
-                  <Eye className="size-4 shrink-0 text-[#c4c4c4]" aria-hidden /><span className="grid size-7 shrink-0 place-items-center rounded-[2px] bg-[#1f1f1f] text-[#9a9a9a]"><Shapes className="size-3.5" /></span>
-                  <span className="min-w-0"><span className="block truncate">{o.text || elementDef(o.kind)!.label}</span><span className="block truncate text-[11px] text-[#8a8a8a]">{elementDef(o.kind)!.label}</span></span></button></li>))}
-              {!!club.crestKey && <li className="flex items-center gap-2 rounded-[3px] px-1.5 py-1 hover:bg-[#3d3d3d]">
-                <button type="button" aria-label={spec.crest ? "Hide crest" : "Show crest"} onClick={() => patch((s) => ({ ...s, crest: s.crest ? "" : club.crestKey }))} className="grid size-5 place-items-center text-[#c4c4c4]">{spec.crest ? <Eye className="size-4" /> : <EyeOff className="size-4 opacity-50" />}</button>
-                <span className="size-7 shrink-0 overflow-hidden rounded-[2px] bg-[#1f1f1f]"><img src={`/media/${club.crestKey}`} alt="" className="size-full object-contain" /></span><span className="truncate">Club crest</span></li>}
-              {tpl.fields.map((f) => (
-                <li key={f.key}><button type="button" onClick={() => setTool("text")} className="flex w-full items-center gap-2 rounded-[3px] px-1.5 py-1 text-left hover:bg-[#3d3d3d]">
-                  <Eye className="size-4 shrink-0 text-[#c4c4c4]" aria-hidden /><span className="grid size-7 shrink-0 place-items-center rounded-[2px] bg-[#1f1f1f] text-[#9a9a9a]"><Type className="size-3.5" /></span>
-                  <span className="min-w-0"><span className="block truncate">{spec.text[f.key] || f.label}</span><span className="block truncate text-[11px] text-[#8a8a8a]">{f.label}</span></span></button></li>))}
-              {([1, 2] as const).slice(0, tpl.players).map((n) => (
-                <li key={n}><button type="button" onClick={() => { setSlot(n); setTool("move"); }} aria-pressed={slot === n && tool === "move"} className={`flex w-full items-center gap-2 rounded-[3px] px-1.5 py-1 text-left ${slot === n && tool === "move" ? "bg-[#2680eb]/35" : "hover:bg-[#3d3d3d]"}`}>
-                  <Eye className="size-4 shrink-0 text-[#c4c4c4]" aria-hidden /><img src={thumb(placement(n).key, n)} alt="" className="size-7 shrink-0 rounded-[2px] bg-[#1f1f1f] object-contain" /><span className="truncate">{tpl.players === 2 ? `Player ${n}` : "Player"} (cut-out)</span></button></li>))}
-              {FX.map(([k, n]) => (
-                <li key={k} className="flex items-center gap-2 rounded-[3px] px-1.5 py-1 hover:bg-[#3d3d3d]">
-                  <button type="button" aria-label={`${spec.fx[k] > 0 ? "Hide" : "Show"} ${n}`} onClick={() => toggleFx(k)} className="grid size-5 place-items-center text-[#c4c4c4]">{spec.fx[k] > 0 ? <Eye className="size-4" /> : <EyeOff className="size-4 opacity-50" />}</button>
-                  <button type="button" onClick={() => setTool("light")} className="flex min-w-0 flex-1 items-center gap-2 text-left"><span className="grid size-7 shrink-0 place-items-center rounded-[2px] bg-[#1f1f1f] text-[#9a9a9a]"><Sun className="size-3.5" /></span><span className={`truncate ${spec.fx[k] > 0 ? "" : "text-[#7a7a7a]"}`}>{n}</span></button></li>))}
-              <li className="flex items-center gap-2 rounded-[3px] px-1.5 py-1"><Lock className="size-4 shrink-0 text-[#8a8a8a]" aria-hidden /><span className="size-7 shrink-0 rounded-[2px]" style={{ background: `linear-gradient(135deg, ${spec.colors.secondary}, #0a0a0a)` }} /><span className="truncate text-[#a8a8a8]">Background</span></li>
-            </ul>
-          </Panel>
+          <Panel title="Layers" hideOnMobile cap>{layersList}</Panel>
         </aside>
       </div>
 

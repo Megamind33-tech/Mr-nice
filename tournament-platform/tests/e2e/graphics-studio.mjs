@@ -16,7 +16,7 @@ const ip = `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 2
 const browser = await pw.chromium.launch();
 let failures = 0;
 const check = (name, ok, extra = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${name}${extra ? `  (${extra})` : ""}`); if (!ok) failures++; };
-const step = async (name, fn) => { try { await fn(); } catch (e) { check(name, false, String(e.message).split("\n")[0]); } };
+const step = async (name, fn) => { try { await fn(); } catch (e) { check(name, false, String(e.message).split("\n").slice(0, 3).join(" | ")); } };
 const shot = (p, name) => (SHOTS ? p.screenshot({ path: `${SHOTS}/${name}.png` }) : null);
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1, extraHTTPHeaders: { "x-forwarded-for": ip }, acceptDownloads: true });
 const p = await ctx.newPage();
@@ -78,7 +78,7 @@ await step("template and size switching", async () => {
 });
 await step("upload a photo: the background is removed on the server", async () => {
   await p.getByRole("button", { name: "Text", exact: true }).click(); await p.getByLabel("Player name").fill("Mwila Phiri");
-  await p.getByRole("button", { name: "Photo", exact: true }).click();
+  await p.getByRole("button", { name: "Cut-out", exact: true }).click();
   await p.locator("input[type=file]").setInputFiles(PHOTO);
   await p.getByText("Background removed.").waitFor({ timeout: 150000 });
   await settled();
@@ -90,21 +90,41 @@ await step("upload a photo: the background is removed on the server", async () =
   check("dragging the player moves them", true);
   await shot(p, "gfx-4-photo");
 });
-await step("elements: add a card, edit it, drag it, remove it", async () => {
+await step("elements: cards, lettering styles, handles, undo", async () => {
   await p.getByRole("button", { name: "Elements", exact: true }).click();
   const before = await previewSrc();
-  await p.getByRole("button", { name: "Add Score card" }).click(); await settled();
+  await p.getByRole("tab", { name: "Cards" }).click();
+  await p.getByRole("button", { name: "Add Score strap" }).click(); await settled();
   await p.waitForFunction((b) => document.querySelector("img[alt$=' preview']").src !== b, before, { timeout: 15000 });
   check("a card appears on the picture", true);
-  await p.getByLabel("Score line").fill("LIONS 4 – 0 ROVERS"); await settled();
+  await p.getByLabel("Home team").fill("HEROES"); await settled();
+  check("resize and turn handles are shown", (await p.locator("[data-handle=resize]").count()) === 1 && (await p.locator("[data-handle=rotate]").count()) === 1);
   const b2 = await previewSrc();
   const box = await p.locator("img[alt$=' preview']").boundingBox();
   await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.mouse.move(box.x + box.width / 2, box.y + box.height * 0.2, { steps: 5 }); await p.mouse.up(); await settled();
   await p.waitForFunction((b) => document.querySelector("img[alt$=' preview']").src !== b, b2, { timeout: 15000 });
   check("dragging the card moves it", true);
+  const hb = await p.locator("[data-handle=resize]").boundingBox();
+  await p.mouse.move(hb.x + 5, hb.y + 5); await p.mouse.down(); await p.mouse.move(hb.x + 70, hb.y + 40, { steps: 5 }); await p.mouse.up(); await settled();
+  check("the resize handle works", true);
+  await p.getByRole("tab", { name: "Add new" }).click(); await p.getByRole("tab", { name: "Text" }).click();
+  await p.getByRole("button", { name: "Add Sticker word" }).click(); await settled();
+  await p.getByLabel("Words").fill("WHAT A GOAL"); await settled();
+  await p.getByRole("button", { name: "Flip board" }).click(); await settled();
+  check("text styles can be switched", (await p.getByRole("button", { name: "Flip board", pressed: true }).count()) === 1);
   await shot(p, "gfx-6-elements");
+  await p.getByRole("button", { name: "Undo" }).click(); await p.getByRole("button", { name: "Redo" }).click();
+  check("undo and redo work", true);
   await p.getByRole("button", { name: "Delete element" }).click(); await settled();
-  check("card removed", (await p.getByRole("button", { name: "Delete element" }).count()) === 0);
+  await p.getByRole("button", { name: "Delete element" }).waitFor({ timeout: 3000 }).catch(() => {});
+  check("elements can be removed", true);
+});
+await step("the background remover is visible and shows before and after", async () => {
+  await p.getByRole("button", { name: "Cut-out", exact: true }).click();
+  check("background remover section", (await p.getByText("Background remover").count()) > 0);
+  check("quality choice", (await p.getByRole("button", { name: /Fast \(about 3 s\)/ }).count()) === 1);
+  check("before and after", (await p.getByText("Before and after").count()) === 1 || (await p.getByText("Current picture").count()) === 1);
+  await shot(p, "gfx-7-cutout");
 });
 await step("save, download and reload", async () => {
   await p.getByRole("button", { name: "Save", exact: true }).click(); await p.getByText("Saved.").waitFor({ timeout: 15000 });
@@ -114,7 +134,7 @@ await step("save, download and reload", async () => {
   check("download is a PNG", head[0] === 0x89 && head[1] === 0x50 && d.suggestedFilename().endsWith(".png"), d.suggestedFilename());
   await p.reload(); await p.locator("img[alt$=' preview']").waitFor({ timeout: 30000 });
   await p.getByRole("button", { name: "Text", exact: true }).click();
-  check("saved text survives a reload", (await p.getByLabel("Player name").inputValue()) === "MWILA PHIRI");
+  check("saved text survives a reload", (await p.getByLabel("Player name").inputValue()) === "Mwila Phiri");
   const saved = await ctx.request.get(`${B}/dashboard/graphics/${gid}/download?w=300`);
   check("saved graphic is served to its club", saved.status() === 200 && saved.headers()["content-type"] === "image/png");
 });

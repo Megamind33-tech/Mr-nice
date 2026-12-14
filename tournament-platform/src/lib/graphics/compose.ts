@@ -2,9 +2,9 @@ import path from "node:path";
 import sharp from "sharp";
 import type { Canvas, CanvasRenderingContext2D as Ctx, Image } from "canvas";
 import { canvasWithFonts } from "../ticket-render-core.ts";
-import { drawElement } from "./elements.ts";
+import { drawElement, type Pics } from "./elements.ts";
 import { boxBlur } from "./pixels.ts";
-import { elementDef, formatById, mix, normalizeSpec, rgb, templateById, type GraphicSpec, type PhotoPlacement } from "./spec.ts";
+import { ELEMENTS, newElement, formatById, mix, normalizeSpec, rgb, templateById, type GraphicSpec, type PhotoPlacement } from "./spec.ts";
 
 /**
  * Composites a graphic the way a retoucher would: photographic smoke, sparks and light on a dark base, the player lit
@@ -33,13 +33,29 @@ async function cached(key: string, make: () => Promise<Buffer>): Promise<Image> 
 const fx = (name: "smoke" | "embers") => cached(`gray:${name}`, () => sharp(path.join(PUBLIC, "fx", `${name}.jpg`)).greyscale().png().toBuffer());
 const sample = (n: 1 | 2) => cached(`sample:${n}`, () => sharp(path.join(PUBLIC, "samples", `player-${n}.webp`)).png().toBuffer());
 
+/** Applies a photo's look (brightness, contrast, colour) and tidies the cut-out's edge (grow or shrink, soften). */
+async function tidy(bytes: Buffer, p: Pick<PhotoPlacement, "bright" | "contrast" | "sat" | "edge" | "soft">): Promise<Buffer> {
+  let img = sharp(bytes).ensureAlpha();
+  if (p.bright !== 1 || p.contrast !== 1 || p.sat !== 1) img = img.modulate({ brightness: p.bright, saturation: p.sat }).linear([p.contrast, p.contrast, p.contrast, 1], [128 * (1 - p.contrast), 128 * (1 - p.contrast), 128 * (1 - p.contrast), 0]);
+  if (p.edge === 0 && p.soft === 0) return img.png().toBuffer();
+  const { data, info } = await img.raw().toBuffer({ resolveWithObject: true });
+  const n = info.width * info.height, a = new Float32Array(n);
+  for (let i = 0; i < n; i++) a[i] = data[i * 4 + 3] / 255;
+  const r = Math.max(1, Math.round((p.soft * 0.012 + Math.abs(p.edge) * 0.01) * info.width));
+  // A blurred matte pushed through a steep curve: moving its midpoint grows (+) or shrinks (-) the cut-out, and the gain sets how soft the edge is.
+  const b = boxBlur(a, info.width, info.height, r), mid = 0.5 - p.edge * 0.3, gain = 2 + (1 - p.soft) * 8;
+  for (let i = 0; i < n; i++) data[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, (b[i] - mid) * gain + 0.5)) * 255);
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+}
 async function playerImage(p: PhotoPlacement, fallback: 1 | 2, read: ReadMedia): Promise<Image> {
-  if (/^sample-[12]$/.test(p.key)) return sample(Number(p.key.slice(7)) as 1 | 2);
+  const look = { bright: p.bright, contrast: p.contrast, sat: p.sat, edge: p.edge, soft: p.soft };
+  const plain = look.bright === 1 && look.contrast === 1 && look.sat === 1 && look.edge === 0 && look.soft === 0;
+  if (/^sample-[12]$/.test(p.key)) { const n = Number(p.key.slice(7)) as 1 | 2; return plain ? sample(n) : cached(`sample:${n}:${JSON.stringify(look)}`, async () => tidy(await sharp(path.join(PUBLIC, "samples", `player-${n}.webp`)).png().toBuffer(), look)); }
   if (p.key) {
     const bytes = await read(p.key).catch(() => null);
-    if (bytes) return (await canvasWithFonts()).loadImage(await sharp(bytes).png().toBuffer());
+    if (bytes) return cached(`${p.key}:${JSON.stringify(look)}`, () => tidy(bytes, look));
   }
-  return sample(fallback);
+  return plain ? sample(fallback) : cached(`sample:${fallback}:${JSON.stringify(look)}`, async () => tidy(await sharp(path.join(PUBLIC, "samples", `player-${fallback}.webp`)).png().toBuffer(), look));
 }
 
 /* ------------------------------------------------------------------ canvas helpers */
@@ -163,6 +179,7 @@ function relight(img: { width: number; height: number; data: Uint8ClampedArray }
 }
 
 async function drawPlayer(e: Env, main: Layer, img: Image, spec: GraphicSpec, place: PhotoPlacement, box: { cx: number; bottom: number; h: number }, hot: Rgb, spark: Rgb, mirror = false) {
+  mirror = mirror || place.flip;
   const ph = box.h * place.scale, pw = (img.width / img.height) * ph;
   const x = box.cx - pw / 2 + (place.dx / 1000) * e.W, y = box.bottom - ph + (place.dy / 1000) * e.H;
   const pl = layer(e, pw, ph);
@@ -329,11 +346,11 @@ async function broadcast(e: Env, spec: GraphicSpec, read: ReadMedia) {
   const hMax = H * (wide ? 0.97 : sq ? 0.62 : 0.667);
   if (two) {
     const a = await playerImage(spec.photo, 1, read), b = await playerImage(spec.photo2, 2, read);
-    const fit = (img: Image, h: number) => Math.min(h, (W * (wide ? 0.34 : 0.62)) / (img.width / img.height));
+    const fit = (img: Image, h: number) => Math.min(h, (W * (wide ? 0.34 : 0.5)) / (img.width / img.height));
     const h1 = fit(a, hMax), h2 = fit(b, hMax), bot = H * (wide ? 1.0 : 0.874);
     const w1 = (a.width / a.height) * h1 * spec.photo.scale, w2 = (b.width / b.height) * h2 * spec.photo2.scale;
-    await drawPlayer(e, main, a, { ...spec, light: { ...spec.light, angle: spec.light.angle } }, spec.photo, { cx: wide ? W * 0.13 : w1 / 2 - W * 0.02, bottom: bot, h: h1 }, c1, c2);
-    await drawPlayer(e, main, b, { ...spec, light: { ...spec.light, angle: -spec.light.angle } }, spec.photo2, { cx: wide ? W * 0.87 : W - w2 / 2 + W * 0.02, bottom: bot, h: h2 }, c2, c1);
+    await drawPlayer(e, main, a, { ...spec, light: { ...spec.light, angle: spec.light.angle } }, spec.photo, { cx: wide ? W * 0.13 : w1 / 2 - W * 0.04, bottom: bot, h: h1 }, c1, c2);
+    await drawPlayer(e, main, b, { ...spec, light: { ...spec.light, angle: -spec.light.angle } }, spec.photo2, { cx: wide ? W * 0.87 : W - w2 / 2 + W * 0.04, bottom: bot, h: h2 }, c2, c1);
   } else {
     const a = await playerImage(spec.photo, 2, read);
     const h1 = Math.min(wide ? H * 0.97 : H * 0.72, (W * (wide ? 0.4 : 0.9)) / (a.width / a.height));
@@ -376,22 +393,36 @@ export async function renderGraphic(input: unknown, read: ReadMedia, width?: num
   const e: Env = { canvas, W: f.w, H: f.h, s: w / f.w };
   const out = t.family === "fight" ? await fight(e, spec, read) : await broadcast(e, spec, read);
   if (spec.elements.length) {
-    // Cards go over the finished picture (the layer context is already in design units).
+    // Cards, text and pictures go over the finished picture (the layer context is already in design units).
+    const pics: Pics = new Map();
+    for (const el of spec.elements) if (el.kind === "image" && el.img && !pics.has(el.img)) {
+      const bytes = await read(el.img).catch(() => null);
+      if (bytes) pics.set(el.img, await canvas.loadImage(await elementPicture(bytes, el)));
+    }
     const cx = out.getContext("2d") as Ctx; cx.save();
-    for (const el of spec.elements) drawElement(cx, el, f.w, f.h, spec.colors.primary);
+    for (const el of spec.elements) drawElement(cx, el, f.w, f.h, pics);
     cx.restore();
   }
   return png(out);
 }
 
+/** Brightness, contrast, colour and blur for a picture layer (done once, in sharp, before drawing). */
+async function elementPicture(bytes: Buffer, el: { bright: number; contrast: number; sat: number; blur: number }) {
+  let img = sharp(bytes).ensureAlpha().resize({ width: 1600, withoutEnlargement: true });
+  if (el.bright !== 1 || el.sat !== 1) img = img.modulate({ brightness: el.bright, saturation: el.sat });
+  if (el.contrast !== 1) img = img.linear([el.contrast, el.contrast, el.contrast, 1], [128 * (1 - el.contrast), 128 * (1 - el.contrast), 128 * (1 - el.contrast), 0]);
+  if (el.blur > 0.02) img = img.blur(Math.max(0.3, el.blur * 12));
+  return img.png().toBuffer();
+}
+
 /** A small thumbnail of one element on a dark swatch, for the studio's element library. */
-export async function renderElementPreview(kind: string, color: string, width = 240): Promise<Buffer> {
-  const d = elementDef(kind); if (!d) throw new Error("unknown element");
+export async function renderElementPreview(index: number, color: string, secondary: string, width = 240): Promise<Buffer> {
+  const d = ELEMENTS[index]; if (!d) throw new Error("unknown element");
   const canvas = await canvasWithFonts();
   const W = 600, H = 400, c = canvas.createCanvas(width, Math.round((width * H) / W)), x = c.getContext("2d");
   x.scale(width / W, width / W);
   x.fillStyle = "#1f1f1f"; x.fillRect(0, 0, W, H);
-  const fit = Math.min(0.86 * W, 0.78 * H / d.aspect), el = { id: "p", kind: d.kind, x: 500, y: 500, w: (fit / W) * 1000, rot: 0, color, text: d.text ?? "", text2: d.text2 ?? "", a: 1 };
-  drawElement(x, el, W, H, color);
+  const fit = Math.min(0.84 * W, (0.74 * H) / Math.max(d.aspect, 0.05)), el = { ...newElement(d, color, secondary, "p"), w: Math.min(1000, (fit / W) * 1000) };
+  drawElement(x, el, W, H);
   return png(c);
 }

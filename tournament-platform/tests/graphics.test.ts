@@ -9,13 +9,13 @@ test("every template has sample text for each of its fields", () => {
   for (const t of TEMPLATES) for (const f of t.fields) assert.ok(t.sample[f.key], `${t.id}.${f.key}`);
 });
 
-test("a spec is cleaned: unknown template, bad colours and keys fall back, text is trimmed to length and capitalised", () => {
+test("a spec is cleaned: unknown template, bad colours and keys fall back, text is trimmed to length and kept as typed", () => {
   const s = normalizeSpec({ template: "nope", format: "huge", colors: { primary: "red", secondary: "#12ab34" }, text: { word: "signed forever and ever", name: 5 },
     photo: { key: "../../etc/passwd", dx: 99999, scale: 9 }, photo2: { key: "sample-2" }, crest: "x", light: { angle: 500, key: -3 } });
   assert.equal(s.template, "signed"); assert.equal(s.format, "post");
   assert.equal(s.colors.primary, "#ff6e1e"); assert.equal(s.colors.secondary, "#12ab34");
-  assert.equal(s.text.word, "SIGNED FO"); assert.equal(s.text.name, "CHANDA MWALE");
-  assert.equal(s.photo.key, ""); assert.equal(s.photo.dx, 600); assert.equal(s.photo.scale, 2.2); assert.equal(s.photo2.key, "sample-2");
+  assert.equal(s.text.word, "signed fo"); assert.equal(s.text.name, "CHANDA MWALE");
+  assert.equal(s.photo.key, ""); assert.equal(s.photo.dx, 600); assert.equal(s.photo.scale, 2.6); assert.equal(s.photo2.key, "sample-2");
   assert.equal(s.crest, ""); assert.equal(s.light.angle, 90); assert.equal(s.light.key, 0);
 });
 
@@ -26,7 +26,7 @@ test("a stored key is accepted only if it is a storage png", () => {
 });
 
 test("an oversized or unreadable spec is refused", () => {
-  assert.equal(specProblem({ a: "x".repeat(17000) }), "That design is too large.");
+  assert.equal(specProblem({ a: "x".repeat(45000) }), "That design is too large.");
   assert.equal(specProblem(null), "That design could not be read.");
   assert.equal(specProblem(defaultSpec("signed")), null);
 });
@@ -51,9 +51,9 @@ test("every template renders in every format at the right proportions", { timeou
 });
 
 test("elements are sanitised and drawn", async () => {
-  const { normalizeSpec, ELEMENTS } = await import("../src/lib/graphics/spec.ts");
-  const spec = normalizeSpec({ template: "mvp", elements: [...ELEMENTS.map((d) => ({ kind: d.kind, x: 500, y: 500 })), { kind: "bogus" }, { kind: "pill", x: 99999, color: "red" }] });
-  assert.equal(spec.elements.length, ELEMENTS.length + 1);
+  const { normalizeSpec, ELEMENTS, MAX_ELEMENTS, TEXT_STYLES } = await import("../src/lib/graphics/spec.ts");
+  const spec = normalizeSpec({ template: "mvp", elements: [...TEXT_STYLES.map((t) => ({ kind: "text", style: t.id, text: "GOAL!", x: 500, y: 300 })), ...ELEMENTS.map((d) => ({ kind: d.kind, x: 500, y: 500 })), { kind: "bogus" }, { kind: "pill", x: 99999, color: "red" }] });
+  assert.equal(spec.elements.length, MAX_ELEMENTS);
   assert.ok(spec.elements.every((e) => e.x <= 1000 && /^#[0-9a-f]{6}$/i.test(e.color)));
   const { renderGraphic } = await import("../src/lib/graphics/compose.ts");
   const png = await renderGraphic(spec, async () => null, 400);
