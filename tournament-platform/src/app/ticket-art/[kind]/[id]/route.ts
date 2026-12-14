@@ -16,12 +16,13 @@ import { DEFAULT_TEMPLATE_ID, templateById, templateDoc } from "@/lib/ticket-stu
  *   /ticket-art/template/<id>  a built-in template with sample data, in ?accent= colours (template gallery)
  *   /ticket-art/design/<id>    one of a club's saved templates (club ticket staff only)
  *
- * ?w= sets the width in pixels (200 to 2400). These show sample holder details and a sample QR: an issued ticket,
+ * ?w= sets the width in pixels (200 to 2400). Holder, seat and code are left out and the QR is a sample: an issued ticket,
  * with its own code, is only ever drawn on its buyer's order page.
  */
 
 const UUID = /^[0-9a-f-]{36}$/i;
-const SAMPLE = { holder: "Ticket holder", seat: "Ticket 1 of 1", code: "TKT-SAMPLE" };
+/** Public artwork leaves out what belongs to one buyer: those lines are hidden. */
+const SAMPLE = { holder: "", seat: "", code: "" };
 
 function png(body: Buffer, cache: "public" | "private") {
   return new Response(new Uint8Array(body), {
@@ -81,7 +82,7 @@ export async function GET(req: Request, { params }: RouteContext<"/ticket-art/[k
     const club = (url.searchParams.get("club") ?? "").trim().slice(0, 60) || "Your Club FC";
     input = {
       doc: templateDoc(id, { accent, club }),
-      values: fieldValues({ club, title: "Super League · Round 12", opponent: "City Rovers", startsAt: "2027-03-14T15:00:00Z", venue: "Heroes Stadium", price: "K 150", holder: "Chanda Mwale", seat: "Ticket 1 of 2", code: "TKT-SAMPLE" }),
+      values: fieldValues({ club, title: "Super League · Round 12", opponent: "City Rovers", startsAt: "2027-03-14T15:00:00Z", venue: "Heroes Stadium", price: "K 150", ...SAMPLE }),
       width,
     };
   } else if (kind === "design") {

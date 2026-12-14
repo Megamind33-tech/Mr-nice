@@ -83,3 +83,18 @@ test("a ticket renders to a PNG of the asked width, and the real code changes th
   }
   assert.notDeepEqual(sample, real);
 });
+
+test("public artwork hides the buyer's lines, their labels and separators", () => {
+  const pub = fieldValues({ club: "C", title: "T", startsAt: "2027-03-14T15:00:00Z", price: "K 150", holder: "", seat: "", code: "" });
+  for (const t of TICKET_TEMPLATES) {
+    const page = fillPage(design(t.id).doc.pages[0], pub);
+    const shown: string[] = [];
+    const visit = (os: typeof page.objects) => { for (const o of os) { if (typeof o.text === "string" && o.visible !== false) shown.push(o.text); if (Array.isArray(o.objects)) visit(o.objects as typeof os); } };
+    visit(page.objects);
+    for (const s of shown) {
+      assert.ok(!/TKT-|Ticket holder|Ticket \d of/.test(s), `${t.id}: ${s}`);
+      assert.ok(!/^\s*[·|]|[·|]\s*$/.test(s), `${t.id} dangling separator: ${s}`);
+      assert.notEqual(s.trim(), "HOLDER", t.id);
+    }
+  }
+});

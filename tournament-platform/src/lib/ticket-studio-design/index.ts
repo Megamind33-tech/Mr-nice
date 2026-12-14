@@ -170,13 +170,21 @@ export function fillText(text: string, values: Record<FieldKey, string>): string
  */
 export function fillPage(page: PageData, values: Record<FieldKey, string>, qrSrc: string = QR_SAMPLE): PageData {
   const copy = structuredClone(page);
+  const emptied = new Set<string>();
   walk(copy.objects, (o) => {
     if (isText(o) && typeof o.text === "string") {
-      const next = fillText(o.text, values);
-      if (next !== o.text) { o.text = next; o.styles = []; }
+      let next = fillText(o.text, values);
+      if (next !== o.text) {
+        // A field left empty (holder, seat and code on public artwork) takes its separators with it, or the line goes.
+        next = next.replace(/^[\s·|,-]+|[\s·|,-]+$/g, "").replace(/(\s*·\s*){2,}/g, " · ");
+        o.text = next; o.styles = [];
+        if (!next.trim()) { o.visible = false; if (typeof o.name === "string") emptied.add(o.name); }
+      }
     }
     if (isImage(o) && o.name === QR_NAME) o.src = qrSrc;
   });
+  // Labels drawn above an emptied value ("HOLDER" over a blank name) go too.
+  if (emptied.size) walk(copy.objects, (o) => { if (isText(o) && typeof o.name === "string" && emptied.has(o.name.replace(/ label$/, "")) && o.name.endsWith(" label")) o.visible = false; });
   return copy;
 }
 
