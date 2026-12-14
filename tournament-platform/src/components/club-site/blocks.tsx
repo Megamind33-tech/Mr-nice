@@ -1,12 +1,16 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { ArrowRight, Shirt } from "lucide-react";
-import { money } from "@/lib/site-data";
+import { money } from "@/lib/money";
 import { STOCK, img, kickoff, shortDate, type SiteClub } from "./types";
 import type { SkinId } from "./theme";
 
 export const href = (c: { slug: string }, p = "") => `/clubs/${c.slug}${p}`;
-const disp = (skin: SkinId) => (skin === "pitch" ? { fontFamily: "var(--font-inter), sans-serif", fontWeight: 800, letterSpacing: "-0.03em", textTransform: "none" as const } : skin === "clean" ? { fontFamily: "var(--font-wide), sans-serif", fontStretch: "125%", fontWeight: 900, textTransform: "uppercase" as const } : { fontFamily: "var(--font-display), sans-serif", fontWeight: 800, textTransform: "uppercase" as const });
+/** Heading style per skin. A site-builder theme overrides the font, case and weight through --h-font, --h-case and --h-weight. */
+const disp = (skin: SkinId) => {
+  const base = skin === "pitch" ? { fontFamily: "var(--font-inter), sans-serif", fontWeight: 800, letterSpacing: "-0.03em", textTransform: "none" as const } : skin === "clean" ? { fontFamily: "var(--font-wide), sans-serif", fontStretch: "125%", fontWeight: 900, textTransform: "uppercase" as const } : { fontFamily: "var(--font-display), sans-serif", fontWeight: 800, textTransform: "uppercase" as const };
+  return { ...base, fontFamily: `var(--h-font, ${base.fontFamily})`, textTransform: `var(--h-case, ${base.textTransform})` as "none" };
+};
 export const D = disp;
 
 export function Crest({ club, size = 56 }: { club: Pick<SiteClub, "name" | "logoKey" | "accent">; size?: number }) {

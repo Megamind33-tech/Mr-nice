@@ -247,6 +247,12 @@ export const posts = pgTable("posts", {
   body: text("body").notNull(),
   imageKey: text("image_key"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  /** Rich story: a list of blocks (heading, paragraph, photo, quote, video, list). body keeps a plain-text copy for cards and notifications. */
+  blocks: jsonb("blocks"),
+  excerpt: text("excerpt"),
+  /** draft | published. A published post with a future publishAt is scheduled and not shown until then. */
+  status: text("status").notNull().default("published"),
+  publishAt: timestamp("publish_at"),
 });
 
 export const products = pgTable("products", {
@@ -295,6 +301,44 @@ export const ticketDesigns = pgTable("ticket_designs", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("ticket_designs_club_idx").on(t.clubId)]);
+
+/** The club's website document (see lib/site/spec.ts): what the builder edits (draft) and what fans see (published). */
+export const clubSites = pgTable("club_sites", {
+  clubId: uuid("club_id").primaryKey().references(() => clubs.id, { onDelete: "cascade" }),
+  draft: jsonb("draft").notNull(),
+  published: jsonb("published"),
+  publishedAt: timestamp("published_at"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+/** A club event people can come to: training, trials, fan days, socials. Free to RSVP; tickets for matches stay in ticketEvents. */
+export const clubEvents = pgTable("club_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  kind: text("kind").notNull().default("event"),
+  description: text("description").notNull().default(""),
+  startsAt: timestamp("starts_at").notNull(),
+  endsAt: timestamp("ends_at"),
+  venue: text("venue"),
+  imageKey: text("image_key"),
+  capacity: integer("capacity"),
+  rsvpOpen: boolean("rsvp_open").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("club_events_club_idx").on(t.clubId, t.startsAt)]);
+
+/** Someone coming to a club event. code is shown to them and typed or scanned at the door; checkedInAt is set once. */
+export const clubEventRsvps = pgTable("club_event_rsvps", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").notNull().references(() => clubEvents.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  phone: text("phone"),
+  guests: integer("guests").notNull().default(1),
+  code: text("code").notNull(),
+  checkedInAt: timestamp("checked_in_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("club_event_rsvps_code").on(t.code), uniqueIndex("club_event_rsvps_email").on(t.eventId, sql`lower(${t.email})`)]);
 
 /** A club's graphic from the graphics studio: the spec the server composites into a picture (see lib/graphics/spec.ts). */
 export const graphics = pgTable("graphics", {

@@ -9,10 +9,10 @@ import { Crest, D, Wrap, href } from "./blocks";
 import { themeVars, type SkinId } from "./theme";
 import type { SiteClub } from "./types";
 
-const NAV = [["", "Home"], ["/news", "News"], ["/live", "Live"], ["/team", "Team"], ["/tickets", "Tickets"], ["/shop", "Shop"], ["/support", "Support us"], ["/members", "The Stand"], ["/contact", "Contact"]] as const;
+const NAV = [["", "Home"], ["/news", "News"], ["/live", "Live"], ["/events", "Events"], ["/team", "Team"], ["/tickets", "Tickets"], ["/shop", "Shop"], ["/support", "Support us"], ["/members", "The Stand"], ["/contact", "Contact"]] as const;
 const SOC: [keyof SiteClub["social"], string][] = [["facebook", "f"], ["instagram", "ig"], ["x", "x"], ["youtube", "yt"], ["tiktok", "tt"], ["whatsapp", "wa"]];
 
-function Socials({ club, className = "" }: { club: SiteClub; className?: string }) {
+export function Socials({ club, className = "" }: { club: SiteClub; className?: string }) {
   const on = SOC.filter(([k]) => club.social[k]);
   if (!on.length) return null;
   return <ul className={`flex gap-2 ${className}`} aria-label="Social media">{on.map(([k, l]) => <li key={k}><a href={club.social[k]} target="_blank" rel="noopener noreferrer" aria-label={k} className="flex size-9 items-center justify-center rounded-full border text-xs font-extrabold uppercase transition hover:brightness-125" style={{ borderColor: "currentColor" }}>{l}</a></li>)}</ul>;

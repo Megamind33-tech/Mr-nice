@@ -18,7 +18,9 @@ export function clubNav(club: Club, c: Awaited<ReturnType<typeof studioCounts>>)
     ] },
     { label: "Media", items: [
       { href: `${d}/videos`, label: "Videos and clips", icon: "video" },
+      { href: `${s}/builder`, label: "Website builder", icon: "globe" },
       { href: `${s}/news`, label: "News", icon: "news" },
+      { href: `${s}/events`, label: "Events", icon: "calendar" },
       { href: `${d}/graphics`, label: "Graphics studio", icon: "layers" },
     ] },
     { label: "Money", items: [

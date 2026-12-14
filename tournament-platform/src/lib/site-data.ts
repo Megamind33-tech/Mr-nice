@@ -4,20 +4,20 @@ import { getDb, schema } from "@/db";
 
 const S = schema;
 
-export const money = (cents: number, currency: string) => {
-  try { return new Intl.NumberFormat("en", { style: "currency", currency, minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100); }
-  catch { return `${currency} ${(cents / 100).toFixed(2)}`; }
-};
-export const toCents = (v: string) => Math.round(Number(v.replace(/[^0-9.]/g, "")) * 100);
+export { money, toCents } from "./money";
 
-export async function getPosts(clubId: string, limit = 24) {
+/** A story fans may see: published, and not scheduled for later. */
+const visiblePost = () => and(eq(S.posts.status, "published"), sql`(${S.posts.publishAt} is null or ${S.posts.publishAt} <= now())`);
+/** Public stories newest first (by publish time); { all: true } also returns drafts and scheduled ones, for the club's own list. */
+export async function getPosts(clubId: string, limit = 24, opts: { all?: boolean } = {}) {
   const db = await getDb();
-  return db.select().from(S.posts).where(eq(S.posts.clubId, clubId)).orderBy(desc(S.posts.createdAt)).limit(limit);
+  return db.select().from(S.posts).where(opts.all ? eq(S.posts.clubId, clubId) : and(eq(S.posts.clubId, clubId), visiblePost()))
+    .orderBy(desc(sql`coalesce(${S.posts.publishAt}, ${S.posts.createdAt})`)).limit(limit);
 }
-export async function getPost(clubId: string, id: string) {
+export async function getPost(clubId: string, id: string, opts: { all?: boolean } = {}) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const db = await getDb();
-  const [r] = await db.select().from(S.posts).where(and(eq(S.posts.clubId, clubId), eq(S.posts.id, id)));
+  const [r] = await db.select().from(S.posts).where(opts.all ? and(eq(S.posts.clubId, clubId), eq(S.posts.id, id)) : and(eq(S.posts.clubId, clubId), eq(S.posts.id, id), visiblePost()));
   return r ?? null;
 }
 export async function getProducts(clubId: string, includeHidden = false) {
