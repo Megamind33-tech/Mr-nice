@@ -1,12 +1,16 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { ArrowRight, Shirt } from "lucide-react";
-import { money } from "@/lib/site-data";
+import { money } from "@/lib/money";
 import { STOCK, img, kickoff, shortDate, type SiteClub } from "./types";
 import type { SkinId } from "./theme";
 
 export const href = (c: { slug: string }, p = "") => `/clubs/${c.slug}${p}`;
-const disp = (skin: SkinId) => (skin === "pitch" ? { fontFamily: "var(--font-inter), sans-serif", fontWeight: 800, letterSpacing: "-0.03em", textTransform: "none" as const } : skin === "clean" ? { fontFamily: "var(--font-wide), sans-serif", fontStretch: "125%", fontWeight: 900, textTransform: "uppercase" as const } : { fontFamily: "var(--font-display), sans-serif", fontWeight: 800, textTransform: "uppercase" as const });
+/** Heading style per skin. A site-builder theme overrides the font, case and weight through --h-font, --h-case and --h-weight. */
+const disp = (skin: SkinId) => {
+  const base = skin === "pitch" ? { fontFamily: "var(--font-inter), sans-serif", fontWeight: 800, letterSpacing: "-0.03em", textTransform: "none" as const } : skin === "clean" ? { fontFamily: "var(--font-wide), sans-serif", fontStretch: "125%", fontWeight: 900, textTransform: "uppercase" as const } : { fontFamily: "var(--font-display), sans-serif", fontWeight: 800, textTransform: "uppercase" as const };
+  return { ...base, fontFamily: `var(--h-font, ${base.fontFamily})`, textTransform: `var(--h-case, ${base.textTransform})` as "none" };
+};
 export const D = disp;
 
 export function Crest({ club, size = 56 }: { club: Pick<SiteClub, "name" | "logoKey" | "accent">; size?: number }) {
@@ -27,9 +31,9 @@ export function SectionTitle({ skin, children, href: to, cta = "View all", cente
 }
 export const Wrap = ({ children, className = "" }: { children: React.ReactNode; className?: string }) => <div className={`mx-auto w-full max-w-7xl px-5 ${className}`}>{children}</div>;
 
-type Post = { id: string; title: string; category: string; body: string; imageKey: string | null; createdAt: Date };
+type Post = { id: string; title: string; category: string; body: string; imageKey: string | null; createdAt: Date; excerpt?: string | null };
 export function NewsCard({ club, skin, post, big }: { club: SiteClub; skin: SkinId; post: Post; big?: boolean }) {
-  const plain = post.body.replace(/\s+/g, " ").slice(0, 130);
+  const full = post.excerpt?.trim() || post.body.replace(/\s+/g, " "), plain = full.slice(0, 130);
   return (
     <Link href={href(club, `/news/${post.id}`)} className="group relative flex flex-col overflow-hidden" style={{ background: "var(--card)", color: "var(--card-ink)" }}>
       <span className="absolute inset-x-0 top-0 z-10 h-1" style={{ background: "var(--accent)" }} />
@@ -38,7 +42,7 @@ export function NewsCard({ club, skin, post, big }: { club: SiteClub; skin: Skin
       <div className="flex flex-1 flex-col gap-2 p-5">
         <time className="text-xs font-bold uppercase tracking-widest" style={{ color: skin === "stadium" ? "var(--hi)" : "inherit", opacity: skin === "stadium" ? 1 : 0.6 }}>{shortDate(post.createdAt)} {post.createdAt.getUTCFullYear()}</time>
         <h3 style={disp(skin)} className="text-xl leading-tight md:text-2xl">{post.title}</h3>
-        <p className="text-sm opacity-70">{plain}{post.body.length > 130 ? "..." : ""}</p>
+        <p className="text-sm opacity-70">{plain}{full.length > 130 ? "..." : ""}</p>
       </div>
     </Link>
   );
