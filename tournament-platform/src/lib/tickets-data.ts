@@ -4,6 +4,9 @@ import QRCode from "qrcode";
 import { getDb, schema as S } from "@/db";
 import { gateCheck, HOLD_MINUTES, makeTicketCode, ticketScope, type GateResult } from "@/lib/tickets";
 import { orgAllows, type OrgRole } from "@/lib/governance";
+import { ROLE_AREAS } from "@/lib/club-access";
+
+const GATE_ROLES = Object.entries(ROLE_AREAS).filter(([r, a]) => r !== "owner" && a.includes("gate")).map(([r]) => r);
 
 /** Make sure a paid ticket order has one valid ticket per seat. Safe to call again: it only fills gaps and revives voided ones. */
 export async function issueTickets(orderId: string) {
@@ -29,13 +32,13 @@ export async function ticketsForOrder(orderId: string) {
   return Promise.all(rows.map(async (t) => ({ ...t, qr: await QRCode.toString(`TKT-${t.code}`, { type: "svg", margin: 1, errorCorrectionLevel: "M" }) })));
 }
 
-/** The club a user may check tickets for: owner, admin, or staff with the gate, secretary or team manager role. */
+/** The club a user may check tickets for: owner, or staff whose role opens the gate area (see club-access.ts). */
 export async function gateClubFor(userId: string) {
   const db = await getDb();
   const [owned] = await db.select({ id: S.clubs.id, name: S.clubs.name }).from(S.clubs).where(eq(S.clubs.ownerId, userId)).limit(1);
   if (owned) return owned;
   const [staffed] = await db.select({ id: S.clubs.id, name: S.clubs.name }).from(S.clubs)
-    .innerJoin(S.clubStaff, and(eq(S.clubStaff.clubId, S.clubs.id), eq(S.clubStaff.userId, userId), inArray(S.clubStaff.role, ["admin", "gate", "secretary", "team_manager"])))
+    .innerJoin(S.clubStaff, and(eq(S.clubStaff.clubId, S.clubs.id), eq(S.clubStaff.userId, userId), inArray(S.clubStaff.role, GATE_ROLES)))
     .orderBy(S.clubStaff.createdAt).limit(1);
   return staffed ?? null;
 }

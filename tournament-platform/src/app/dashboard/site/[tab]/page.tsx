@@ -7,8 +7,9 @@ import { PageHead } from "@/components/workspace/ui";
 import { ClubSettingsForm } from "@/components/club-forms";
 import { Field } from "@/components/form-bits";
 import { ActionForm, Area, ImagePicker } from "@/components/manager-bits";
-import { getUser } from "@/lib/auth";
-import { getClubByOwner, getSquad } from "@/lib/data";
+import { getSquad } from "@/lib/data";
+import { requireSeat } from "@/lib/guard";
+import type { ClubArea } from "@/lib/club-access";
 import { Select } from "@/components/org-forms";
 import { CAMPAIGN_CATEGORIES } from "@/lib/campaign";
 import { getCampaigns, getOrders, getPosts, getProducts, getSponsors, getTicketEvents, money, parseSocial } from "@/lib/site-data";
@@ -39,6 +40,9 @@ const TABS: Record<string, [string, string]> = {
   orders: ["Orders", "Requests from your shop, ticket and donation pages. Mark them paid when the money arrives."],
 };
 
+/** Tabs staff may open; the rest belong to the owner and admins. */
+const TAB_AREA: Record<string, ClubArea> = { news: "media", live: "matches" };
+
 const Panel = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="self-start rounded-lg border border-black/10 bg-white"><h2 className="border-b border-black/10 px-4 py-3 text-sm font-semibold">{title}</h2><div className="p-4">{children}</div></section>);
 const Del = ({ kind, id }: { kind: Parameters<typeof removeItem>[0]; id: string }) => <form action={removeItem.bind(null, kind, id)}><button className="text-xs text-black/50 underline hover:text-red-700">Remove</button></form>;
@@ -47,10 +51,9 @@ export default async function SiteSection({ params }: PageProps<"/dashboard/site
   await connection();
   const { tab } = await params;
   if (!(tab in TABS)) notFound();
-  const user = await getUser();
-  if (!user) redirect("/login");
-  const club = await getClubByOwner(user.id);
-  if (!club) redirect("/register");
+  // Tickets moved to the ticket studio (design, publish, sales); old links land there.
+  if (tab === "tickets") redirect("/dashboard/tickets");
+  const { club } = await requireSeat(TAB_AREA[tab] ?? "manage");
   const soc = parseSocial(club.social);
   const cur = club.currency;
   const subs = tab === "newsletter" ? await (await getDb()).select().from(schema.subscribers).where(eq(schema.subscribers.clubId, club.id)) : [];

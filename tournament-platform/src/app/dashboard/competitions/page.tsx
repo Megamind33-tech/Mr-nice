@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { redirect } from "next/navigation";
 import { PageHead } from "@/components/workspace/ui";
 import { Field } from "@/components/form-bits";
 import { ActionForm } from "@/components/manager-bits";
@@ -8,8 +7,8 @@ import { Select } from "@/components/org-forms";
 import { AGE_GROUPS, FORMAT, GENDER, StatusButtons, StatusPill } from "@/components/org-bits";
 import { createTeam, enterCompetition, withdrawEntry } from "@/app/actions/entries";
 import { registerPlayer } from "@/app/actions/competition";
-import { getUser } from "@/lib/auth";
-import { getClubByOwner, getSquad } from "@/lib/data";
+import { getSquad } from "@/lib/data";
+import { requireSeat } from "@/lib/guard";
 import { getClubAffiliations, getClubEntries, getClubRegistrations, getClubTeams, getOpenEditions, getSports } from "@/lib/org-data";
 import { teamFitsCompetition } from "@/lib/governance";
 import { money } from "@/lib/site-data";
@@ -19,10 +18,7 @@ export const metadata: Metadata = { title: `Leagues and competitions | ${BRAND.n
 
 export default async function ClubCompetitionsPage() {
   await connection();
-  const user = await getUser();
-  if (!user) redirect("/login");
-  const club = await getClubByOwner(user.id);
-  if (!club) redirect("/register");
+  const { club } = await requireSeat("competitions");
   const [teams, open, entries, sports, affs, regs, squad] = await Promise.all([getClubTeams(club.id), getOpenEditions(), getClubEntries(club.id), getSports(), getClubAffiliations(club.id), getClubRegistrations(club.id), getSquad(club.id)]);
   const usable = affs.filter((x) => (x.a.status === "pending" || x.a.status === "approved") && x.seasonStatus !== "completed" && x.seasonStatus !== "archived");
   const entered = new Set(entries.filter((x) => x.entry.status !== "withdrawn").map((x) => `${x.entry.competitionSeasonId}:${x.entry.teamId}`));

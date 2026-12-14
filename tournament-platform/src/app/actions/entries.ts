@@ -21,7 +21,7 @@ const teamSchema = z.object({
 });
 
 export async function createTeam(_p: FormState, fd: FormData): Promise<FormState> {
-  const club = await requireClub();
+  const club = await requireClub("competitions");
   const parsed = teamSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message, values: rawValues(fd) };
   try {
@@ -33,7 +33,7 @@ export async function createTeam(_p: FormState, fd: FormData): Promise<FormState
 
 /** Enters a team. Also asks to join the organisation for the season when the club has not yet. */
 export async function enterCompetition(editionId: string, _p: FormState, fd: FormData): Promise<FormState> {
-  const club = await requireClub();
+  const club = await requireClub("competitions");
   const teamId = String(fd.get("teamId") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(teamId)) return { error: "Choose a team." };
   const db = await getDb();
@@ -63,7 +63,7 @@ export async function enterCompetition(editionId: string, _p: FormState, fd: For
 }
 
 export async function withdrawEntry(entryId: string) {
-  const club = await requireClub();
+  const club = await requireClub("competitions");
   const db = await getDb();
   const [row] = await db.select({ e: S.competitionEntries }).from(S.competitionEntries).innerJoin(S.teams, eq(S.teams.id, S.competitionEntries.teamId))
     .where(and(eq(S.competitionEntries.id, entryId), eq(S.teams.clubId, club.id)));

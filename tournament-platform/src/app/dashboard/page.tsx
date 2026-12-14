@@ -4,7 +4,8 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { BedDouble, Bus, ChevronRight, GraduationCap, Handshake, HeartHandshake, Radio, Shirt, Ticket, ClipboardList, Trophy, UserSearch } from "lucide-react";
 import { getUser } from "@/lib/auth";
-import { clubEarnings, clubForUser, studioCounts } from "@/lib/club-studio";
+import { clubEarnings, clubSeat, studioCounts } from "@/lib/club-studio";
+import { StaffOverview } from "@/components/workspace/staff-overview";
 import { clubCompetitions, officialRecord, opportunityCounts } from "@/lib/club-desk";
 import { IdentityHero, HeroLink } from "@/components/gsn/identity-hero";
 import { MoneyLedger } from "@/components/gsn/money-ledger";
@@ -25,9 +26,10 @@ export const metadata: Metadata = { title: `Club studio | ${BRAND.name}` };
 export default async function StudioOverview() {
   await connection();
   const user = await getUser();
-  const ctx = user && await clubForUser(user.id);
-  if (!ctx) redirect("/login");
-  const { club } = ctx;
+  const seat = user && await clubSeat(user.id);
+  if (!seat) redirect("/login");
+  if (!seat.full) return <StaffOverview seat={seat} />; // staff see their own work, not the club's money and partners
+  const { club } = seat;
   const [c, matches, orders, fixtures, lives, comps, record, earn, opp] = await Promise.all([studioCounts(club.id), getClubMatches(club.id, 5), getOrders(club.id, 5),
     getClubOpenFixtures(club.id), getClubLiveList(club.id), clubCompetitions(club.id), officialRecord(club.id), clubEarnings(club.id), opportunityCounts(club.id)]);
   const facts = await activationFacts(club.id);

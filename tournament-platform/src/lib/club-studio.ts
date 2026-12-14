@@ -1,14 +1,15 @@
 import "server-only";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
+import { ALL_AREAS, areasFor, hasStudio, seatLabel, type ClubArea } from "@/lib/club-access";
 
 export const STAFF_ROLES = {
   admin: "Admin: runs everything in the studio",
   finance: "Treasurer: pays player bonuses and club payouts, answers sponsorship offers; cannot change where money is paid",
-  media: "Media",
-  coach: "Coach",
-  team_manager: "Team manager",
-  secretary: "Secretary",
+  media: "Media: match videos, news and match day live",
+  coach: "Coach: squad, player development, results and match day live",
+  team_manager: "Team manager: squad, results, match day, leagues and cups, and the gate",
+  secretary: "Secretary: squad, leagues and cups, news, ticket design and sales, and the gate",
   gate: "Gate: checks tickets at the entrance",
 } as const;
 export type StaffRole = keyof typeof STAFF_ROLES;
@@ -22,6 +23,35 @@ export async function clubForUser(userId: string) {
     .innerJoin(S.clubStaff, and(eq(S.clubStaff.clubId, S.clubs.id), eq(S.clubStaff.userId, userId), eq(S.clubStaff.role, "admin")))
     .orderBy(S.clubStaff.createdAt).limit(1);
   return staffed ? { club: staffed.club, role: "admin" as const } : null;
+}
+
+/**
+ * The user's seat in a club's studio: which club, which roles and which areas of it they may use.
+ * Owner and club admins hold every area. Other staff hold only what their roles cover (see club-access.ts), so a
+ * coach works in the club's own workspace instead of being sent to another part of the network.
+ * Null when the user has no studio seat (no club, or only treasurer or gate duties, which have their own screens).
+ */
+export async function clubSeat(userId: string): Promise<{ club: typeof S.clubs.$inferSelect; roles: string[]; areas: ClubArea[]; full: boolean; label: string } | null> {
+  const full = await clubForUser(userId);
+  if (full) return { club: full.club, roles: [full.role], areas: [...ALL_AREAS], full: true, label: seatLabel([full.role]) };
+  const db = await getDb();
+  const rows = await db.select({ club: S.clubs, role: S.clubStaff.role }).from(S.clubStaff).innerJoin(S.clubs, eq(S.clubs.id, S.clubStaff.clubId))
+    .where(and(eq(S.clubStaff.userId, userId), eq(S.clubs.suspended, false))).orderBy(S.clubStaff.createdAt);
+  // One club at a time: the first club that gives this person a studio seat.
+  for (const r of rows) {
+    const roles = rows.filter((x) => x.club.id === r.club.id).map((x) => x.role);
+    const areas = areasFor(roles);
+    if (hasStudio(areas)) return { club: r.club, roles, areas, full: false, label: seatLabel(roles) };
+  }
+  return null;
+}
+
+export type ClubSeat = NonNullable<Awaited<ReturnType<typeof clubSeat>>>;
+
+/** The club this user may work on in one area (or in any of several), or null. For API routes, which cannot redirect. */
+export async function clubForArea(userId: string, ...areas: ClubArea[]) {
+  const seat = await clubSeat(userId);
+  return seat && areas.some((a) => seat.areas.includes(a)) ? seat.club : null;
 }
 
 /**
