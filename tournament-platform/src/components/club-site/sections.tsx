@@ -4,9 +4,12 @@ import { ArrowRight, ChevronDown, Mail, MapPin, Phone } from "lucide-react";
 import { Crest, FixtureCard, NewsCard, PlayerCard, ProductCard, SectionTitle, Wrap, href } from "./blocks";
 import { Countdown } from "./countdown";
 import { NewsletterForm } from "./newsletter";
-import { padOf, sectionVars, skinOf } from "./site-theme";
+import { gradCss, padOf, sectionVars, skinOf } from "./site-theme";
 import { STOCK, img, kickoff, longDate, shortDate, type SiteClub } from "./types";
-import { resolveLink, videoEmbed, type Page, type Section, type Theme } from "@/lib/site/spec";
+import { DEFAULT_STYLE, resolveLink, videoEmbed, type Page, type Section, type Theme } from "@/lib/site/spec";
+import { Bench, FanWall, Roster } from "./sections-data";
+import { Bento, Features, HeroPro, Marquee, Rail, Story, Testimonials, Tiers, Timeline, Track } from "./sections-pro";
+import { Btn, Empty, H, Paras, Round, Title, ed, kind, n, s, type Ctx, type P } from "./section-kit";
 
 /** Everything the data sections need, loaded once by the page (or by the editor's preview). */
 export type SiteData = {
@@ -14,55 +17,31 @@ export type SiteData = {
   events: { id: string; title: string; opponent: string | null; startsAt: Date; venue: string | null; priceCents: number; soldOut: boolean }[];
   results: { id: string; date: string; opponent: string; ours: number; theirs: number; confirmed: boolean }[];
   products: { id: string; name: string; priceCents: number; imageKey: string | null }[];
-  squad: { id: string; name: string; position: string; shirtNumber: number | null; photoKey: string | null }[];
+  squad: { id: string; name: string; position: string; shirtNumber: number | null; photoKey: string | null; team?: string; headline?: string | null }[];
+  bench: { id: string; name: string | null; role: string; team: string | null }[];
+  wall: { total: number; rows: { no: number; name: string }[] };
+  chatter: { id: string; body: string; name: string; at: Date }[];
   sponsors: { id: string; name: string; url: string | null; logoKey: string | null }[];
   campaign: { id: string; title: string; description: string } | null;
   clubEvents: { id: string; title: string; kind: string; startsAt: Date; venue: string | null; imageKey: string | null; capacity: number | null; going: number; rsvpOpen: boolean }[];
 };
-type Ctx = { club: SiteClub; theme: Theme; d: SiteData; edit: boolean };
-type P = Record<string, unknown>;
-const s = (v: unknown) => (typeof v === "string" ? v : "");
-const n = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
-const ed = (c: Ctx, key: string) => (c.edit ? { "data-prop": key } : {});
-const H: React.CSSProperties = { fontFamily: "var(--h-font)", textTransform: "var(--h-case)" as "none", fontWeight: "var(--h-weight)" as unknown as number, lineHeight: 1.04 };
-const kind = (c: Ctx) => skinOf(c.theme);
-
-const Paras = ({ text, c, k = "body", className = "" }: { text: string; c: Ctx; k?: string; className?: string }) => (
-  <div {...ed(c, k)} className={`space-y-4 ${className}`} style={{ color: "var(--muted)" }}>{text.split(/\n\s*\n/).filter(Boolean).map((p, i) => <p key={i}>{p}</p>)}</div>);
-
-function Btn({ to, label, c, tone = "solid", edit }: { to: string; label: string; c: Ctx; tone?: "solid" | "outline" | "light"; edit?: string }) {
-  if (!label) return null;
-  const pill = c.theme.button === "pill", outline = c.theme.button === "outline" || tone === "outline";
-  const style: React.CSSProperties = { borderRadius: pill ? 9999 : "var(--r)", fontFamily: "var(--h-font)", textTransform: "var(--h-case)" as "none", fontWeight: 700,
-    ...(tone === "light" ? { background: "#fff", color: "#0b0b0f" } : outline ? { border: "2px solid currentColor", background: "transparent" } : { background: "var(--accent)", color: "var(--on-accent)" }) };
-  const cls = "inline-flex items-center gap-2 px-7 py-3.5 text-lg transition hover:opacity-85";
-  const url = to ? resolveLink(c.club.slug, to) : href(c.club);
-  const inner = <><span {...(edit && c.edit ? { "data-prop": edit } : {})}>{label}</span><ArrowRight className="size-5" aria-hidden /></>;
-  return /^https?:|^mailto:|^tel:/.test(url) ? <a href={url} target={url.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" className={cls} style={style}>{inner}</a> : <Link href={url} className={cls} style={style}>{inner}</Link>;
-}
-
-function Title({ p, c, more, center }: { p: P; c: Ctx; more?: string; center?: boolean }) {
-  const t = s(p.title); if (!t && !c.edit) return null;
-  return <SectionTitle skin={kind(c)} href={more ? resolveLink(c.club.slug, more) : undefined} center={center}><span {...ed(c, "title")}>{t || "Heading"}</span></SectionTitle>;
-}
-const Empty = ({ children }: { children: React.ReactNode }) => <p className="border border-dashed p-8 text-center" style={{ borderColor: "var(--line)", color: "var(--muted)", borderRadius: "var(--r)" }}>{children}</p>;
-const Round = "[&>*]:overflow-hidden [&>*]:rounded-[var(--r)]";
-
 /* ---------------------------------------------------------------- the sections */
 
 function Hero({ p, c, st }: { p: P; c: Ctx; st: Section["style"] }) {
+  if (s(p.variant) === "cinematic" || s(p.variant) === "split") return <HeroPro p={p} c={c} st={st} />;
   const h = { s: "min-h-[38vh]", m: "min-h-[55vh]", l: "min-h-[75vh]", full: "min-h-[100svh]" }[s(p.height) as "s"] ?? "min-h-[75vh]";
   const vid = s(p.video) ? videoEmbed(s(p.video)) : null;
   const yt = vid?.kind === "youtube" ? `${vid.src}?autoplay=1&mute=1&loop=1&controls=0&playlist=${vid.src.split("/").pop()}&playsinline=1&modestbranding=1` : null;
   const align = st.align === "left" ? "items-start text-left" : st.align === "right" ? "items-end text-right" : "items-center text-center";
   return (
     <div className={`relative isolate flex ${h} text-white`}>
-      {s(p.image) || !vid ? <img src={img(s(p.image) || null, c.club.heroFallback ?? STOCK.hero)} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" /> : null}
+      {s(p.image) || !vid ? <img src={img(s(p.image) || null, c.club.heroFallback ?? STOCK.hero)} alt="" className={`absolute inset-0 -z-20 h-full w-full object-cover ${p.kenburns === true ? "fx-kb" : ""}`} /> : null}
       {vid?.kind === "file" && <video src={vid.src} autoPlay muted loop playsInline className="absolute inset-0 -z-20 h-full w-full object-cover" />}
       {yt && <iframe title="Background video" src={yt} className="pointer-events-none absolute left-1/2 top-1/2 -z-20 h-[56.25vw] min-h-full w-[177.78vh] min-w-full -translate-x-1/2 -translate-y-1/2" allow="autoplay; encrypted-media" tabIndex={-1} aria-hidden />}
       <div className="absolute inset-0 -z-10" style={{ background: `rgba(0,0,0,${n(p.overlay, 0.45)})` }} />
       <Wrap className={`flex flex-1 flex-col justify-center gap-5 py-24 ${align}`}>
         {p.showLogo === true && <Crest club={c.club} size={88} />}
+        {(s(p.kicker) || c.edit) && <p {...ed(c, "kicker")} className="inline-flex items-center gap-3 text-sm font-bold uppercase tracking-[.3em] text-white"><span className="h-1 w-8" style={{ background: "var(--accent)" }} aria-hidden />{s(p.kicker)}</p>}
         <h1 {...ed(c, "title")} style={{ ...H, textShadow: "0 4px 30px rgba(0,0,0,.5)" }} className="max-w-5xl text-[clamp(2.6rem,8vw,7rem)]">{s(p.title)}</h1>
         {s(p.text) && <p {...ed(c, "text")} className="max-w-2xl text-lg text-white/85 md:text-xl">{s(p.text)}</p>}
         <div className="mt-2 flex flex-wrap gap-3"><Btn to={s(p.btn1Link)} label={s(p.btn1)} c={c} edit="btn1" /><Btn to={s(p.btn2Link)} label={s(p.btn2)} c={c} tone="outline" edit="btn2" /></div>
@@ -87,7 +66,7 @@ function Split({ p, c }: { p: P; c: Ctx }) {
   return (
     <div className={`grid items-center gap-10 md:grid-cols-2 md:gap-16 ${s(p.side) === "left" ? "" : "md:[&>*:first-child]:order-2"}`}>
       <img src={img(s(p.image) || null, STOCK.training)} alt="" className={`w-full object-cover ${shape}`} loading="lazy" />
-      <TextBlock p={p} c={c} st={{ bg: "default", color: "#000", pad: "m", width: "normal", align: "left", hide: false }} />
+      <TextBlock p={p} c={c} st={{ ...DEFAULT_STYLE }} />
     </div>
   );
 }
@@ -110,9 +89,11 @@ function Cards({ p, c }: { p: P; c: Ctx }) {
 }
 
 function Stats({ p, c }: { p: P; c: Ctx }) {
-  const items = (Array.isArray(p.items) ? p.items : []) as P[];
+  const items = (Array.isArray(p.items) ? p.items : []) as P[], look = s(p.look);
+  const num: React.CSSProperties = look === "outline" ? { WebkitTextStroke: "2px var(--hi)", color: "transparent" } : { color: "var(--hi)" };
   return (<><Title p={p} c={c} center />
-    <ul className="grid grid-cols-2 gap-8 text-center md:grid-cols-4">{items.map((it, i) => <li key={i}><div style={{ ...H, color: "var(--hi)" }} className="text-5xl md:text-7xl">{s(it.value)}</div><div className="mt-2 text-sm font-bold uppercase tracking-widest" style={{ color: "var(--muted)" }}>{s(it.label)}</div></li>)}</ul></>);
+    <ul className="grid grid-cols-2 gap-6 text-center md:grid-cols-4 md:gap-8">{items.map((it, i) => <li key={i} className={look === "cards" ? "p-6" : ""} style={look === "cards" ? { background: "var(--card)", color: "var(--card-ink)", borderRadius: "var(--r)" } : undefined}>
+      <div style={{ ...H, ...num }} className="text-5xl md:text-7xl" data-count={p.count === true && !c.edit ? "" : undefined}>{s(it.value)}</div><div className="mt-2 text-sm font-bold uppercase tracking-widest" style={{ color: look === "cards" ? undefined : "var(--muted)", opacity: look === "cards" ? 0.7 : 1 }}>{s(it.label)}</div></li>)}</ul></>);
 }
 
 function Quote({ p, c }: { p: P; c: Ctx }) {
@@ -133,6 +114,7 @@ function Faq({ p, c }: { p: P; c: Ctx }) {
 function Cta({ p, c }: { p: P; c: Ctx }) {
   return (
     <div className="flex flex-col items-center gap-5 text-center">
+      {(s(p.kicker) || c.edit) && <p {...ed(c, "kicker")} className="text-sm font-bold uppercase tracking-[.3em] opacity-80">{s(p.kicker)}</p>}
       <h2 {...ed(c, "title")} style={H} className="max-w-3xl text-4xl md:text-6xl">{s(p.title)}</h2>
       {s(p.text) && <p {...ed(c, "text")} className="max-w-2xl text-lg" style={{ opacity: 0.85 }}>{s(p.text)}</p>}
       <Btn to={s(p.btnLink)} label={s(p.btn)} c={c} tone="light" edit="btn" />
@@ -168,6 +150,7 @@ function News({ p, c }: { p: P; c: Ctx }) {
   const cnt = n(p.count, 4), list = c.d.posts.slice(0, cnt), k = kind(c), layout = s(p.layout);
   return (<><Title p={p} c={c} more="/news" />{!list.length ? <Empty>Stories you publish appear here.</Empty> :
     layout === "feature" ? <div className={`grid gap-6 lg:grid-cols-[1.6fr_1fr] ${Round}`}><NewsCard club={c.club} skin={k} post={list[0]} big /><div className={`grid gap-6 ${Round}`}>{list.slice(1, 3).map((x) => <NewsCard key={x.id} club={c.club} skin={k} post={x} />)}</div></div> :
+    layout === "rail" ? <Rail>{list.map((x) => <NewsCard key={x.id} club={c.club} skin={k} post={x} />)}</Rail> :
     layout === "list" ? <ul className="divide-y" style={{ borderColor: "var(--line)" }}>{list.map((x) => <li key={x.id}><Link href={href(c.club, `/news/${x.id}`)} className="flex items-center gap-5 py-4 transition hover:opacity-75"><img src={img(x.imageKey, STOCK.pitch)} alt="" className="size-20 shrink-0 object-cover" style={{ borderRadius: "var(--r)" }} loading="lazy" /><span className="min-w-0 flex-1"><span className="block text-xs font-bold uppercase tracking-widest" style={{ color: "var(--hi)" }}>{x.category} · {shortDate(x.createdAt)}</span><span style={H} className="block truncate text-2xl">{x.title}</span></span></Link></li>)}</ul> :
     <div className={`grid gap-6 sm:grid-cols-2 lg:grid-cols-4 ${Round}`}>{list.map((x) => <NewsCard key={x.id} club={c.club} skin={k} post={x} />)}</div>}</>);
 }
@@ -180,8 +163,8 @@ function Results({ p, c }: { p: P; c: Ctx }) {
   return (<><Title p={p} c={c} />{list.length ? <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">{list.map((r) => <li key={r.id}><Link href={`/matches/${r.id}`} className="flex items-center gap-4 p-4 transition hover:brightness-110" style={{ background: "var(--card)", color: "var(--card-ink)", borderLeft: "4px solid var(--accent)", borderRadius: "var(--r)" }}><span style={H} className="text-4xl">{r.ours}-{r.theirs}</span><span className="flex-1"><b className="block">vs {r.opponent}</b><span className="text-xs opacity-60">{longDate(r.date)}</span></span></Link></li>)}</ul> : <Empty>Confirmed match results appear here.</Empty>}</>);
 }
 function Team({ p, c }: { p: P; c: Ctx }) {
-  const list = c.d.squad.slice(0, n(p.count, 5));
-  return (<><Title p={p} c={c} more="/team" />{list.length ? <div className={`grid grid-cols-2 gap-5 md:grid-cols-4 lg:grid-cols-5 ${Round}`}>{list.map((x) => <PlayerCard key={x.id} skin={kind(c)} p={x} />)}</div> : <Empty>Your squad appears here once players are added.</Empty>}</>);
+  const list = c.d.squad.filter((x) => (x.team ?? "first") === "first").slice(0, n(p.count, 5));
+  return (<><Title p={p} c={c} more="/team" />{list.length ? (s(p.layout) === "rail" ? <Rail>{list.map((x) => <PlayerCard key={x.id} skin={kind(c)} p={x} />)}</Rail> : <div className={`grid grid-cols-2 gap-5 md:grid-cols-4 lg:grid-cols-5 ${Round}`}>{list.map((x) => <PlayerCard key={x.id} skin={kind(c)} p={x} />)}</div>) : <Empty>Your squad appears here once players are added.</Empty>}</>);
 }
 function Shop({ p, c }: { p: P; c: Ctx }) {
   const list = c.d.products.slice(0, n(p.count, 4));
@@ -202,6 +185,8 @@ function Donate({ p, c }: { p: P; c: Ctx }) {
 }
 function Sponsors({ p, c }: { p: P; c: Ctx }) {
   if (!c.d.sponsors.length) return <Empty>Add sponsor logos and they appear here.</Empty>;
+  if (s(p.layout) === "marquee") return (<>{s(p.title) && <p style={H} className="mb-6 text-center text-sm tracking-[.3em] opacity-70">{s(p.title)}</p>}
+    <Track dur={Math.max(24, c.d.sponsors.length * 6)}>{c.d.sponsors.map((x) => <span key={x.id} className="flex shrink-0 items-center px-10">{x.logoKey ? <img src={`/media/${x.logoKey}`} alt={x.name} className="h-12 w-auto max-w-44 object-contain opacity-80" /> : <span style={H} className="text-3xl opacity-70">{x.name}</span>}</span>)}</Track></>);
   return (<>{s(p.title) && <p style={H} className="mb-6 text-center text-sm tracking-[.3em] opacity-70">{s(p.title)}</p>}
     <ul className="flex flex-wrap items-center justify-center gap-x-12 gap-y-6">{c.d.sponsors.map((x) => { const inner = x.logoKey ? <img src={`/media/${x.logoKey}`} alt={x.name} className="h-12 w-auto max-w-40 object-contain" /> : <span style={H} className="text-2xl opacity-80">{x.name}</span>; return <li key={x.id}>{x.url ? <a href={x.url} target="_blank" rel="noopener noreferrer sponsored" className="block opacity-80 transition hover:opacity-100">{inner}</a> : inner}</li>; })}</ul></>);
 }
@@ -215,6 +200,13 @@ function Body({ sec, c }: { sec: Section; c: Ctx }) {
   const p = sec.props;
   switch (sec.type) {
     case "hero": return <Hero p={p} c={c} st={sec.style} />;
+    case "marquee": return <Marquee p={p} st={sec.style} />;
+    case "bento": return <Bento p={p} c={c} />;
+    case "features": return <Features p={p} c={c} />;
+    case "story": return <Story p={p} c={c} />;
+    case "timeline": return <Timeline p={p} c={c} />;
+    case "tiers": return <Tiers p={p} c={c} />;
+    case "testimonials": return <Testimonials p={p} c={c} />;
     case "text": return <TextBlock p={p} c={c} st={sec.style} />;
     case "split": return <Split p={p} c={c} />;
     case "gallery": return <Gallery p={p} c={c} />;
@@ -231,6 +223,9 @@ function Body({ sec, c }: { sec: Section; c: Ctx }) {
     case "fixtures": return <Fixtures p={p} c={c} />;
     case "results": return <Results p={p} c={c} />;
     case "team": return <Team p={p} c={c} />;
+    case "roster": return <Roster p={p} c={c} />;
+    case "bench": return <Bench p={p} c={c} />;
+    case "fanwall": return <FanWall p={p} c={c} />;
     case "shop": return <Shop p={p} c={c} />;
     case "events": return <Events p={p} c={c} />;
     case "donate": return <Donate p={p} c={c} />;
@@ -239,18 +234,34 @@ function Body({ sec, c }: { sec: Section; c: Ctx }) {
   }
 }
 
+const SHAPE = { slant: "polygon(0 0, 100% 0, 100% calc(100% - 4vw), 0 100%)", curve: "ellipse(80% 100% at 50% 0%)", arc: "ellipse(80% 100% at 50% 100%)" } as const;
+
+function SectionShell({ sec, c }: { sec: Section; c: Ctx }) {
+  const st = sec.style, edit = c.edit, hero = sec.type === "hero", wide = st.width === "full" || hero || sec.type === "marquee";
+  const max = { narrow: "max-w-3xl", normal: "max-w-7xl", wide: "max-w-[100rem]", full: "" }[st.width];
+  const align = st.align === "center" ? "text-center" : st.align === "right" ? "text-right" : "";
+  const auto = hero || sec.type === "marquee";
+  const top = st.padTop >= 0 ? `${st.padTop}px` : auto ? undefined : padOf(st.pad);
+  const bottom = st.padBottom >= 0 ? `${st.padBottom}px` : auto ? undefined : padOf(st.pad);
+  const cut = st.shape !== "none", motion = c.theme.motion && !edit && st.anim !== "none";
+  const style: React.CSSProperties = {
+    ...sectionVars(st), paddingTop: top, paddingBottom: st.shape === "slant" ? `calc(${bottom ?? "0px"} + 4vw)` : bottom, minHeight: st.minH ? `${st.minH}svh` : undefined,
+    clipPath: cut ? SHAPE[st.shape as "slant"] : undefined, marginBottom: st.shape === "slant" ? "-4vw" : undefined, ["--hs" as string]: st.scale,
+    opacity: edit && st.hide ? 0.35 : undefined,
+  };
+  return (
+    <section id={st.anchor || undefined} data-sid={edit ? sec.id : undefined} data-hidden={edit && st.hide ? "1" : undefined} style={style}
+      className={`relative isolate overflow-clip ${st.show === "desktop" ? "max-md:hidden" : st.show === "mobile" ? "md:hidden" : ""} ${st.scale !== 1 ? "fx-hs" : ""} ${st.grain ? "fx-grain" : ""} ${st.minH ? "flex flex-col justify-center" : ""}`}>
+      {st.bgImage && <div className="absolute inset-0 -z-20 overflow-hidden" aria-hidden><img src={img(st.bgImage, STOCK.pitch)} alt="" data-parallax={!edit && st.parallax ? String(st.parallax) : undefined} className="absolute inset-x-0 -top-[12%] h-[124%] w-full object-cover" /><div className="absolute inset-0" style={{ background: `rgba(0,0,0,${st.bgOverlay})` }} /></div>}
+      {st.grad !== "none" && <div className="absolute inset-0 -z-10" aria-hidden style={{ background: gradCss(st) }} />}
+      {st.glow && <div className="pointer-events-none absolute inset-0 -z-10" aria-hidden><span className="fx-glow absolute -right-40 -top-40 size-[44rem]" style={{ background: "radial-gradient(closest-side, var(--accent), transparent)" }} /><span className="fx-glow absolute -bottom-52 -left-40 size-[40rem]" style={{ background: "radial-gradient(closest-side, var(--accent2), transparent)" }} /></div>}
+      <div data-anim={motion ? st.anim : undefined} data-stagger={motion && st.stagger ? "" : undefined} className={wide ? "" : `mx-auto w-full px-5 ${max} ${align}`}><Body sec={sec} c={c} /></div>
+    </section>
+  );
+}
+
 /** One page's sections, in order. `edit` marks them for the builder's preview (select, inline editing). */
 export function SiteSections({ page, club, theme, data, edit = false }: { page: Page; club: SiteClub; theme: Theme; data: SiteData; edit?: boolean }) {
   const c: Ctx = { club, theme, d: data, edit };
-  return (
-    <>{page.sections.filter((x) => edit || !x.style.hide).map((sec) => {
-      const full = sec.style.width === "full" || sec.type === "hero";
-      const max = { narrow: "max-w-3xl", normal: "max-w-7xl", wide: "max-w-[100rem]", full: "" }[sec.style.width];
-      const align = sec.style.align === "center" ? "text-center" : sec.style.align === "right" ? "text-right" : "";
-      return (
-        <section key={sec.id} data-sid={edit ? sec.id : undefined} data-hidden={edit && sec.style.hide ? "1" : undefined} style={{ ...sectionVars(sec.style), ...(sec.type === "hero" ? {} : { paddingBlock: padOf(sec.style.pad) }), opacity: edit && sec.style.hide ? 0.35 : undefined }}>
-          {full ? <Body sec={sec} c={c} /> : <div className={`mx-auto w-full px-5 ${max} ${align}`}><Body sec={sec} c={c} /></div>}
-        </section>);
-    })}</>
-  );
+  return <>{page.sections.filter((x) => edit || !x.style.hide).map((sec) => <SectionShell key={sec.id} sec={sec} c={c} />)}</>;
 }

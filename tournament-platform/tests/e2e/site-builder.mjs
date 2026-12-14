@@ -19,7 +19,7 @@ await club.locator("form").filter({ has: club.locator("[name=clubName]") }).loca
 let slug = "";
 await step("starter picker, then the editor opens", async () => {
   await club.goto(`${B}/dashboard/site/builder`); await settle(club);
-  await club.getByRole("button", { name: /Stadium/i }).first().click();
+  await club.getByRole("button", { name: /Cinematic/i }).first().click();
   await club.getByRole("button", { name: "Publish site" }).waitFor({ timeout: 20000 });
   check("editor with starter loaded", true);
 });
@@ -30,11 +30,11 @@ await step("preview shows the home page", async () => {
   await shot(club, "builder-desktop");
 });
 await step("click a section, change its heading in the panel", async () => {
-  await fr().locator("[data-sid]").first().click({ position: { x: 20, y: 20 } });
-  const box = club.getByLabel("Headline", { exact: true }).first();
+  await club.waitForTimeout(2500); await fr().locator("[data-sid]").first().click({ position: { x: 300, y: 300 }, force: true });
+  const box = club.getByLabel(/^Headline/).first();
   await box.waitFor({ timeout: 5000 });
-  await box.fill(`Welcome ${tag}`);
-  await fr().getByText(`Welcome ${tag}`).first().waitFor({ timeout: 5000 });
+  await box.fill(`Welcome${tag}`);
+  await fr().getByText(`Welcome${tag}`).first().waitFor({ timeout: 5000 });
   check("panel edit reaches the preview", true);
 });
 await step("add a section from the library", async () => {
@@ -54,7 +54,7 @@ await step("publish, then the public site shows it", async () => {
   await club.goto(`${B}/dashboard/site/builder`);
   slug = (await club.getByRole("link", { name: /View live/ }).getAttribute("href")).split("/").pop();
   const pub = await ctx(); await pub.goto(`${B}/clubs/${slug}`); await settle(pub);
-  check("public site has the new heading", await pub.getByText(`Welcome ${tag}`).first().isVisible());
+  check("public site has the new heading", await pub.getByText(`Welcome${tag}`).first().isVisible());
   check("public site has a menu", (await pub.locator("header a").count()) > 2);
   await shot(pub, "public-site");
   const m = await browser.newContext({ viewport: { width: 390, height: 844 } }).then((c) => c.newPage()); await m.goto(`${B}/clubs/${slug}`); await settle(m);

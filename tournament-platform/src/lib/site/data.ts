@@ -3,6 +3,7 @@ import { cache } from "react";
 import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 import { getClubMatches, getClubNames, getPublicSquad } from "@/lib/data";
+import { standWall } from "@/lib/stand-server";
 import { getCampaigns, getPosts, getProducts, getSponsors, getTicketEvents } from "@/lib/site-data";
 import type { SiteData } from "@/components/club-site/sections";
 import { normalizeDoc, type SiteDoc } from "./spec";
@@ -37,14 +38,34 @@ async function results(clubId: string) {
   });
 }
 
+/** Coaches and team managers, named only by the display name they chose (never an email). */
+async function loadBench(clubId: string) {
+  const db = await getDb();
+  const rows = await db.select({ id: S.users.id, name: S.users.displayName, role: S.clubStaff.role, team: S.teams.name })
+    .from(S.clubStaff).innerJoin(S.users, eq(S.users.id, S.clubStaff.userId)).leftJoin(S.teams, eq(S.teams.id, S.clubStaff.teamId))
+    .where(and(eq(S.clubStaff.clubId, clubId), inArray(S.clubStaff.role, ["coach", "team_manager", "media"]))).orderBy(asc(S.clubStaff.createdAt)).limit(24);
+  const order = { coach: 0, team_manager: 1, media: 2 } as Record<string, number>;
+  return rows.map((r) => ({ id: `${r.id}-${r.role}-${r.team ?? ""}`, name: r.name?.trim() || null, role: r.role, team: r.team })).sort((a, b) => (order[a.role] ?? 9) - (order[b.role] ?? 9));
+}
+/** The club's latest fan-lounge messages, for the fan wall. */
+async function loadChatter(clubId: string) {
+  const db = await getDb();
+  const rows = await db.select({ id: S.loungeMessages.id, body: S.loungeMessages.body, name: S.users.displayName, at: S.loungeMessages.createdAt })
+    .from(S.loungeMessages).innerJoin(S.users, eq(S.users.id, S.loungeMessages.userId))
+    .where(and(eq(S.loungeMessages.room, `club:${clubId}`), eq(S.loungeMessages.hidden, false))).orderBy(sql`${S.loungeMessages.createdAt} desc`).limit(12);
+  return rows.map((r) => ({ id: r.id, body: r.body, name: r.name?.trim() || "A fan", at: r.at }));
+}
+
 /** Everything the data sections of a page may show, loaded once. */
 export async function loadSiteData(clubId: string): Promise<SiteData> {
-  const [posts, events, res, products, squad, sponsors, campaigns, clubEvents] = await Promise.all([
+  const [posts, events, res, products, squad, sponsors, campaigns, clubEvents, bench, wall, chatter] = await Promise.all([
     getPosts(clubId, 12), getTicketEvents(clubId), results(clubId), getProducts(clubId), getPublicSquad(clubId), getSponsors(clubId), getCampaigns(clubId), getClubEvents(clubId, { limit: 12 }),
+    loadBench(clubId), standWall(clubId, 80).catch(() => ({ total: 0, rows: [] as { no: number; name: string; since: Date | null }[] })), loadChatter(clubId),
   ]);
   return {
     posts, events, results: res, products,
-    squad: squad.filter((p) => p.team === "first").map((p) => ({ id: p.id, name: p.name, position: p.position, shirtNumber: p.shirtNumber, photoKey: p.photoKey })),
+    squad: squad.map((p) => ({ id: p.id, name: p.name, position: p.position, shirtNumber: p.shirtNumber, photoKey: p.photoKey, team: p.team, headline: p.headline ?? null })),
+    bench, wall: { total: wall.total, rows: wall.rows.map((r) => ({ no: r.no, name: r.name })) }, chatter,
     sponsors, campaign: campaigns[0] ?? null,
     clubEvents: clubEvents.map((e) => ({ id: e.id, title: e.title, kind: e.kind, startsAt: e.startsAt, venue: e.venue, imageKey: e.imageKey, capacity: e.capacity, going: e.going, rsvpOpen: e.rsvpOpen })),
   };

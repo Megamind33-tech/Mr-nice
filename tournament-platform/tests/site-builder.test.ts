@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SECTIONS, STARTERS, MAX_PAGES, MAX_SECTIONS, newSection, normalizeDoc, safeLink, starterDoc, videoEmbed, docProblem } from "../src/lib/site/spec.ts";
+import { SECTIONS, MAX_PAGES, MAX_SECTIONS, newSection, normalizeDoc, safeLink, videoEmbed, docProblem } from "../src/lib/site/spec.ts";
+import { PRESETS, STARTERS, starterDoc } from "../src/lib/site/designs.ts";
 
 test("every starter is a valid, complete site that survives sanitising unchanged", () => {
   for (const s of STARTERS) {
@@ -64,4 +65,34 @@ test("a site always has a home page and pages have unique addresses", () => {
   assert.equal(new Set(doc.pages.map((p) => p.slug)).size, doc.pages.length);
   assert.equal(docProblem({ a: "x".repeat(500_000) }) !== null, true);
   assert.equal(docProblem({ a: 1 }), null);
+});
+
+test("built-in photos are accepted by name only; paths and unknown names are dropped", () => {
+  const d = normalizeDoc({ pages: [{ slug: "home", title: "Home", sections: [
+    { type: "gallery", props: { images: ["stock:team", "stock:../../etc/passwd", "stock:nope", "/etc/passwd", "stock:crowd"] }, style: { bgImage: "stock:goal" } },
+    { type: "hero", props: { image: "stock:evil" }, style: { bgImage: "javascript:alert(1)" } },
+  ] }] });
+  const [g, h] = d.pages[0].sections;
+  assert.deepEqual(g.props.images, ["stock:team", "stock:crowd"]);
+  assert.equal(g.style.bgImage, "stock:goal");
+  assert.equal(h.props.image, "");
+  assert.equal(h.style.bgImage, "");
+});
+
+test("section design settings are clamped and typed", () => {
+  const d = normalizeDoc({ pages: [{ slug: "home", title: "Home", sections: [{ type: "text", props: {}, style: { padTop: 9999, padBottom: -50, scale: 10, minH: 500, anim: "explode", shape: "slant", show: "phones", grad: "mesh", g1: "red", anchor: "Buy Now!!", parallax: 5 } }] }] });
+  const s = d.pages[0].sections[0].style;
+  assert.equal(s.padTop, 400); assert.equal(s.padBottom, -1); assert.equal(s.scale, 1.8); assert.equal(s.minH, 100);
+  assert.equal(s.anim, "none"); assert.equal(s.shape, "slant"); assert.equal(s.show, "all"); assert.equal(s.grad, "mesh");
+  assert.equal(s.g1, ""); assert.equal(s.anchor, "buynow"); assert.equal(s.parallax, 0.6);
+});
+
+test("every ready-made block is a valid section that survives sanitising", () => {
+  for (const p of PRESETS) {
+    const sec = p.make();
+    const back = normalizeDoc({ pages: [{ slug: "home", title: "Home", sections: [sec] }] }).pages[0].sections[0];
+    assert.equal(back.type, sec.type, p.id);
+    assert.deepEqual(back.props, sec.props, p.id);
+    assert.deepEqual(back.style, sec.style, p.id);
+  }
 });

@@ -4,6 +4,7 @@ import { Menu } from "lucide-react";
 import { Crest, Wrap, href } from "./blocks";
 import { NewsletterForm } from "./newsletter";
 import { Socials } from "./shell";
+import { Fx } from "./fx";
 import { siteVars } from "./site-theme";
 import { ReportButton } from "@/components/report-button";
 import { PoweredBy } from "@/components/club-templates/powered-by";
@@ -67,10 +68,11 @@ function Footer({ club, doc }: { club: SiteClub; doc: SiteDoc }) {
 }
 
 /** The frame around a club's builder-made site: its own header and footer in the theme's fonts and colours. */
-export function SiteShell({ club, doc, children }: { club: SiteClub; doc: SiteDoc; children: React.ReactNode }) {
+export function SiteShell({ club, doc, children, edit = false }: { club: SiteClub; doc: SiteDoc; children: React.ReactNode; edit?: boolean }) {
   return (
-    <div className="relative flex min-h-screen flex-col" style={{ ...siteVars(doc.theme), background: "var(--ground)", color: "var(--ink)" }}>
+    <div className={`relative flex min-h-screen flex-col ${doc.theme.grain ? "fx-grain-site" : ""}`} style={{ ...siteVars(doc.theme), background: "var(--ground)", color: "var(--ink)" }}>
       {club.isExample && <p role="note" className="bg-[#c9f53b] px-4 py-2 text-center text-sm font-semibold text-black">Example club. GSN made this page to show what a club gets. It is not a real club, and nothing here can be bought or joined. <a href="/register" className="underline">Put your real club on GSN</a></p>}
+      {!edit && <Fx />}
       <Header club={club} doc={doc} />
       <div className="flex-1">{children}</div>
       <Footer club={club} doc={doc} />

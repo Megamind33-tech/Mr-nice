@@ -15,6 +15,7 @@ export function siteVars(t: Theme): React.CSSProperties {
   Object.assign(v, {
     "--h-font": fontCss(t.heading), "--b-font": fontCss(t.body), "--h-case": t.headingCase === "upper" ? "uppercase" : "none",
     "--h-weight": t.headingCase === "upper" ? "800" : "700", "--r": t.radius === "sharp" ? "0px" : t.radius === "soft" ? "10px" : "22px",
+    "--accent2": t.accent2 || `color-mix(in oklab, ${t.accent} 35%, #7c3aed)`, "--h-track": t.track === "tight" ? "-0.02em" : t.track === "wide" ? "0.05em" : "0",
     "--space": t.spacing === "tight" ? "0.7" : t.spacing === "airy" ? "1.4" : "1", fontFamily: "var(--b-font)",
   });
   return v as React.CSSProperties;
@@ -24,7 +25,17 @@ const PAD = { s: 2.5, m: 4, l: 6, xl: 8 } as const;
 export const padOf = (p: SectionStyle["pad"]) => `calc(${PAD[p]}rem * var(--space, 1))`;
 
 /** Background and the matching text colours for one section, so text stays readable on any background. */
+/** The gradient or glowing mesh a section asks for, drawn in its own colours or the theme's. */
+export function gradCss(s: SectionStyle): string {
+  const a = s.g1 || "var(--accent)", b = s.g2 || "var(--accent2)", soft = (c: string, n: number) => `color-mix(in srgb, ${c} ${n}%, transparent)`;
+  if (s.grad === "linear") return `linear-gradient(${s.gAngle}deg, ${a}, ${b})`;
+  if (s.grad === "radial") return `radial-gradient(ellipse 90% 80% at 50% 0%, ${soft(a, 80)}, ${soft(b, 35)} 55%, transparent 80%)`;
+  return `radial-gradient(at 12% 18%, ${soft(a, 60)} 0, transparent 45%), radial-gradient(at 88% 8%, ${soft(b, 55)} 0, transparent 45%), radial-gradient(at 75% 92%, ${soft(a, 45)} 0, transparent 50%), radial-gradient(at 8% 90%, ${soft(b, 50)} 0, transparent 45%)`;
+}
+
+const ON_PHOTO: React.CSSProperties = { color: "#fff", ["--ink" as string]: "#fff", ["--muted" as string]: "rgba(255,255,255,.75)", ["--line" as string]: "rgba(255,255,255,.18)", ["--card" as string]: "rgba(255,255,255,.1)", ["--card-ink" as string]: "#fff", ["--hi" as string]: "var(--accent)" };
 export function sectionVars(s: SectionStyle): React.CSSProperties {
+  if (s.bgImage) return ON_PHOTO;
   switch (s.bg) {
     case "alt": return { background: "color-mix(in srgb, var(--ground) 90%, var(--ink))" };
     case "accent": return { background: "var(--accent)", color: "var(--on-accent)", ["--ink" as string]: "var(--on-accent)", ["--muted" as string]: "color-mix(in srgb, var(--on-accent) 78%, transparent)", ["--line" as string]: "color-mix(in srgb, var(--on-accent) 28%, transparent)", ["--card" as string]: "var(--on-accent)", ["--card-ink" as string]: "var(--accent)", ["--hi" as string]: "var(--on-accent)" };

@@ -6,7 +6,7 @@ import type { SiteClub } from "../club-site/types";
 import type { SiteDoc } from "@/lib/site/spec";
 import { DRAG } from "./protocol";
 
-type Box = { top: number; left: number; width: number; height: number };
+type Box = { top: number; left: number; width: number; height: number; pt: number; pb: number };
 type Act = "up" | "down" | "dup" | "del" | "hide";
 
 /** The live preview. It is the real site renderer in edit mode, inside an iframe so phone and tablet widths behave like a real phone. The editor sends it the document; it sends back clicks, edits and drops. */
@@ -41,8 +41,8 @@ export function BuilderFrame({ club, data, initial }: { club: SiteClub; data: Si
     const el = r.querySelector<HTMLElement>(`[data-sid="${sel}"]`);
     if (!el) return setBox((o) => (o ? null : o));
     const a = el.getBoundingClientRect(), b = r.getBoundingClientRect();
-    const nb = { top: a.top - b.top, left: a.left - b.left, width: a.width, height: a.height };
-    setBox((o) => (o && Math.abs(o.top - nb.top) < 0.5 && Math.abs(o.left - nb.left) < 0.5 && Math.abs(o.width - nb.width) < 0.5 && Math.abs(o.height - nb.height) < 0.5 ? o : nb));
+    const cs = getComputedStyle(el), nb = { top: a.top - b.top, left: a.left - b.left, width: a.width, height: a.height, pt: parseFloat(cs.paddingTop) || 0, pb: parseFloat(cs.paddingBottom) || 0 };
+    setBox((o) => (o && Math.abs(o.top - nb.top) < 0.5 && Math.abs(o.left - nb.left) < 0.5 && Math.abs(o.width - nb.width) < 0.5 && Math.abs(o.height - nb.height) < 0.5 && o.pt === nb.pt && o.pb === nb.pb ? o : nb));
   }, [sel]);
   useLayoutEffect(() => { measure(); });
   useEffect(() => {
@@ -85,6 +85,20 @@ export function BuilderFrame({ club, data, initial }: { club: SiteClub; data: Si
     el.addEventListener("keydown", (k) => { if (k.key === "Escape" || (k.key === "Enter" && el.dataset.prop !== "body")) { k.preventDefault(); el.blur(); } });
   };
   const isOurs = (e: React.DragEvent) => e.dataTransfer.types.includes(DRAG);
+  /** Drag the padding handles: the section moves under your hand now, and the editor stores the number when you let go. */
+  const dragPad = (which: "top" | "bottom") => (e: React.PointerEvent<HTMLButtonElement>) => {
+    const el = root.current?.querySelector<HTMLElement>(`[data-sid="${sel}"]`); if (!el || !sel) return;
+    e.preventDefault(); e.stopPropagation();
+    const h = e.currentTarget; h.setPointerCapture(e.pointerId);
+    const y0 = e.clientY, p0 = parseFloat(getComputedStyle(el)[which === "top" ? "paddingTop" : "paddingBottom"]) || 0;
+    const move = (m: PointerEvent) => {
+      const v = Math.max(0, Math.min(300, Math.round(p0 + (which === "top" ? m.clientY - y0 : y0 - m.clientY))));
+      el.style[which === "top" ? "paddingTop" : "paddingBottom"] = `${v}px`; measure();
+      post({ t: "pad", id: sel, which, px: v });
+    };
+    const up = () => { h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up); };
+    h.addEventListener("pointermove", move); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+  };
   const act = (a: Act) => sel && post({ t: "act", id: sel, a });
 
   return (
@@ -93,13 +107,18 @@ export function BuilderFrame({ club, data, initial }: { club: SiteClub; data: Si
       onDragLeave={(e) => { if (!e.relatedTarget) setLine(null); }}
       onDrop={(e) => { if (!isOurs(e)) return; e.preventDefault(); const i = indexAt(e.clientY); setLine(null); try { post({ t: "drop", payload: JSON.parse(e.dataTransfer.getData(DRAG)), index: i }); } catch { /* not ours */ } }}>
       <style>{`[data-sid]{cursor:pointer}[data-sid]:hover{outline:1px dashed rgba(38,128,235,.9);outline-offset:-1px}[data-prop]:hover{outline:1px dashed rgba(255,79,163,.9);outline-offset:2px}[contenteditable]{outline:2px solid #ff4fa3!important;outline-offset:3px;cursor:text}a,button{cursor:pointer}`}</style>
-      <SiteShell club={club} doc={doc}>
+      <SiteShell club={club} doc={doc} edit>
         <div key={epoch}>
           {page.sections.length ? <SiteSections page={page} club={club} theme={doc.theme} data={data} edit /> : (
             <div className="mx-auto my-24 grid max-w-xl place-items-center gap-2 rounded-xl border-2 border-dashed border-current/30 p-12 text-center opacity-80"><b className="text-xl">This page is empty</b><span>Drag a section here, or click one in the Add tab.</span></div>)}
         </div>
       </SiteShell>
       {box && <div aria-hidden className="pointer-events-none absolute z-40 border-2 border-[#2680eb]" style={{ top: box.top, left: box.left, width: box.width, height: box.height }} />}
+      {box && sel && (["top", "bottom"] as const).map((w) => { const v = w === "top" ? box.pt : box.pb, y = w === "top" ? box.top + v : box.top + box.height - v; return (
+        <div key={w}>
+          <div aria-hidden className="pointer-events-none absolute z-30" style={{ left: box.left, width: box.width, top: w === "top" ? box.top : box.top + box.height - v, height: v, background: "repeating-linear-gradient(45deg, rgba(38,128,235,.22) 0 6px, rgba(38,128,235,.06) 6px 12px)" }} />
+          <button type="button" aria-label={`Space ${w === "top" ? "above" : "below"}: ${Math.round(v)} pixels. Drag to change.`} onPointerDown={dragPad(w)} onClick={(e) => e.stopPropagation()} className="absolute z-50 flex h-6 -translate-x-1/2 -translate-y-1/2 cursor-ns-resize touch-none items-center gap-1.5 rounded-full bg-[#2680eb] px-3 text-[11px] font-semibold text-white shadow-lg ring-2 ring-white/70" style={{ left: box.left + box.width / 2, top: y }}>↕ {Math.round(v)}</button>
+        </div>); })}
       {box && sel && (
         <div role="toolbar" aria-label="Section tools" className="absolute z-50 flex gap-0.5 rounded-md bg-[#2680eb] p-0.5 text-white shadow-lg" style={{ top: Math.max(4, box.top + 6), left: Math.max(4, box.left + box.width - 164) }}>
           {([["up", "↑", "Move up"], ["down", "↓", "Move down"], ["dup", "⧉", "Duplicate"], ["hide", "◐", "Hide"], ["del", "✕", "Delete"]] as const).map(([a, g, l]) => (

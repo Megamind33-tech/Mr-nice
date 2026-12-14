@@ -2,10 +2,17 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { STARTERS } from "@/lib/site/spec";
+import { STARTERS } from "@/lib/site/designs";
 import { startSite } from "@/app/actions/site-builder";
 
-const LOOK: Record<string, string> = { stadium: "linear-gradient(135deg,#0b0b0f,#23232b 60%,#c9f53b)", editorial: "linear-gradient(135deg,#f6f2ea,#ddd3c0 60%,#111)", fanhub: "linear-gradient(135deg,#111,#e3342f 70%,#fff)", minimal: "linear-gradient(135deg,#fff,#eee 60%,#999)" };
+const LOOK: Record<string, string> = {
+  cinematic: "linear-gradient(180deg,rgba(0,0,0,.2),#000), url(/img/scene/match-eswatini.jpg) center/cover",
+  neon: "radial-gradient(circle at 20% 20%,#c9f53b66,transparent 40%), radial-gradient(circle at 85% 15%,#7c3aed99,transparent 45%), #0b0b12",
+  editorial: "linear-gradient(90deg,#f6f2ea 50%,transparent 50%), url(/img/womens-match.jpg) right/50% 100% no-repeat, #f6f2ea",
+  heritage: "linear-gradient(rgba(244,239,230,.55),rgba(244,239,230,.55)), url(/img/team.jpg) center/cover",
+  fanhub: "linear-gradient(135deg,#c9f53b,#7bd400 60%,#0b0b0f)",
+  minimal: "linear-gradient(90deg,#fff 55%,transparent 55%), url(/img/girl-ball.jpg) right/45% 100% no-repeat, #fff",
+};
 /** First visit: pick a starting point. Everything in it can be changed afterwards. */
 export function StartPicker() {
   const router = useRouter();

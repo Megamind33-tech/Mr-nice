@@ -3,7 +3,8 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 import { requireClub } from "@/lib/guard";
-import { STARTERS, docProblem, normalizeDoc, starterDoc, type SiteDoc, type StarterId } from "@/lib/site/spec";
+import { docProblem, normalizeDoc, type SiteDoc } from "@/lib/site/spec";
+import { STARTERS, starterDoc, type StarterId } from "@/lib/site/designs";
 
 /** The website builder. Seat: media (owner, admin, secretary, media). The draft is private to the club; publishing copies it to what fans see. */
 export type BuilderResult = { ok: true; at: number } | { ok?: false; error: string };

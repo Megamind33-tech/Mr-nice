@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check as CheckIcon, FileText, Globe, Layers, Loader2, Monitor, Palette, PanelTop, Plus, Redo2, Smartphone, SlidersHorizontal, Tablet, Undo2 } from "lucide-react";
-import { MAX_SECTIONS, blankPage, newSection, sectionDef, starterDoc, type Page, type Section, type SectionType, type SiteDoc, type StarterId, type Theme } from "@/lib/site/spec";
+import { MAX_SECTIONS, blankPage, newSection, sectionDef, type Page, type Section, type SectionType, type SiteDoc, type Theme } from "@/lib/site/spec";
+import { PRESETS, starterDoc, type StarterId } from "@/lib/site/designs";
 import { publishSite, saveDraft, unpublishSite } from "@/app/actions/site-builder";
 import { btn, btnBlue } from "../graphics-ui";
 import { ChromePanel, Library, Outline, PagesPanel, SectionPanel, ThemePanel } from "./panels";
@@ -64,6 +65,12 @@ export function SiteBuilder({ initial, published, clubSlug, clubName, clubAccent
     editPage((p) => { const a = [...p.sections]; a.splice(at ?? (sel ? a.findIndex((x) => x.id === sel) + 1 : a.length), 0, s); return { ...p, sections: a }; });
     setSel(s.id); if (window.innerWidth < 1024) setTab("edit");
   }, [editPage, page.sections.length, sel]);
+  const addPreset = useCallback((id: string, at?: number) => {
+    const pr = PRESETS.find((x) => x.id === id); if (!pr || page.sections.length >= MAX_SECTIONS) return;
+    const s = { ...pr.make(), id: uid() };
+    editPage((p) => { const a = [...p.sections]; a.splice(at ?? (sel ? a.findIndex((x) => x.id === sel) + 1 : a.length), 0, s); return { ...p, sections: a }; });
+    setSel(s.id); if (window.innerWidth < 1024) setTab("edit");
+  }, [editPage, page.sections.length, sel]);
   const move = useCallback((id: string, to: number) => editPage((p) => { const from = p.sections.findIndex((s) => s.id === id); if (from < 0) return p; const a = [...p.sections], [it] = a.splice(from, 1); a.splice(to > from ? to - 1 : to, 0, it); return { ...p, sections: a }; }), [editPage]);
   const act = useCallback((id: string, a: "up" | "down" | "dup" | "del" | "hide") => editPage((p) => {
     const i = p.sections.findIndex((s) => s.id === id); if (i < 0) return p; const list = [...p.sections];
@@ -79,12 +86,13 @@ export function SiteBuilder({ initial, published, clubSlug, clubName, clubAccent
   useEffect(() => {
     const on = (e: MessageEvent) => {
       if (e.origin !== window.location.origin || e.source !== frame.current?.contentWindow) return;
-      const m = e.data as { t: string; id?: string | null; a?: "up" | "down" | "dup" | "del" | "hide"; prop?: string; value?: string; payload?: { kind: string; type?: SectionType; sid?: string }; index?: number; to?: string };
+      const m = e.data as { t: string; id?: string | null; a?: "up" | "down" | "dup" | "del" | "hide"; prop?: string; value?: string; payload?: { kind: string; type?: SectionType; sid?: string; id?: string }; index?: number; to?: string; which?: "top" | "bottom"; px?: number };
       if (m.t === "ready") { ready.current = true; push(); }
       else if (m.t === "select") { setSel(m.id ?? null); if (m.id && window.innerWidth < 1024) setTab("edit"); }
       else if (m.t === "act" && m.id && m.a) act(m.id, m.a);
       else if (m.t === "edit" && m.id && m.prop) editSection(m.id, (s) => ({ ...s, props: { ...s.props, [m.prop!]: m.value } }), `e${m.id}${m.prop}`);
-      else if (m.t === "drop" && m.payload) { if (m.payload.kind === "new" && m.payload.type && sectionDef(m.payload.type)) add(m.payload.type, m.index); else if (m.payload.kind === "move" && m.payload.sid) move(m.payload.sid, m.index ?? 0); }
+      else if (m.t === "drop" && m.payload) { if (m.payload.kind === "new" && m.payload.type && sectionDef(m.payload.type)) add(m.payload.type, m.index); else if (m.payload.kind === "preset" && m.payload.id) addPreset(m.payload.id, m.index); else if (m.payload.kind === "move" && m.payload.sid) move(m.payload.sid, m.index ?? 0); }
+      else if (m.t === "pad" && m.id && m.which && typeof m.px === "number") editSection(m.id, (s) => ({ ...s, style: { ...s.style, [m.which === "top" ? "padTop" : "padBottom"]: Math.max(0, Math.min(300, Math.round(m.px!))) } }), `pad${m.id}${m.which}`);
       else if (m.t === "goto" && m.to) { const slug = m.to === "/" ? "home" : m.to.startsWith("/p/") ? m.to.slice(3) : ""; const p = doc.pages.find((x) => x.slug === slug); if (p) { setPageId(p.id); setSel(null); } else setMsg("That page is built-in. Open it on your live site."); }
     };
     window.addEventListener("message", on);
@@ -125,7 +133,7 @@ export function SiteBuilder({ initial, published, clubSlug, clubName, clubAccent
         <div className="order-2 flex min-h-0 flex-col border-t border-black bg-[#2b2b2b] max-lg:h-[44dvh] lg:order-1 lg:w-[320px] lg:flex-row lg:border-r lg:border-t-0">
           <nav aria-label="Builder tools" className="flex shrink-0 bg-[#323232] max-lg:overflow-x-auto lg:w-14 lg:flex-col">{tabs.map(([t, l, I]) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)} className={`flex h-12 min-w-14 flex-1 flex-col items-center justify-center gap-0.5 text-[10px] lg:h-14 lg:flex-none ${t === "edit" ? "lg:hidden" : ""} ${tab === t ? "bg-[#2b2b2b] text-white shadow-[inset_2px_0_0_#2680eb] max-lg:shadow-[inset_0_-2px_0_#2680eb]" : "text-[#a8a8a8] hover:text-white"}`}><I className="size-[18px]" aria-hidden />{l}</button>)}</nav>
           <div className="min-h-0 flex-1 overflow-y-auto p-3">
-            {tab === "add" && <Library onAdd={(t) => add(t)} full={page.sections.length >= MAX_SECTIONS} />}
+            {tab === "add" && <Library onAdd={(t) => add(t)} onPreset={(id) => addPreset(id)} full={page.sections.length >= MAX_SECTIONS} />}
             {tab === "layers" && <Outline page={page} sel={sel} onSelect={(id) => { setSel(id); if (window.innerWidth < 1024) setTab("edit"); }} onMove={move} onAct={act} />}
             {tab === "pages" && <PagesPanel doc={doc} pageId={page.id} onPage={(id) => { setPageId(id); setSel(null); }}
               onPatchPage={(id, p) => set((d) => ({ ...d, pages: d.pages.map((x) => (x.id === id ? { ...x, ...p } : x)) }), `pg${id}${Object.keys(p)[0]}`)}
