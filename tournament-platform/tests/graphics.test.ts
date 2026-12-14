@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import sharp from "sharp";
+import { areaForPath } from "../src/lib/club-access.ts";
+import { renderGraphic } from "../src/lib/graphics/compose.ts";
+import { FORMATS, TEMPLATES, defaultSpec, formatById, normalizeSpec, specProblem } from "../src/lib/graphics/spec.ts";
+
+test("every template has sample text for each of its fields", () => {
+  for (const t of TEMPLATES) for (const f of t.fields) assert.ok(t.sample[f.key], `${t.id}.${f.key}`);
+});
+
+test("a spec is cleaned: unknown template, bad colours and keys fall back, text is trimmed to length and capitalised", () => {
+  const s = normalizeSpec({ template: "nope", format: "huge", colors: { primary: "red", secondary: "#12ab34" }, text: { word: "signed forever and ever", name: 5 },
+    photo: { key: "../../etc/passwd", dx: 99999, scale: 9 }, photo2: { key: "sample-2" }, crest: "x", light: { angle: 500, key: -3 } });
+  assert.equal(s.template, "signed"); assert.equal(s.format, "post");
+  assert.equal(s.colors.primary, "#ff6e1e"); assert.equal(s.colors.secondary, "#12ab34");
+  assert.equal(s.text.word, "SIGNED FO"); assert.equal(s.text.name, "CHANDA MWALE");
+  assert.equal(s.photo.key, ""); assert.equal(s.photo.dx, 600); assert.equal(s.photo.scale, 2.2); assert.equal(s.photo2.key, "sample-2");
+  assert.equal(s.crest, ""); assert.equal(s.light.angle, 90); assert.equal(s.light.key, 0);
+});
+
+test("a stored key is accepted only if it is a storage png", () => {
+  const key = "0b1c2d3e-0000-4000-8000-000000000000.png";
+  assert.equal(normalizeSpec({ photo: { key } }).photo.key, key);
+  assert.equal(normalizeSpec({ photo: { key: key.replace(".png", ".svg") } }).photo.key, "");
+});
+
+test("an oversized or unreadable spec is refused", () => {
+  assert.equal(specProblem({ a: "x".repeat(9000) }), "That design is too large.");
+  assert.equal(specProblem(null), "That design could not be read.");
+  assert.equal(specProblem(defaultSpec("signed")), null);
+});
+
+test("default specs take the club's name and colour", () => {
+  const s = defaultSpec("signed", "story", { name: "Kitwe Kings", accent: "#112233" });
+  assert.equal(s.text.club, "KITWE KINGS"); assert.equal(s.colors.primary, "#112233"); assert.equal(s.format, "story");
+});
+
+test("graphics pages belong to the media area", () => {
+  assert.equal(areaForPath("/dashboard/graphics"), "media");
+  assert.equal(areaForPath("/dashboard/graphics/abc/download"), "media");
+});
+
+test("every template renders in every format at the right proportions", { timeout: 180_000 }, async () => {
+  for (const t of TEMPLATES) for (const f of FORMATS) {
+    const png = await renderGraphic({ ...defaultSpec(t.id, f.id), photo: { key: "sample-1" }, photo2: { key: "sample-2" } }, async () => null, 160);
+    const m = await sharp(png).metadata();
+    assert.equal(m.width, 160, `${t.id} ${f.id}`);
+    assert.equal(m.height, Math.round((160 * formatById(f.id).h) / formatById(f.id).w), `${t.id} ${f.id}`);
+  }
+});

@@ -61,7 +61,7 @@ export const ALLOWED_OBJECT_TYPES = new Set([
 ]);
 
 // Adapted: images come from the platform's club image store (/media/<uuid>.<ext>) or inline raster data.
-const SAFE_IMAGE_SRC = /^(\/media\/[0-9a-f-]{36}\.(jpg|png|webp)|\/graphics\/samples\/[a-z0-9-]+\.webp|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)$/;
+const SAFE_IMAGE_SRC = /^(\/media\/[0-9a-f-]{36}\.(jpg|png|webp)|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)$/;
 
 export function isSafeImageSrc(src: unknown): boolean {
   return typeof src === "string" && SAFE_IMAGE_SRC.test(src);

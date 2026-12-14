@@ -50,7 +50,7 @@ export function areaForPath(path: string): ClubArea | "overview" {
   if (under("/dashboard/squad") || under("/dashboard/development")) return "squad";
   if (under("/dashboard/results") || under("/dashboard/site/live")) return "matches";
   if (under("/dashboard/competitions")) return "competitions";
-  if (under("/dashboard/videos") || under("/dashboard/site/news")) return "media";
+  if (under("/dashboard/videos") || under("/dashboard/site/news") || under("/dashboard/graphics")) return "media";
   if (under("/dashboard/tickets") || under("/dashboard/site/tickets")) return "tickets";
   if (under("/gate")) return "gate";
   return "manage";

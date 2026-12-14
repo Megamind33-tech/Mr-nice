@@ -44,11 +44,12 @@ function woffToSfnt(buf: Buffer): Buffer {
 
 type Canvas = typeof import("canvas");
 type Fabric = typeof import("fabric/node");
+let fontsLoaded: Promise<Canvas> | null = null;
 let engine: Promise<{ canvas: Canvas; fabric: Fabric }> | null = null;
 
-/** Loads node-canvas, registers every studio font, then loads Fabric. Once per process. */
-function load() {
-  engine ??= (async () => {
+/** Loads node-canvas and registers every studio font. Once per process. The graphics studio draws with it directly. */
+export function canvasWithFonts() {
+  fontsLoaded ??= (async () => {
     const canvas = (await import("canvas")) as unknown as Canvas;
     const dir = path.join(os.tmpdir(), "gsn-ticket-fonts");
     fs.mkdirSync(dir, { recursive: true });
@@ -69,6 +70,15 @@ function load() {
         }
       }
     }
+    return canvas;
+  })();
+  return fontsLoaded;
+}
+
+/** Loads node-canvas with the fonts, then Fabric. Once per process. */
+function load() {
+  engine ??= (async () => {
+    const canvas = await canvasWithFonts();
     const fabric = (await import("fabric/node")) as Fabric;
     return { canvas, fabric };
   })();
@@ -83,11 +93,6 @@ const MIME = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" } as cons
 /** Reads a stored club image by its storage key. Supplied by the caller (the app reads its file storage). */
 export type ReadMedia = (key: string) => Promise<Buffer | null>;
 
-/** Built-in sample photos shipped with the app (graphics templates), read from public/. */
-const SAMPLE_PHOTO = /^\/graphics\/samples\/([a-z0-9-]+\.webp)$/;
-
-const samples = new Map<string, string>();
-
 /** node-canvas reads PNG and JPEG only: WebP is converted to PNG first. */
 async function asDataUrl(bytes: Buffer, ext: keyof typeof MIME) {
   if (ext !== "webp") return `data:${MIME[ext]};base64,${bytes.toString("base64")}`;
@@ -96,12 +101,6 @@ async function asDataUrl(bytes: Buffer, ext: keyof typeof MIME) {
 }
 
 async function mediaDataUrl(src: string, readMedia: ReadMedia): Promise<string | null> {
-  const sample = SAMPLE_PHOTO.exec(src);
-  if (sample) {
-    const hit = samples.get(sample[1]);
-    if (hit) return hit;
-    try { const url = await asDataUrl(await fs.promises.readFile(path.join(process.cwd(), "public", "graphics", "samples", sample[1])), "webp"); samples.set(sample[1], url); return url; } catch { return null; }
-  }
   const m = MEDIA.exec(src);
   if (!m) return null;
   const bytes = await readMedia(m[1]);
@@ -113,7 +112,7 @@ async function inlineMedia(objects: SerializedObject[], readMedia: ReadMedia): P
   const out: SerializedObject[] = [];
   for (const o of objects) {
     const next = { ...o };
-    if (typeof next.src === "string" && (MEDIA.test(next.src) || SAMPLE_PHOTO.test(next.src))) {
+    if (typeof next.src === "string" && MEDIA.test(next.src)) {
       const data = await mediaDataUrl(next.src, readMedia);
       if (!data) continue;
       next.src = data;
