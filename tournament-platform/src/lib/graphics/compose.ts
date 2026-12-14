@@ -60,7 +60,7 @@ async function playerImage(p: PhotoPlacement, fallback: 1 | 2, read: ReadMedia):
 
 /* ------------------------------------------------------------------ canvas helpers */
 
-type Env = { canvas: typeof import("canvas"); W: number; H: number; s: number };
+type Env = { canvas: typeof import("canvas"); W: number; H: number; s: number; behind?: (c: Ctx) => void };
 
 function layer(e: Env, w = e.W, h = e.H): Layer {
   const c = e.canvas.createCanvas(Math.max(1, Math.round(w * e.s)), Math.max(1, Math.round(h * e.s)));
@@ -180,6 +180,7 @@ function relight(img: { width: number; height: number; data: Uint8ClampedArray }
 
 async function drawPlayer(e: Env, main: Layer, img: Image, spec: GraphicSpec, place: PhotoPlacement, box: { cx: number; bottom: number; h: number }, hot: Rgb, spark: Rgb, mirror = false) {
   mirror = mirror || place.flip;
+  if (e.behind) { const f = e.behind; e.behind = undefined; f(main.x as Ctx); }
   const ph = box.h * place.scale, pw = (img.width / img.height) * ph;
   const x = box.cx - pw / 2 + (place.dx / 1000) * e.W, y = box.bottom - ph + (place.dy / 1000) * e.H;
   const pl = layer(e, pw, ph);
@@ -393,18 +394,17 @@ export async function renderGraphic(input: unknown, read: ReadMedia, width?: num
   const canvas = await canvasWithFonts();
   const w = Math.min(4000, Math.max(120, Math.round(width ?? f.w)));
   const e: Env = { canvas, W: f.w, H: f.h, s: w / f.w };
-  const out = t.family === "fight" ? await fight(e, spec, read) : await broadcast(e, spec, read);
-  if (spec.elements.length) {
-    // Cards, text and pictures go over the finished picture (the layer context is already in design units).
-    const pics: Pics = new Map();
-    for (const el of spec.elements) if (el.kind === "image" && el.img && !el.hide) {
-      const bytes = await read(el.img).catch(() => null);
-      if (bytes) pics.set(el.id, await canvas.loadImage(await elementPicture(bytes, el, spec.colors.primary)));
-    }
-    const cx = out.getContext("2d") as Ctx; cx.save();
-    for (const el of spec.elements) drawElement(cx, el, f.w, f.h, pics);
-    cx.restore();
+  // Pictures are loaded first; elements marked "behind the player" are drawn by drawPlayer just before the player.
+  const pics: Pics = new Map();
+  for (const el of spec.elements) if (el.kind === "image" && el.img && !el.hide) {
+    const bytes = await read(el.img).catch(() => null);
+    if (bytes) pics.set(el.id, await canvas.loadImage(await elementPicture(bytes, el, spec.colors.primary)));
   }
+  const back = spec.elements.filter((el) => el.behind);
+  if (back.length) e.behind = (c) => { c.save(); for (const el of back) drawElement(c, el, f.w, f.h, pics); c.restore(); };
+  const out = t.family === "fight" ? await fight(e, spec, read) : await broadcast(e, spec, read);
+  const front = spec.elements.filter((el) => !el.behind || e.behind);
+  if (front.length) { const cx = out.getContext("2d") as Ctx; cx.save(); for (const el of front) drawElement(cx, el, f.w, f.h, pics); cx.restore(); }
   return png(out);
 }
 

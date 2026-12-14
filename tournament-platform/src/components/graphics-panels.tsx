@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- previews and thumbnails are server-composited PNGs */
 import { useState } from "react";
-import { AlignCenter, AlignLeft, AlignRight, Italic, Copy, ChevronDown, ChevronUp, FlipHorizontal2, ImagePlus, Loader2, Lock, LockOpen, Scissors, Trash2, Upload, Wand2 } from "lucide-react";
+import { Brush, AlignCenter, AlignLeft, AlignRight, Italic, Copy, ChevronDown, ChevronUp, FlipHorizontal2, ImagePlus, Loader2, Lock, LockOpen, Scissors, Trash2, Upload, Wand2 } from "lucide-react";
 import { BLENDS, ELEMENTS, FONTS, PICTURE_FILTERS, PICTURE_MASKS, TEXT_STYLES, elementDef, type DesignElement, type ElementDef, type ElementGroup, type GraphicSpec, type PhotoPlacement } from "@/lib/graphics/spec";
 import { Check, ColorField, Section, Slider, btn, checker, field, iconBtn, label } from "./graphics-ui";
 
@@ -44,8 +44,8 @@ export function ElementLibrary({ spec, onAdd, onPicture, busy }: { spec: Graphic
 const ALIGN = [["Left", (e: DesignElement) => ({ x: e.w / 2 })], ["Centre", () => ({ x: 500 })], ["Right", (e: DesignElement) => ({ x: 1000 - e.w / 2 })], ["Top", () => ({ y: 60 })], ["Middle", () => ({ y: 500 })], ["Bottom", () => ({ y: 940 })]] as const;
 
 /** Every control for the selected element. */
-export function ElementPanel({ el, onChange, onDelete, onDuplicate, onOrder, onRemoveBg, busy, palette = [] }: {
-  palette?: string[];
+export function ElementPanel({ el, onChange, onDelete, onDuplicate, onOrder, onRemoveBg, onTouchUp, busy, palette = [] }: {
+  palette?: string[]; onTouchUp?: () => void;
   el: DesignElement; onChange: (p: Partial<DesignElement>) => void; onDelete: () => void; onDuplicate: () => void; onOrder: (d: 1 | -1) => void; onRemoveBg: () => void; busy: boolean;
 }) {
   const d = elementDef(el.kind), isText = el.kind === "text", isImg = el.kind === "image";
@@ -112,6 +112,7 @@ export function ElementPanel({ el, onChange, onDelete, onDuplicate, onOrder, onR
         <Slider name="Shadow" value={el.shadow} min={0} max={1} onChange={(v) => onChange({ shadow: v })} fmt={pct} />
         <label className="grid gap-1"><span className={label}>Blend with the picture</span>
           <select value={el.blend} onChange={(e) => onChange({ blend: e.target.value as DesignElement["blend"] })} className={field}>{BLENDS.map((b) => <option key={b} value={b}>{b === "normal" ? "Normal" : b === "screen" ? "Screen (glow)" : b === "multiply" ? "Multiply (darken)" : "Overlay (contrast)"}</option>)}</select></label>
+        <Check checked={el.behind} onChange={(v) => onChange({ behind: v })}>Put it behind the player</Check>
         <div className="flex gap-2">
           <button type="button" aria-pressed={el.flip} onClick={() => onChange({ flip: !el.flip })} className={`${btn} flex-1 ${el.flip ? "!bg-[#2680eb]/40" : ""}`}><FlipHorizontal2 className="size-4" />Flip</button>
           <button type="button" aria-pressed={el.lock} onClick={() => onChange({ lock: !el.lock })} className={`${btn} flex-1 ${el.lock ? "!bg-[#2680eb]/40" : ""}`}>{el.lock ? <Lock className="size-4" /> : <LockOpen className="size-4" />}{el.lock ? "Locked" : "Lock"}</button>
@@ -132,6 +133,7 @@ export function ElementPanel({ el, onChange, onDelete, onDuplicate, onOrder, onR
           <Slider name="Contrast" value={el.contrast} min={0.5} max={1.6} onChange={(v) => onChange({ contrast: v })} fmt={pct} />
           <Slider name="Colour" value={el.sat} min={0} max={2} onChange={(v) => onChange({ sat: v })} fmt={pct} />
           <Slider name="Blur" value={el.blur} min={0} max={1} onChange={(v) => onChange({ blur: v })} fmt={pct} />
+          {onTouchUp && <button type="button" onClick={onTouchUp} disabled={busy} className={btn}><Brush className="size-4" />Erase or restore by hand</button>}
           <button type="button" onClick={onRemoveBg} disabled={busy} className={btn}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Scissors className="size-4" />}Remove the background</button>
         </Section>)}
     </div>
@@ -142,7 +144,8 @@ type Players = { id: string; name: string; position: string; number: number | nu
 const samplePic = (key: string, n: number) => `/graphics/samples/player-${key.startsWith("sample-") ? key.slice(7) : n}.webp`;
 
 /** The background remover and everything for the player picture: before and after, engine, edge, light, mirror. */
-export function PhotoPanel({ place, slot, two, setSlot, players, busy, hasPhoto, onUpload, onPick, onRedo, onChange, onUseSample }: {
+export function PhotoPanel({ place, slot, two, setSlot, players, busy, hasPhoto, onUpload, onPick, onRedo, onChange, onUseSample, onTouchUp }: {
+  onTouchUp: () => void;
   place: PhotoPlacement; slot: 1 | 2; two: boolean; setSlot: (n: 1 | 2) => void; players: Players; busy: boolean; hasPhoto: boolean;
   onUpload: (f: File, q: "best" | "fast") => void; onPick: (id: string, q: "best" | "fast") => void; onRedo: (q: "best" | "fast") => void; onChange: (p: Partial<PhotoPlacement>) => void; onUseSample: () => void;
 }) {
@@ -180,6 +183,7 @@ export function PhotoPanel({ place, slot, two, setSlot, players, busy, hasPhoto,
           <figure className="grid gap-1"><div className="aspect-[4/5] overflow-hidden rounded-[3px]" style={checker}>
             <img src={real ? `/media/${place.key}` : samplePic(place.key, slot)} alt="Cut-out result" className="size-full object-contain" /></div><figcaption className="text-center text-[11px] text-[#9a9a9a]">Cut-out</figcaption></figure>
         </div>
+        {real && <button type="button" disabled={busy} onClick={onTouchUp} className={btn}><Brush className="size-4" />Erase or restore by hand</button>}
         {place.src && <button type="button" disabled={busy} onClick={() => onRedo(quality === "best" ? "fast" : "best")} className={btn}><Wand2 className="size-4" />Redo with {quality === "best" ? "the fast" : "the best"} engine</button>}
         {real && <button type="button" onClick={onUseSample} className={btn}><Trash2 className="size-4" />Remove this photo</button>}
       </Section>

@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Crop, Download, Image as ImageIcon, Eye, EyeOff, Layers, LayoutGrid, Loader2, Lock, Minus, MousePointer2, Palette, Plus, Redo2, Save, Scissors, Send, Shapes, Sun, Type, Undo2, Wand2, X } from "lucide-react";
 import { deleteGraphic, postGraphic, saveGraphic } from "@/app/actions/graphics";
 import { ELEMENTS, FORMATS, MAX_ELEMENTS, TEMPLATES, elementDef, formatById, newElement, normalizeSpec, templateById, type DesignElement, type ElementDef, type GraphicSpec, type PhotoPlacement } from "@/lib/graphics/spec";
+import { ADVANCE } from "@/lib/graphics/font-metrics";
+import { CutoutEditor } from "./graphics-brush";
 import { ElementLibrary, ElementPanel, PhotoPanel } from "./graphics-panels";
 import { Check, ColorField, Panel, Section, Slider, btn, btnBlue, field, iconBtn, label } from "./graphics-ui";
 
@@ -44,7 +46,8 @@ function textHeight(el: DesignElement, w: number): number {
     const list = [...el.text]; const slots = list.reduce((a, c) => a + (c === " " ? 0.5 : 1), 0) || 1;
     const tw = Math.min(w / (slots + 0.1 * (list.length - 1)), w * 0.3); return tw * (el.style === "flap" ? 1.3 : 1.12);
   }
-  const nat = Math.max(1, [...el.text].length) * (FONT_W[el.font] + el.tracking);
+  const table = ADVANCE[el.font], chars = [...el.text || " "];
+  const nat = Math.max(0.1, chars.reduce((a, c) => a + (table?.[c] ?? FONT_W[el.font]) + el.tracking, 0) - el.tracking);
   return Math.min(w / nat, w * 0.6) * 1.05;
 }
 
@@ -58,6 +61,7 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
   const [tool, setTool] = useState<Tool>("move");
   const [slot, setSlot] = useState<1 | 2>(1);
   const [sel, setSel] = useState<string | null>(null);
+  const [brush, setBrush] = useState<{ cut: string; orig?: string; apply: (key: string) => void } | null>(null);
   const [elTab, setElTab] = useState<"edit" | "add">("add");
   const [preview, setPreview] = useState<string | null>(null);
   const [rendering, setRendering] = useState(true);
@@ -404,7 +408,7 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
         <aside aria-label="Panels" className="order-3 flex max-h-[38dvh] min-h-0 shrink-0 flex-col border-t border-black bg-[#323232] lg:max-h-none lg:w-[21rem] lg:border-l lg:border-t-0">
           <Panel title={`Properties · ${selEl && (tool === "move" || tool === "elements") ? "Selected" : toolName}`} grow>
             {tool === "move" && (selEl ? (
-              <ElementPanel el={selEl} onChange={(p) => patchEl(selEl.id, p)} onDelete={() => delEl(selEl.id)} onDuplicate={() => dupEl(selEl.id)} onOrder={(d) => orderEl(selEl.id, d)} onRemoveBg={() => removeBgOfPicture(selEl)} busy={!!busy} palette={palette} />
+              <ElementPanel el={selEl} onChange={(p) => patchEl(selEl.id, p)} onDelete={() => delEl(selEl.id)} onDuplicate={() => dupEl(selEl.id)} onOrder={(d) => orderEl(selEl.id, d)} onRemoveBg={() => removeBgOfPicture(selEl)} onTouchUp={selEl.kind === "image" && selEl.img ? () => setBrush({ cut: selEl.img, orig: undefined, apply: (key) => patchEl(selEl.id, { img: key }) }) : undefined} busy={!!busy} palette={palette} />
             ) : (
               <div className="grid gap-3 text-[13px] text-[#a8a8a8]">
                 <p>Click an element on the picture to edit it, or drag the player to move them.</p>
@@ -420,7 +424,7 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
                     {([["edit", "Edit selected"], ["add", "Add new"]] as const).map(([t, n]) => <button key={t} role="tab" aria-selected={elTab === t} type="button" onClick={() => setElTab(t)} className={`h-7 flex-1 rounded-[3px] text-xs ${elTab === t ? "bg-[#2680eb] text-white" : "bg-[#4a4a4a] hover:bg-[#555]"}`}>{n}</button>)}
                   </div>)}
                 {selEl && elTab === "edit"
-                  ? <ElementPanel el={selEl} onChange={(p) => patchEl(selEl.id, p)} onDelete={() => delEl(selEl.id)} onDuplicate={() => dupEl(selEl.id)} onOrder={(d) => orderEl(selEl.id, d)} onRemoveBg={() => removeBgOfPicture(selEl)} busy={!!busy} palette={palette} />
+                  ? <ElementPanel el={selEl} onChange={(p) => patchEl(selEl.id, p)} onDelete={() => delEl(selEl.id)} onDuplicate={() => dupEl(selEl.id)} onOrder={(d) => orderEl(selEl.id, d)} onRemoveBg={() => removeBgOfPicture(selEl)} onTouchUp={selEl.kind === "image" && selEl.img ? () => setBrush({ cut: selEl.img, orig: undefined, apply: (key) => patchEl(selEl.id, { img: key }) }) : undefined} busy={!!busy} palette={palette} />
                   : <ElementLibrary spec={spec} onAdd={addEl} onPicture={addPicture} busy={!!busy} />}
               </div>)}
 
@@ -444,7 +448,7 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
 
             {tool === "photo" && (
               <PhotoPanel place={cur} slot={slot} two={tpl.players === 2} setSlot={setSlot} players={players} busy={!!busy} hasPhoto={true}
-                onUpload={upload} onPick={pickPlayer} onRedo={redoCut} onChange={patchPhoto} onUseSample={() => patch((s) => ({ ...s, [slotKey]: { ...s[slotKey], key: "", src: "" } }))} />)}
+                onUpload={upload} onPick={pickPlayer} onRedo={redoCut} onChange={patchPhoto} onTouchUp={() => setBrush({ cut: cur.key, orig: cur.src || undefined, apply: (key) => patchPhoto({ key }) })} onUseSample={() => patch((s) => ({ ...s, [slotKey]: { ...s[slotKey], key: "", src: "" } }))} />)}
 
             {tool === "background" && (
               <div className="grid gap-3">
@@ -513,6 +517,8 @@ export function GraphicsStudio({ id, name: initialName, spec: initial, posted: i
             <div className="flex justify-end gap-2"><button type="button" onClick={() => setPostOpen(false)} className={btn}>Cancel</button><button type="button" onClick={post} disabled={posting} className={btnBlue}>{posting ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}Publish</button></div>
           </div>
         </div>)}
+      {brush && <CutoutEditor cutUrl={`/media/${brush.cut}`} origUrl={brush.orig ? `/media/${brush.orig}` : undefined} onClose={() => setBrush(null)}
+        onSave={async (blob) => { const r = await call("/api/graphics/cutout?keep=1", { method: "POST", body: blob }); brush.apply(r.key); setBrush(null); setMsg({ kind: "ok", text: "Touch-ups saved." }); }} />}
     </div>
   );
 }

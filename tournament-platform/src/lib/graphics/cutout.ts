@@ -18,7 +18,14 @@ const exclusive = <T,>(job: () => Promise<T>): Promise<T> => { const run = queue
 
 export class OutOfMemory extends Error { constructor() { super("The server ran out of memory removing that background. Try the Fast option, or a smaller photo."); } }
 
-export function cutOut(bytes: Buffer, quality: Quality = "best"): Promise<{ png: Buffer; engine: "birefnet" | "modnet" }> {
+type Cut = { png: Buffer; engine: "birefnet" | "modnet" };
+/** The best engine first; if the machine is too small for it, quietly use the fast one so the user still gets a cut-out. */
+export async function cutOut(bytes: Buffer, quality: Quality = "best"): Promise<Cut> {
+  try { return await runCut(bytes, quality); }
+  catch (err) { if (quality === "best" && err instanceof OutOfMemory) return runCut(bytes, "fast"); throw err; }
+}
+
+function runCut(bytes: Buffer, quality: Quality): Promise<Cut> {
   return exclusive(async () => {
     const id = randomUUID(), inp = path.join(os.tmpdir(), `cut-${id}.in`), out = path.join(os.tmpdir(), `cut-${id}.png`);
     fs.writeFileSync(inp, bytes);

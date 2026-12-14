@@ -189,7 +189,7 @@ export type DesignElement = {
   font: FontId; style: TextStyle; tracking: number;
   /** Picture layers: a stored png. */
   img: string;
-  flip: boolean; blend: Blend; hide: boolean; lock: boolean;
+  flip: boolean; blend: Blend; hide: boolean; lock: boolean; behind: boolean;
   /** Picture adjustments: brightness, contrast and colour (0 to 2, 1 = as is), blur 0 to 1. */
   bright: number; contrast: number; sat: number; blur: number;
   /** A soft shadow under the element, 0 to 1. */
@@ -221,7 +221,7 @@ export function newElement(def: ElementDef, primary: string, secondary: string, 
   else if (def.kind === "check") color2 = "#ffffff";
   return {
     id, kind: def.kind, x: 500, y: 500, w: def.w, rot: 0, color, color2, a: 1, text: def.text ?? "", text2: def.text2 ?? "", text3: def.text3 ?? "",
-    font: "anton", style: st ?? "plain", tracking: st === "tiles" || st === "flap" ? 0 : 0.02, img: "", flip: false, blend: "normal", hide: false, lock: false,
+    font: "anton", style: st ?? "plain", tracking: st === "tiles" || st === "flap" ? 0 : 0.02, img: "", flip: false, blend: "normal", hide: false, lock: false, behind: false,
     bright: 1, contrast: 1, sat: 1, blur: 0, shadow: def.kind === "text" ? 0.4 : 0.5,
     align: "center", lineHeight: 1.05, italic: false, grad: false, gradAngle: 90, stroke: 0, strokeColor: "#ffffff", radius: 0.18,
     filter: "none", crop: { l: 0, t: 0, r: 0, b: 0 }, mask: "none",
@@ -248,7 +248,7 @@ function normElements(raw: unknown): DesignElement[] {
       font: (FONT_IDS.includes(String(o.font)) ? o.font : "anton") as FontId,
       style: (STYLE_IDS.includes(String(o.style)) ? o.style : ("textStyle" in d && d.textStyle) || "plain") as TextStyle,
       tracking: clamp(o.tracking, -0.1, 0.6, 0.02), img, flip: o.flip === true,
-      blend: ((BLENDS as readonly string[]).includes(String(o.blend)) ? o.blend : "normal") as Blend, hide: o.hide === true, lock: o.lock === true,
+      blend: ((BLENDS as readonly string[]).includes(String(o.blend)) ? o.blend : "normal") as Blend, hide: o.hide === true, lock: o.lock === true, behind: o.behind === true,
       bright: clamp(o.bright, 0.2, 2, 1), contrast: clamp(o.contrast, 0.2, 2, 1), sat: clamp(o.sat, 0, 2, 1), blur: clamp(o.blur, 0, 1, 0), shadow: clamp(o.shadow, 0, 1, d.kind === "text" || d.kind === "image" ? 0 : 0.5),
       align: (["left", "center", "right"].includes(String(o.align)) ? o.align : "center") as DesignElement["align"], lineHeight: clamp(o.lineHeight, 0.7, 2, 1.05), italic: o.italic === true,
       grad: o.grad === true, gradAngle: clamp(o.gradAngle, 0, 360, 90), stroke: clamp(o.stroke, 0, 1, 0), strokeColor: hex(o.strokeColor, "#ffffff"), radius: clamp(o.radius, 0, 1, 0.18),

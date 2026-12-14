@@ -130,6 +130,17 @@ await step("the background remover is visible and shows before and after", async
   check("quality choice", (await p.getByRole("button", { name: /Fast \(about 3 s\)/ }).count()) === 1);
   check("before and after", (await p.getByText("Before and after").count()) === 1 || (await p.getByText("Current picture").count()) === 1);
   await shot(p, "gfx-7-cutout");
+  await p.getByRole("button", { name: "Erase or restore by hand" }).click();
+  const cv = p.getByLabel(/Cut-out canvas/); await cv.waitFor({ timeout: 15000 });
+  const cb = await cv.boundingBox();
+  await p.mouse.move(cb.x + cb.width * 0.3, cb.y + cb.height * 0.3); await p.mouse.down(); await p.mouse.move(cb.x + cb.width * 0.6, cb.y + cb.height * 0.5, { steps: 8 }); await p.mouse.up();
+  await shot(p, "gfx-9-brush");
+  await p.getByRole("button", { name: "Restore", exact: true }).click();
+  await p.mouse.move(cb.x + cb.width * 0.4, cb.y + cb.height * 0.4); await p.mouse.down(); await p.mouse.move(cb.x + cb.width * 0.5, cb.y + cb.height * 0.45, { steps: 4 }); await p.mouse.up();
+  await p.getByRole("button", { name: "Undo", exact: true }).last().click();
+  await p.getByRole("button", { name: "Use this cut-out" }).click();
+  await p.getByText("Touch-ups saved.").waitFor({ timeout: 30000 });
+  check("the erase and restore brush saves a touched-up cut-out", true);
 });
 await step("the backdrop can be changed", async () => {
   await p.getByRole("button", { name: "Backdrop", exact: true }).click();

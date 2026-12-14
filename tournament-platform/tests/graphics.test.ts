@@ -85,3 +85,17 @@ test("editing tools: multi-line text, backdrops, fills and picture options are k
   const big = await renderGraphic(spec, async () => null, 3000);
   assert.equal((await sharp(big).metadata()).width, 3000);
 });
+
+test("an element marked behind the player is kept and drawn", async () => {
+  const { normalizeSpec } = await import("../src/lib/graphics/spec.ts");
+  const { renderGraphic } = await import("../src/lib/graphics/compose.ts");
+  for (const template of ["mvp", "matchday"]) {
+    const spec = normalizeSpec({ template, elements: [{ kind: "circle", behind: true, x: 500, y: 500, w: 600 }, { kind: "rounded", x: 500, y: 200 }] });
+    assert.equal(spec.elements[0].behind, true);
+    assert.equal(spec.elements[1].behind, false);
+    const behind = await renderGraphic(spec, async () => null, 300);
+    const front = await renderGraphic({ ...spec, elements: spec.elements.map((e) => ({ ...e, behind: false })) }, async () => null, 300);
+    assert.equal((await sharp(behind).metadata()).width, 300);
+    assert.notDeepEqual(behind, front, `${template}: behind differs from in front`);
+  }
+});
