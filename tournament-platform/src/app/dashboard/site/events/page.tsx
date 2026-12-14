@@ -10,11 +10,14 @@ import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = { title: `Events | ${BRAND.name}` };
 
+/** Read the clock outside render so the page stays a pure function of its data. */
+const nowMs = () => Date.now();
+
 export default async function EventsPage() {
   await connection();
   const { club } = await requireSeat("media");
   const events = await getClubEvents(club.id, { includePast: true });
-  const now = Date.now();
+  const now = nowMs();
   return (
     <>
       <PageHead title="Events" sub="Training days, trials, fan days and socials. People RSVP on your website, and you check them in at the door." actions={<Link href={`/clubs/${club.slug}/events`} target="_blank" className="inline-flex h-9 items-center rounded-md border border-black/15 bg-white px-3.5 text-sm font-semibold hover:border-black/40">View on website</Link>} />

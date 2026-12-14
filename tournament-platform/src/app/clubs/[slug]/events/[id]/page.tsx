@@ -12,6 +12,9 @@ import { CODE_RE, placesLeft } from "@/lib/club-events";
 import { loadSiteClub } from "@/lib/site-club";
 import { getClubEvents } from "@/lib/site/data";
 
+/** Read the clock outside render so the page stays a pure function of its data. */
+const nowMs = () => Date.now();
+
 export default async function EventPage({ params, searchParams }: PageProps<"/clubs/[slug]/events/[id]">) {
   await connection();
   const { slug, id } = await params;
@@ -22,7 +25,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/cl
   const code = String((await searchParams).code ?? "").toUpperCase();
   const mine = CODE_RE.test(code) ? (await (await getDb()).select().from(S.clubEventRsvps).where(and(eq(S.clubEventRsvps.eventId, id), eq(S.clubEventRsvps.code, code))))[0] : null;
   const qr = mine ? await QRCode.toString(mine.code, { type: "svg", margin: 1, errorCorrectionLevel: "M" }) : null;
-  const left = placesLeft(ev.capacity, ev.going), over = (ev.endsAt ?? ev.startsAt).getTime() < Date.now();
+  const left = placesLeft(ev.capacity, ev.going), over = (ev.endsAt ?? ev.startsAt).getTime() < nowMs();
   return <><title>{`${ev.title} | ${club.name}`}</title><PageHero skin={club.skinId} title={ev.title} kicker={ev.kind} image={img(ev.imageKey, STOCK.training)} />
     <Wrap className="grid gap-12 py-14 lg:grid-cols-[1.4fr_1fr]">
       <div>

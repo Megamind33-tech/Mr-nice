@@ -103,7 +103,7 @@ export async function rsvp(eventId: string, _p: FormState, fd: FormData): Promis
   if (!ev.e.rsvpOpen) return { error: "RSVPs are closed for this event.", values: rawValues(fd) };
   if ((ev.e.endsAt ?? ev.e.startsAt).getTime() < Date.now()) return { error: "This event has already happened.", values: rawValues(fd) };
   const [mine] = await db.select().from(S.clubEventRsvps).where(and(eq(S.clubEventRsvps.eventId, eventId), sql`lower(${S.clubEventRsvps.email}) = ${d.email}`));
-  if (mine) return { values: { code: mine.code, again: "1", name: mine.name, guests: String(mine.guests) } };
+  if (mine) redirect(`/clubs/${ev.slug}/events/${eventId}?code=${mine.code}`);
   const [{ n }] = await db.select({ n: sql<number>`coalesce(sum(${S.clubEventRsvps.guests}),0)::int` }).from(S.clubEventRsvps).where(eq(S.clubEventRsvps.eventId, eventId));
   const left = placesLeft(ev.e.capacity, n);
   if (left !== null && left < d.guests) return { error: left === 0 ? "Sorry, this event is full." : `Only ${left} place${left === 1 ? "" : "s"} left. Lower the number of people.`, values: rawValues(fd) };
@@ -117,5 +117,6 @@ export async function rsvp(eventId: string, _p: FormState, fd: FormData): Promis
   const when = ev.e.startsAt.toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
   await sendEmail(d.email, `You're going: ${ev.e.title}`, `Hi ${d.name},\n\nYou're on the list for ${ev.e.title} with ${ev.club}.\n\nWhen: ${when}\n${ev.e.venue ? `Where: ${ev.e.venue}\n` : ""}People: ${d.guests}\n\nYour door code: ${code}\nShow this code when you arrive.\n\n${appUrl()}/clubs/${ev.slug}/events/${eventId}?code=${code}`);
   touch(ev.slug, eventId);
-  return { values: { code, name: d.name, guests: String(d.guests) } };
+  // Straight to the page that shows the door code. The event page re-renders after this (places left changed), so the form cannot be relied on to navigate.
+  redirect(`/clubs/${ev.slug}/events/${eventId}?code=${code}`);
 }

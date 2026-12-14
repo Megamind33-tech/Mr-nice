@@ -12,7 +12,6 @@ export function RsvpForm({ eventId, left, path }: { eventId: string; left: numbe
   const [, start] = useTransition();
   const router = useRouter();
   const code = state?.values?.code;
-  useEffect(() => { if (code) router.replace(`${path}?code=${code}`); }, [code, router, path]);
   const v = state?.values ?? {};
   return (
     <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); start(() => dispatch(fd)); }}>
