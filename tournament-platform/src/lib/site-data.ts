@@ -1,22 +1,37 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { after } from "next/server";
 import { getDb, schema } from "@/db";
+import { notifyFollowers } from "./notify";
 
 const S = schema;
 
 export { money, toCents } from "./money";
 
+/**
+ * Scheduled stories whose time has come become published, and followers are told, exactly once: the update only
+ * returns a row to whichever request flips it. Runs whenever a club's stories are read, so no timer is needed.
+ */
+async function releaseDue(clubId: string) {
+  const db = await getDb();
+  const due = await db.update(S.posts).set({ status: "published" }).where(and(eq(S.posts.clubId, clubId), eq(S.posts.status, "scheduled"), sql`${S.posts.publishAt} <= now()`)).returning({ id: S.posts.id, title: S.posts.title, body: S.posts.body, excerpt: S.posts.excerpt });
+  if (!due.length) return;
+  const [c] = await db.select({ name: S.clubs.name, slug: S.clubs.slug }).from(S.clubs).where(eq(S.clubs.id, clubId));
+  if (c) after(() => Promise.all(due.map((p) => notifyFollowers(clubId, { kind: "post", title: `${c.name}: ${p.title}`, body: (p.excerpt?.trim() || p.body).slice(0, 160), href: `/clubs/${c.slug}/news/${p.id}` }))));
+}
 /** A story fans may see: published, and not scheduled for later. */
 const visiblePost = () => and(eq(S.posts.status, "published"), sql`(${S.posts.publishAt} is null or ${S.posts.publishAt} <= now())`);
 /** Public stories newest first (by publish time); { all: true } also returns drafts and scheduled ones, for the club's own list. */
 export async function getPosts(clubId: string, limit = 24, opts: { all?: boolean } = {}) {
   const db = await getDb();
+  await releaseDue(clubId);
   return db.select().from(S.posts).where(opts.all ? eq(S.posts.clubId, clubId) : and(eq(S.posts.clubId, clubId), visiblePost()))
     .orderBy(desc(sql`coalesce(${S.posts.publishAt}, ${S.posts.createdAt})`)).limit(limit);
 }
 export async function getPost(clubId: string, id: string, opts: { all?: boolean } = {}) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const db = await getDb();
+  await releaseDue(clubId);
   const [r] = await db.select().from(S.posts).where(opts.all ? and(eq(S.posts.clubId, clubId), eq(S.posts.id, id)) : and(eq(S.posts.clubId, clubId), eq(S.posts.id, id), visiblePost()));
   return r ?? null;
 }
