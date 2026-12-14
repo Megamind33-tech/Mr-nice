@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, CreditCard, GalleryVerticalEnd, History, LayoutDashboard, MessageSquareQuote, Sparkles, ChevronDown, ChevronUp, Copy, Eye, EyeOff, GripVertical, Handshake, Heart, HelpCircle, Hash, Image as ImageIcon, Images, LayoutGrid, Loader2, Mail, MapPin, Megaphone, Minus, Newspaper, PanelLeft, Plus, Quote, ShoppingBag, Ticket, Timer, Trash2, Trophy, Type, Users, Video, X, ClipboardList, MessagesSquare } from "lucide-react";
 import { SECTIONS, FONTS, MAX_PAGES, MAX_SECTIONS, sectionDef, type FieldDef, type Page, type Section, type SectionDef, type SectionType, type SiteDoc, type Theme } from "@/lib/site/spec";
-import { PRESETS, STARTERS, type StarterId } from "@/lib/site/designs";
+import { PRESETS, STARTERS, presetThumb, type StarterId } from "@/lib/site/designs";
 import { STOCK_LIST, photoUrl } from "@/lib/site/stock";
 import { Check, ColorField, Section as Group, Slider, btn, btnBlue, field, iconBtn, label } from "../graphics-ui";
 
@@ -200,12 +200,14 @@ export function Library({ onAdd, onPreset, full }: { onAdd: (t: SectionType) => 
     <div className="grid gap-4">
       <label className="grid gap-1"><span className="sr-only">Search sections</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search: news, gallery, tickets…" className={field} /></label>
       {full && <p role="status" className="rounded-[3px] bg-[#5a3b1f] p-2 text-xs">This page has the most sections it can hold ({MAX_SECTIONS}).</p>}
-      {presets.length > 0 && (
-        <Group title="Ready-made designs">
-          <ul className="grid grid-cols-2 gap-1.5">{presets.map((p) => (
+      {(["Heroes", "Banners", "Showcase", "Club data", "Calls to action"] as const).map((g) => { const list = presets.filter((p) => (p.group ?? "Showcase") === g); if (!list.length) return null; return (
+        <Group key={g} title={g === "Club data" ? "Ready-made: fills from your club" : `Ready-made: ${g}`}>
+          <ul className="grid grid-cols-2 gap-2">{list.map((p) => (
             <li key={p.id}><button type="button" draggable disabled={full} onDragStart={(e) => { e.dataTransfer.setData(DRAG, JSON.stringify({ kind: "preset", id: p.id })); e.dataTransfer.effectAllowed = "copy"; }} onClick={() => onPreset(p.id)} title={p.blurb} aria-label={`Add ${p.name}`}
-              className="group flex h-[4.75rem] w-full cursor-grab flex-col justify-end overflow-hidden rounded-[3px] border border-[#1a1a1a] p-1.5 text-left text-[11px] font-semibold text-white hover:border-[#4a9eff] disabled:opacity-50 active:cursor-grabbing" style={{ background: `linear-gradient(135deg, ${p.swatch[0]}, ${p.swatch[1]})`, textShadow: "0 1px 4px rgba(0,0,0,.7)" }}>{p.name}</button></li>))}</ul>
-        </Group>)}
+              className="group block w-full cursor-grab overflow-hidden rounded-[3px] border border-[#1a1a1a] bg-[#2b2b2b] text-left hover:border-[#4a9eff] disabled:opacity-50 active:cursor-grabbing">
+              <span className="block aspect-[16/9] overflow-hidden" style={{ background: p.swatch[0] }}><img src={presetThumb(p.id)} alt="" loading="lazy" draggable={false} className="size-full object-cover object-top transition duration-300 group-hover:scale-[1.04]" /></span>
+              <span className="block truncate px-1.5 py-1 text-[11px] font-semibold text-[#e0e0e0]">{p.name}</span></button></li>))}</ul>
+        </Group>); })}
       {groups.map((g) => { const list = SECTIONS.filter((d) => d.group === g && match(d)); if (!list.length) return null; return (
         <Group key={g} title={g === "Club data" ? "From your club (fills itself)" : g}>
           <ul className="grid grid-cols-2 gap-1.5">{list.map((d) => { const I = ICONS[d.type]; return (

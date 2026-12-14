@@ -1,11 +1,12 @@
+import { Crest } from "./blocks";
 import { Track } from "./sections-pro";
+import { img } from "./types";
 import { Empty, H, ed, s, type Ctx, type P } from "./section-kit";
 import type { SiteData } from "./sections";
 
 type Pl = SiteData["squad"][number];
 const POS: Record<string, string> = { GK: "Goalkeepers", DEF: "Defenders", MID: "Midfielders", FWD: "Forwards" };
 const POS1: Record<string, string> = { GK: "Goalkeeper", DEF: "Defender", MID: "Midfielder", FWD: "Forward" };
-const initials = (t: string) => t.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join("");
 
 function Head({ p, c, def }: { p: P; c: Ctx; def: string }) {
   const k = s(p.kicker), t = s(p.title);
@@ -16,17 +17,17 @@ function Head({ p, c, def }: { p: P; c: Ctx; def: string }) {
   </div>);
 }
 
-function Face({ pl, big }: { pl: Pl; big?: boolean }) {
-  return pl.photoKey ? <img src={`/media/${pl.photoKey}`} alt={pl.name} loading="lazy" className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105" />
-    : <div className="flex h-full w-full items-center justify-center" style={{ background: "linear-gradient(160deg, color-mix(in srgb, var(--accent) 32%, #0b0b0f), #0b0b0f 85%)" }}><span style={H} className={`${big ? "text-[10rem]" : "text-7xl"} text-white opacity-25`}>{initials(pl.name)}</span></div>;
+function Face({ pl, big, c }: { pl: Pl; big?: boolean; c: Ctx }) {
+  return pl.photoKey ? <img src={img(pl.photoKey, "")} alt={pl.name} loading="lazy" className="h-full w-full object-cover object-top transition duration-500 group-hover:scale-105" />
+    : <div className="flex h-full w-full items-center justify-center" style={{ background: "linear-gradient(160deg, color-mix(in srgb, var(--accent) 32%, #0b0b0f), #0b0b0f 85%)" }}><span className="opacity-90 drop-shadow-lg"><Crest club={c.club} size={big ? 160 : 84} /></span></div>;
 }
 
-function Tile({ pl, big }: { pl: Pl; big?: boolean }) {
+function Tile({ pl, big, c }: { pl: Pl; big?: boolean; c: Ctx }) {
   const [first, ...rest] = pl.name.split(" ");
   return (
     <article className="group relative isolate overflow-hidden" style={{ background: "var(--card)", color: "var(--card-ink)", borderRadius: "var(--r)" }}>
       <div className={`relative ${big ? "aspect-[4/5] md:aspect-auto md:h-full md:min-h-[28rem]" : "aspect-[3/4]"}`}>
-        <Face pl={pl} big={big} />
+        <Face pl={pl} big={big} c={c} />
         <span aria-hidden style={{ ...H, WebkitTextStroke: "2px var(--accent)", color: "transparent" }} className={`absolute right-2 top-0 select-none leading-none ${big ? "text-[11rem]" : "text-8xl"}`}>{pl.shirtNumber ?? ""}</span>
         <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/85 via-black/35 to-transparent" aria-hidden />
         <div className="absolute inset-x-0 bottom-0 p-4 text-white">
@@ -45,7 +46,7 @@ export function Roster({ p, c }: { p: P; c: Ctx }) {
   if (!list.length) return <>{head}<Empty>Your players appear here as soon as you add them to the squad. Nothing to type twice.</Empty></>;
   if (layout === "spotlight") {
     const [lead, ...rest] = list;
-    return (<>{head}<div className="grid gap-4 md:grid-cols-[1.1fr_1.4fr]"><Tile pl={lead} big /><div className="grid grid-cols-2 gap-4 lg:grid-cols-3">{rest.slice(0, 9).map((x) => <Tile key={x.id} pl={x} />)}</div></div></>);
+    return (<>{head}<div className="grid gap-4 md:grid-cols-[1.1fr_1.4fr]"><Tile c={c} pl={lead} big /><div className="grid grid-cols-2 gap-4 lg:grid-cols-3">{rest.slice(0, 9).map((x) => <Tile key={x.id} c={c} pl={x} />)}</div></div></>);
   }
   if (layout === "tiles") {
     return (<>{head}<ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">{list.map((x) => (
@@ -59,7 +60,7 @@ export function Roster({ p, c }: { p: P; c: Ctx }) {
   return (<>{head}<div className="space-y-12">{shown.map(([g, l]) => (
     <div key={g}>
       <div className="mb-4 flex items-baseline gap-4"><h3 style={H} className="text-3xl md:text-4xl">{g}</h3><span className="h-px flex-1" style={{ background: "var(--line)" }} /><span className="text-sm font-bold opacity-60">{l.length}</span></div>
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-5">{l.map((x) => <Tile key={x.id} pl={x} />)}</div>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-5">{l.map((x) => <Tile key={x.id} c={c} pl={x} />)}</div>
     </div>))}</div></>);
 }
 
@@ -72,13 +73,13 @@ export function Bench({ p, c }: { p: P; c: Ctx }) {
   if (!list.length) return <>{head}<Empty>Coaches and team managers you add under Team appear here, by the name they chose.</Empty></>;
   if (strip) return (<>{head}<ul className="divide-y" style={{ borderColor: "var(--line)" }}>{list.map((b) => (
     <li key={b.id} className="flex items-center gap-5 py-4" style={{ borderColor: "var(--line)" }}>
-      <span style={{ ...H, background: "var(--accent)", color: "var(--on-accent)", borderRadius: "var(--r)" }} className="flex size-14 items-center justify-center text-xl">{initials(b.name ?? ROLE_S[b.role] ?? "S")}</span>
+      <span className="flex size-14 shrink-0 items-center justify-center"><Crest club={c.club} size={52} /></span>
       <span className="flex-1"><span style={H} className="block text-2xl">{b.name ?? ROLE_S[b.role]}</span><span className="text-sm opacity-70">{ROLE_S[b.role] ?? b.role}{b.team ? ` · ${b.team}` : ""}</span></span>
     </li>))}</ul></>);
   return (<>{head}<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{list.map((b, i) => (
     <article key={b.id} className="relative isolate flex min-h-64 flex-col justify-end overflow-hidden p-6" style={{ background: "var(--card)", color: "var(--card-ink)", borderRadius: "var(--r)" }}>
       <span aria-hidden style={{ ...H, color: "var(--accent)" }} className="absolute -right-3 -top-6 select-none text-[11rem] leading-none opacity-[.14]">{String(i + 1).padStart(2, "0")}</span>
-      <span style={{ ...H, border: "2px solid var(--accent)", color: "var(--accent)", borderRadius: "var(--r)" }} className="mb-auto flex size-16 items-center justify-center text-2xl">{initials(b.name ?? ROLE_S[b.role] ?? "S")}</span>
+      <span className="mb-auto"><Crest club={c.club} size={64} /></span>
       <p className="mt-6 text-[11px] font-bold uppercase tracking-[.25em]" style={{ color: "var(--accent)" }}>{ROLE_S[b.role] ?? b.role}{b.team ? ` · ${b.team}` : ""}</p>
       <h3 style={H} className="text-3xl md:text-4xl">{b.name ?? ROLE[b.role] ?? b.role}</h3>
     </article>))}</div></>);
