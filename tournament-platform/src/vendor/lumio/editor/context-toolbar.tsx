@@ -84,7 +84,7 @@ export function ContextToolbar({ onOpenBackground }: { onOpenBackground: () => v
   const setFontSize = (size: number) => engine.updateText({ fontSize: Math.max(4, Math.min(800, Math.round(size))) });
 
   return (
-    <div className="flex h-12 items-center gap-0.5 overflow-x-auto px-2 [scrollbar-width:thin]" role="toolbar" aria-label="Selection tools">
+    <div className="flex min-h-12 flex-wrap items-center gap-0.5 px-2 py-0.5 md:h-12 md:flex-nowrap md:overflow-x-auto md:py-0 md:[scrollbar-width:thin]" role="toolbar" aria-label="Selection tools">
       {locked ? (
         <span className="mr-2 flex items-center gap-1.5 rounded-md bg-ink-100 px-2 py-1 text-xs text-ink-700">
           <Lock size={13} /> Locked

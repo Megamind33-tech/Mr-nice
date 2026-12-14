@@ -392,7 +392,7 @@ function StudioActions({ tools, event, club }: { tools: HeaderTools; event: Stud
         </>
       ) : (
         <Button size="sm" variant="light" onClick={publish} disabled={disabled}>
-          {pending ? <Spinner /> : <Ticket size={15} />} Publish
+          {pending ? <Spinner /> : <Ticket size={15} className="max-sm:hidden" />} Publish
         </Button>
       )}
       <Dialog open={dialog === "preview"} onClose={() => setDialog(null)} title="Preview" width="max-w-4xl">
