@@ -31,6 +31,7 @@ export default async function Analysis() {
         <span className="h-6 w-px bg-white/15" />
         <span className="inline-block -skew-x-12 bg-[#c9f53b] px-3 py-1 font-[family-name:var(--font-display)] text-sm font-extrabold uppercase tracking-[.14em] text-black">Match analysis</span>
         <h1 className={`${num} min-w-0 flex-1 truncate text-[28px] font-bold uppercase leading-none tracking-wide sm:text-[34px]`}>{ctx.club.name}</h1>
+        <Link href="/dashboard/analysis/ratings" className="border border-[#c9f53b]/60 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[.16em] text-[#c9f53b] hover:bg-[#c9f53b] hover:text-black">Squad ratings</Link>
         <span className="text-[11px] font-bold uppercase tracking-[.16em] text-white/40">{jobs.length} video{jobs.length === 1 ? "" : "s"}</span>
       </header>
       <div className="mx-auto w-full max-w-[1760px] p-3 sm:p-4 lg:p-6">

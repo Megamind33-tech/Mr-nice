@@ -190,3 +190,50 @@ export async function isPlayerAccount(playerId: string, userId: string): Promise
   const [r] = await db.select({ id: schema.players.id }).from(schema.players).where(and(eq(schema.players.id, playerId), eq(schema.players.userId, userId))).limit(1);
   return !!r;
 }
+
+export type SquadRatingRow = {
+  playerId: string; name: string; position: string; shirt: number | null;
+  matches: number; sessions: number;
+  /** Average data rating in tenths, over matches and over training, or null when none was rated. */
+  matchRating: number | null; trainingRating: number | null;
+  kmh: number | null; distanceKm: number | null; topKmh: number | null; sprints: number | null;
+};
+
+/**
+ * One row per player with video numbers, for the club's own staff. Training is included here (the club sees it),
+ * and kept apart from matches so the two are never blended into one number. `teamIds` null means the whole club.
+ */
+export async function getSquadRatings(clubId: string, teamIds: string[] | null): Promise<SquadRatingRow[]> {
+  const db = await getDb(), P = schema.analysisPlayerStats, M = schema.matches, PL = schema.players;
+  const rows = await db.select({ stat: P, status: M.status, name: PL.name, position: PL.position, shirt: PL.shirtNumber })
+    .from(P).innerJoin(PL, eq(PL.id, P.playerId)).leftJoin(M, eq(M.id, P.matchId)).where(eq(PL.clubId, clubId));
+  let allowed: Set<string> | null = null;
+  if (teamIds) {
+    const regs = teamIds.length ? await db.select({ id: schema.playerRegistrations.playerId }).from(schema.playerRegistrations)
+      .where(and(inArray(schema.playerRegistrations.teamId, teamIds), inArray(schema.playerRegistrations.status, ["pending", "approved"]))) : [];
+    allowed = new Set(regs.map((r) => r.id));
+  }
+  type Met = import("@/lib/player-rating").Metrics;
+  const by = new Map<string, typeof rows>();
+  for (const r of rows) {
+    if (allowed && !allowed.has(r.stat.playerId)) continue;
+    if (r.stat.matchId && r.status === "disputed") continue;
+    by.set(r.stat.playerId, [...(by.get(r.stat.playerId) ?? []), r]);
+  }
+  const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const r1 = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10);
+  const out: SquadRatingRow[] = [];
+  for (const [playerId, rs] of by) {
+    const seen = rs.filter((r) => (r.stat.metrics as Met).seconds >= 300);
+    const m = rs.filter((r) => r.stat.matchId), t = rs.filter((r) => !r.stat.matchId);
+    const rated = (xs: typeof rs) => avg(xs.filter((r) => r.stat.rating !== null).map((r) => r.stat.rating as number));
+    const mm = (f: (x: Met) => number) => r1(avg(seen.map((r) => f(r.stat.metrics as Met))));
+    const mr = rated(m), tr = rated(t);
+    out.push({
+      playerId, name: rs[0].name, position: rs[0].position, shirt: rs[0].shirt, matches: m.length, sessions: t.length,
+      matchRating: mr === null ? null : Math.round(mr), trainingRating: tr === null ? null : Math.round(tr),
+      kmh: mm((x) => x.avgKmh), distanceKm: r1(avg(seen.map((r) => (r.stat.metrics as Met).distanceM / 1000))), topKmh: mm((x) => x.topKmh), sprints: mm((x) => x.sprints),
+    });
+  }
+  return out.sort((a, b) => (b.matchRating ?? b.trainingRating ?? 0) - (a.matchRating ?? a.trainingRating ?? 0));
+}
