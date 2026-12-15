@@ -21,6 +21,7 @@ export default async function EditDesign({ params, searchParams }: PageProps<"/d
   if (!ctx) redirect(`/login?next=/dashboard/kit/designs/${id}`);
   const d = await clubDesign(ctx.club.id, id);
   if (!d) notFound();
+  if (d.engine === "jersey") redirect(`/kit-studio?design=${d.id}`);
   const sp = await searchParams;
   return (
     <>

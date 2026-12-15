@@ -21,9 +21,19 @@ A browser 3D kit designer at `tournament-platform/public/jersey-studio/` (same o
 Studio code: this repository's own, descended from the FashionCraft viewer (MIT, opopina). No code from the GPL Sportswear Studio was copied; only the owner's generated photo prints, OFL fonts, and ideas (names, lists). Mannequin: MakeHuman, CC0. three.js: MIT. **Owner to confirm** commercial terms of the Magnific-generated prints.
 
 ## Known limits (honest list)
-- Designs live in the browser (`localStorage`) per device; they are not yet saved to the club's account or attached to an order.
+- Designs are saved to the club account (below). Unsaved work is also kept in the browser (`localStorage`) so a tucked/untucked switch keeps your edits.
+- Print panels are still exported from the studio in the club's browser (squad pack ZIP). Printers have no account, so they get the order, `sheet.csv` and the preview; storing the pack server-side for them is a later stage.
 - Sizes are graded by approximate proportional factors; the 3D model is fitted on one size.
 - Untucked fit is the earlier drape (hem at hip), not yet polished like the tucked waist.
 - Crew, V-neck and long-sleeve templates: only the V-neck short sleeve exists. Each needs a new fitted model.
 - A picture or print is drawn per fabric panel and clipped at seams.
 - Procedural knit fabric, not a scanned one.
+
+
+## Saved designs and orders (stage 2)
+
+- **No migration.** A design is a `kit_designs` row with `engine = "jersey"`; the document and a small JPEG preview live in the existing `studio` jsonb (`{doc, preview}`), and the classic colour columns are filled so older pages still work.
+- `src/lib/kit/jersey.ts` rebuilds every posted document field by field (whitelisted keys, bounded numbers, role-or-hex colours, listed fonts, at most 120 elements, 12 layers per part, 6 uploaded pictures of PNG/JPEG/WebP up to 700 KB; SVG is refused). The squad is never stored in a design; the order's lines own it.
+- `POST /api/kit/jersey`, `GET`/`PUT /api/kit/jersey/[id]`: same-origin only, club owner or admin only. Passing `order` attaches the design to that club's **draft** order; a sent order keeps its frozen `designSnapshot` (now also a `JerseySnap`).
+- `/kit-studio` forwards `design` and `order` to the studio (`gsn=1` shows **Save to club**). With an order, the squad loads from `lines.json` automatically and the order's design opens.
+- Jerseys page cards for jersey designs show the stored preview and open the studio; the order sheet shows the preview, colours and an "Open in Jersey Studio" link while the order is a draft.

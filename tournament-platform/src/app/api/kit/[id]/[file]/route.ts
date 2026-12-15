@@ -26,7 +26,7 @@ export async function GET(req: Request, { params }: RouteContext<"/api/kit/[id]/
   }
   // The kit studio reads the order's squad from here: surname, shirt number, size and quantity only (no ids, birth dates or contact details).
   if (file === "lines.json") {
-    return new Response(JSON.stringify({ order: f.o.id, lines: f.lines.map((l) => ({ name: l.name, number: l.number, size: l.size, quantity: l.quantity })) }), { headers: head("application/json; charset=utf-8", `${base}-lines.json`) });
+    return new Response(JSON.stringify({ order: f.o.id, designId: f.o.designId, lines: f.lines.map((l) => ({ name: l.name, number: l.number, size: l.size, quantity: l.quantity })) }), { headers: head("application/json; charset=utf-8", `${base}-lines.json`) });
   }
   // Studio designs make their print files in the browser (see StudioPrintButton).
   if (!f.design) return new Response("This design's print files are made on the order page.", { status: 410 });

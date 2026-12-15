@@ -29,6 +29,8 @@ async function KitStudio({ searchParams }: PageProps<"/kit-studio">) {
   const sp = await searchParams;
   const view = sp.view === "mockup" && base ? "mockup" : "editor";
   const order = typeof sp.order === "string" && /^[0-9a-f-]{36}$/i.test(sp.order) ? sp.order : null;
+  const design = typeof sp.design === "string" && /^[0-9a-f-]{36}$/i.test(sp.design) ? sp.design : null;
+  const q = new URLSearchParams({ gsn: "1" }); if (order) q.set("order", order); if (design) q.set("design", design);
   const tab = (v: string) => `inline-flex min-h-9 items-center gap-2 px-3 text-sm font-semibold ${view === v ? "bg-white text-[#0d1117]" : "text-white/75 hover:text-white"}`;
   return (
     <div className="kit-studio-shell flex h-[100svh] flex-col bg-[#0d1117] text-white">
@@ -45,7 +47,7 @@ async function KitStudio({ searchParams }: PageProps<"/kit-studio">) {
       </header>
       <iframe
         key={view}
-        src={view === "mockup" && base ? `${base}/mockup` : `/jersey-studio/index.html${order ? `?order=${order}` : ""}`}
+        src={view === "mockup" && base ? `${base}/mockup` : `/jersey-studio/index.html?${q}`}
         title={view === "mockup" ? "Photo mockup" : "Jersey Studio"}
         className="min-h-0 w-full flex-1 border-0"
         allow="fullscreen; clipboard-read; clipboard-write"

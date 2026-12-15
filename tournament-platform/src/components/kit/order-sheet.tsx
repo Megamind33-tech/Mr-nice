@@ -25,6 +25,18 @@ export function OrderSheet({ f, files, q = "", crest, actions }: { f: Full; file
             <span className="text-xs text-black/50">Panels at about 100 dpi for a full-size adult shirt. Grade them to each size in your cutting software.</span></dd>
         </dl>
       </div>}
+      {f.jersey && <div className="grid gap-4 sm:grid-cols-[minmax(0,14rem)_1fr]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {f.jersey.preview ? <img src={f.jersey.preview} alt="3D preview of the design" className="aspect-square w-full rounded-md border border-black/10 bg-white object-contain" /> : <div className="grid aspect-square place-items-center rounded-md border border-black/10 bg-white text-sm text-black/50">No preview</div>}
+        <dl className="grid content-start gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+          <dt className="text-black/55">Design</dt><dd>{f.designName}, Jersey Studio ({f.jersey.doc.cloth === "untucked" ? "untucked" : "tucked"} shirt)</dd>
+          <dt className="text-black/55">Colours</dt><dd className="flex flex-wrap gap-2">{[f.jersey.doc.KIT.primary, f.jersey.doc.DS.c2, f.jersey.doc.KIT.trim, f.jersey.doc.KIT.bottom].map((c, i) => <span key={i} className="inline-flex items-center gap-1 font-mono text-xs"><span className="size-3.5 rounded-sm border border-black/20" style={{ background: c }} />{c}</span>)}</dd>
+          {f.o.status === "draft" && f.o.designId && actions && <><dt className="text-black/55">Edit</dt><dd className="print:hidden"><a href={`/kit-studio?order=${f.o.id}&design=${f.o.designId}`} className="underline">Open in Jersey Studio</a></dd></>}
+          <dt className="text-black/55">Print files</dt><dd className="grid gap-2 print:hidden">
+            <a href={`${files}/sheet.csv${q}`} className="inline-flex items-center gap-1 underline" download><Download className="size-3.5" aria-hidden />Shirt list (CSV)</a>
+            <span className="text-xs text-black/50">The club exports the print panels for every player from the Jersey Studio and shares them with the printer.</span></dd>
+        </dl>
+      </div>}
       {f.design && <div className="grid gap-4 sm:grid-cols-[repeat(2,minmax(0,12rem))_1fr]">
         <Jersey design={f.design} side="front" crest={crest} label="Front" className="aspect-[400/440] rounded-md border border-black/10 bg-white" />
         <Jersey design={f.design} side="back" name={f.lines.find((l) => l.name)?.name ?? null} number={f.lines.find((l) => l.number !== null)?.number ?? null} label="Back" className="aspect-[400/440] rounded-md border border-black/10 bg-white" />

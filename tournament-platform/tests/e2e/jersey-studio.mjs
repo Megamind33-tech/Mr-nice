@@ -34,5 +34,23 @@ await p.click("#gs-rail button:nth-child(7)");
 const [d] = await Promise.all([p.waitForEvent("download", { timeout: 600000 }), p.click("#sq-exp")]);
 const buf = fs.readFileSync(await d.path());
 check("squad pack is a ZIP with each player's folder", buf.slice(0, 2).toString() === "PK" && buf.includes("09_MWANSA") && buf.includes("10_BANDA") && buf.includes("manifest.csv"));
+// Save to the club: the studio opened from GSN loads its design and the order's squad, and saves a design the server accepts.
+{
+  const { cleanJersey } = await import("../../src/lib/kit/jersey.ts");
+  const DID = "11111111-1111-4111-8111-111111111111", OID = "22222222-2222-4222-8222-222222222222";
+  const doc = { v: 1, cloth: "tucked", whole: true, KIT: { primary: "#115599", trim: "#ffffff", accent: "#ffffff", panel: "#0a3a66", bottom: "#115599", sock: "#115599", stripes: 0 }, DS: { layers: { body: [{ kind: "pat", id: "hoops", c: "second", sc: 1, op: 1, dx: 0, dy: 0, rot: 0, hide: false }], sleeve: [], shorts: [], socks: [] }, decals: [], sleeve: null, hideCrest: false, hideNum: false, c2: "#f5c400", guides: false, size: "M" }, images: {} };
+  let saved = null;
+  const p2 = await ctx.newPage(); const errs2 = []; p2.on("pageerror", (e) => errs2.push(String(e.message)));
+  const j = (b, st = 200) => ({ status: st, contentType: "application/json", body: JSON.stringify(b) });
+  await p2.route("**/api/kit/jersey/" + DID, (r) => { if (r.request().method() === "GET") return r.fulfill(j({ id: DID, name: "Home kit", doc })); saved = r.request().postDataJSON(); return r.fulfill(j({ id: DID, name: saved.name, attached: true })); });
+  await p2.route("**/api/kit/" + OID + "/lines.json", (r) => r.fulfill(j({ order: OID, designId: DID, lines: [{ name: "BANDA", number: 10, size: "L", quantity: 1 }, { name: "PHIRI", number: 7, size: "M", quantity: 2 }] })));
+  await p2.goto(`${B}/index.html?fresh=1&gsn=1&order=${OID}&design=${DID}`); await p2.waitForFunction("window.ready", null, { timeout: 180000 });
+  await p2.waitForFunction("window.__studio && window.__studio.state().DS.layers.body.length === 1 && window.__studio.state().DS.squad.length === 2", null, { timeout: 30000 });
+  check("a saved design and the order's squad load from the club account", await p2.evaluate(() => window.__studio.state().KIT.primary === "#115599"));
+  check("the Save button shows only inside GSN", await p2.locator("#gs-save").isVisible() && !(await p.locator("#gs-save").isVisible()));
+  await p2.click("#gs-save"); await p2.waitForFunction(() => /Saved to your club/.test(document.getElementById("gs-msg").textContent), null, { timeout: 15000 });
+  check("saving sends a design the server accepts, with the order and a preview", Boolean(saved) && saved.order === OID && cleanJersey(saved.doc).ok && /^data:image\/jpeg;base64,/.test(saved.preview) && saved.preview.length < 120000 && !("squad" in saved.doc.DS), saved ? String(saved.preview?.length) : "nothing sent");
+  check("no page errors on the GSN page", errs2.length === 0, errs2.join(" | ").slice(0, 200));
+}
 check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 200));
 await browser.close(); srv.close(); process.exit(failures ? 1 : 0);

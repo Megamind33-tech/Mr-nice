@@ -22,6 +22,7 @@ export default async function EditStudio({ params }: PageProps<"/dashboard/kit/s
   if (!ctx) redirect(`/login?next=/dashboard/kit/studio/${id}`);
   const d = await clubDesign(ctx.club.id, id);
   if (!d) notFound();
+  if (d.engine === "jersey") redirect(`/kit-studio?design=${d.id}`);
   if (d.engine !== "studio" || !d.studio) redirect(`/dashboard/kit/designs/${d.id}`);
   const s = d.studio as { sheet: object; garment: string; neck: Neck; trim: string };
   return (
