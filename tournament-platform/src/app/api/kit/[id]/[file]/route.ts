@@ -24,6 +24,10 @@ export async function GET(req: Request, { params }: RouteContext<"/api/kit/[id]/
     const rows = [["number", "name", "size", "quantity"], ...f.lines.map((l) => [l.number ?? "", l.name ?? "", l.size, l.quantity])];
     return new Response("﻿" + rows.map((r) => r.map(q).join(",")).join("\r\n"), { headers: head("text/csv; charset=utf-8", `${base}-shirts.csv`) });
   }
+  // The kit studio reads the order's squad from here: surname, shirt number, size and quantity only (no ids, birth dates or contact details).
+  if (file === "lines.json") {
+    return new Response(JSON.stringify({ order: f.o.id, lines: f.lines.map((l) => ({ name: l.name, number: l.number, size: l.size, quantity: l.quantity })) }), { headers: head("application/json; charset=utf-8", `${base}-lines.json`) });
+  }
   // Studio designs make their print files in the browser (see StudioPrintButton).
   if (!f.design) return new Response("This design's print files are made on the order page.", { status: 410 });
   const backName = (l: (typeof f.lines)[number], i: number) => `${base}-back-${String(i + 1).padStart(2, "0")}-${l.number ?? "x"}-${(l.name ?? "blank").replace(/[^A-Z0-9]+/g, "_")}-${l.size}.svg`;
