@@ -35,6 +35,25 @@ await p.click("#gs-rail button:nth-child(7)");
 const [d] = await Promise.all([p.waitForEvent("download", { timeout: 600000 }), p.click("#sq-exp")]);
 const buf = fs.readFileSync(await d.path());
 check("squad pack is a ZIP with each player's folder", buf.slice(0, 2).toString() === "PK" && buf.includes("09_MWANSA") && buf.includes("10_BANDA") && buf.includes("manifest.csv") && buf.includes("shared/front_6000ppm.png") && buf.includes("09_MWANSA/back_6000ppm.png"));
+// Every shirt shape loads with all its panels, and the Kit tab switches between them keeping the design.
+{
+  const shapes = ["tucked", "untucked", "tucked-crew", "untucked-crew", "tucked-long", "untucked-long", "tucked-crew-long", "untucked-crew-long"];
+  for (const k of shapes) {
+    const pp = await ctx.newPage(); const er = []; pp.on("pageerror", (e) => er.push(String(e.message)));
+    await pp.goto(`${B}/index.html?fresh=1&cloth=kits/kit-${k}.obj`); await pp.waitForFunction("window.ready", null, { timeout: 180000 });
+    check(`shape ${k} loads with its panels`, (await pp.evaluate(() => window.__studio.panels().length)) >= 14 && er.length === 0, er.join(" | ").slice(0, 120));
+    await pp.close();
+  }
+  const pk = await ctx.newPage(); await pk.goto(`${B}/index.html?fresh=1`); await pk.waitForFunction("window.ready", null, { timeout: 180000 });
+  await pk.evaluate(() => document.querySelector("#gs-body .gs-tile[aria-label^='Hoops']").click()); await pk.waitForTimeout(2500);
+  await pk.getByText("Kit", { exact: true }).last().click(); await pk.waitForTimeout(400);
+  await pk.getByRole("button", { name: "Crew neck", exact: true }).click(); await pk.waitForFunction(() => /kit-crew/.test(location.search) || /kit-tucked-crew/.test(decodeURIComponent(location.search)), null, { timeout: 30000 });
+  await pk.waitForFunction("window.ready && window.__studio", null, { timeout: 180000 });
+  await pk.getByText("Kit", { exact: true }).last().click(); await pk.waitForTimeout(400);
+  await pk.getByRole("button", { name: "Long sleeve", exact: true }).click(); await pk.waitForFunction(() => /kit-tucked-crew-long/.test(decodeURIComponent(location.search)), null, { timeout: 30000 });
+  await pk.waitForFunction("window.ready && window.__studio", null, { timeout: 180000 });
+  check("switching to crew neck and long sleeves keeps the design", await pk.evaluate(() => window.__studio.state().DS.layers.body.length === 1 && window.__studio.panels().length >= 14));
+}
 // Save to the club: the studio opened from GSN loads its design and the order's squad, and saves a design the server accepts.
 {
   const { cleanJersey } = await import("../../src/lib/kit/jersey.ts");

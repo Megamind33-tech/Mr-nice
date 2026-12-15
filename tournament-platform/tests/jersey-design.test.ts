@@ -8,6 +8,9 @@ test("a design is rebuilt field by field: bounds, roles, fonts and unknown keys"
   const r = cleanJersey(base());
   assert.ok(r.ok); if (!r.ok) return;
   assert.equal(r.value.cloth, "untucked");
+  assert.equal(r.value.neck, "v"); assert.equal(r.value.sleeves, "short");
+  const c = cleanJersey({ ...base(), neck: "crew", sleeves: "long" }); assert.ok(c.ok && c.value.neck === "crew" && c.value.sleeves === "long");
+  const bad = cleanJersey({ ...base(), neck: "../x", sleeves: 3 }); assert.ok(bad.ok && bad.value.neck === "v" && bad.value.sleeves === "short");
   assert.equal(r.value.KIT.primary, "#112233"); assert.equal(r.value.KIT.trim, "#b3202a".replace("#b3202a", "#ffffff")); assert.equal(r.value.KIT.stripes, 9);
   assert.equal((r.value.KIT as Record<string, unknown>).evil, undefined);
   assert.equal(r.value.DS.layers.body.length, 1);

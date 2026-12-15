@@ -48,3 +48,9 @@ Studio code: this repository's own, descended from the FashionCraft viewer (MIT,
 ## Run on the app (stage 3 check)
 
 `tests/e2e/jersey-order.mjs` runs the whole journey on a started app: a club saves a design in the studio, it shows on the Jerseys page, an order loads its squad, the club sends print files, and the printer downloads a 2.2 MB ZIP with their link (and is refused without it). Running it found a real bug, now fixed: the studio's defaults (kit, cloth, UI mode) were only set on an internal copy of the URL, so opened from the app with no parameters it loaded no garment and the pack held no panels. The defaults are now written to the URL, and both e2e scripts assert that the garment has its panels and the ZIP contains them.
+
+## Crew neck and long sleeve shapes (stage 4)
+
+- The studio now has eight pre-draped shirts: tucked or untucked, V-neck or crew neck, short or long sleeves (`kits/kit-<tucked|untucked>[-crew][-long].obj`). They share panel names, so every style, print, element, size, squad and export works on all of them. **Kit tab > Shirt shape** switches shape and keeps the design; a saved design remembers its shape (`neck`, `sleeves` in the design document, defaulting to V-neck and short for older designs).
+- How they were made: the same cloth-fit used for the original shirt, with two edits to the shirt pattern. Crew neck: the front neckline curve is shallower and rounder (control points about 10 cm down at 6% in from each neck end, instead of 17 cm at the centre). Long sleeve: each sleeve panel is 0.43 m longer below the armpit, straight to the cuff. The tucked and untucked shirts are separate fits (shirt over shorts, shirt tucked in); the shorts and socks are unchanged.
+- Known limits: the long sleeves hang a little wide and a few millimetres of seam gap remain (about 2 cm on some long-sleeve fits); the tucked crew-long fit is the loosest. Each shirt file is about 3 MB.
