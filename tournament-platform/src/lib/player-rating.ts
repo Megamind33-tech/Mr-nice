@@ -15,6 +15,8 @@ export type Metrics = {
   highIntensityM: number; accelerations: number; decelerations: number; powerWkg: number | null;
   passes: number; forwardPct: number | null; won: number; lost: number; lostOwnThird: number;
   shots: number; goals: number; keyPasses: number;
+  /** Goalkeepers only: shots the other side took and goals they scored while this keeper was on. Absent in older stored rows. */
+  faced?: number; conceded?: number;
 };
 export type Extracted = { track: number; team: number; goalkeeper: boolean; metrics: Metrics };
 
@@ -44,6 +46,7 @@ export function extractMetrics(doc: AnalysisDoc, dismissed: readonly string[] = 
         won: turnovers.filter((o) => o.won === n).length, lost: turnovers.filter((o) => o.by === n).length, lostOwnThird: turnovers.filter((o) => o.by === n && o.third === 0).length,
         shots: shots.length, goals: evs.filter((e) => e.kind === "goal" && e.by === n).length,
         keyPasses: evs.filter((e) => e.kind === "shot" && setUpPass(e, passes as never)?.by === n).length,
+        ...(tr.role === "goalkeeper" ? { faced: evs.filter((e) => e.kind === "shot" && e.team === 1 - team).length, conceded: evs.filter((e) => e.kind === "goal" && e.team === 1 - team).length } : {}),
       },
     });
   }
@@ -81,13 +84,37 @@ function z(value: number, peers: number[], bench: readonly [number, number]): { 
   return { z: clamp((value - bench[0]) / bench[1], -2.5, 2.5), basis: "benchmark" };
 }
 
+const isKeeper = (position: string | null) => { const p = (position ?? "").toLowerCase(); return p.includes("keeper") || p === "gk"; };
+
+/**
+ * Goalkeepers are judged on what a keeper is for, not on running: shots faced and goals let in, a clean sheet,
+ * winning the ball and not giving it away in their own third, and how they use it. Running is left out on purpose,
+ * because a keeper who covers little ground is usually doing the job well. It needs the ball to be tracked.
+ */
+function rateKeeper(m: Metrics, hasBall: boolean): Rated {
+  if (!hasBall) return { rating: null, reason: "A goalkeeper can only be rated when the ball is tracked in the video.", parts: [], basis: null };
+  const parts: Part[] = [], min = m.seconds / 60;
+  const add = (key: string, label: string, points: number, evidence: string) => { if (Math.abs(points) >= 0.05) parts.push({ key, label, points: Math.round(points * 100) / 100, evidence }); };
+  const faced = m.faced ?? 0, conceded = m.conceded ?? 0, saved = Math.max(0, faced - conceded);
+  if (m.faced !== undefined) {
+    add("saves", "Shot stopping", clamp(saved * 0.25, 0, 1.0), `${faced} shot${faced === 1 ? "" : "s"} faced, ${saved} kept out`);
+    add("conceded", "Goals let in", -clamp(conceded * 0.55, 0, 2.2), `${conceded} goal${conceded === 1 ? "" : "s"} conceded`);
+    if (conceded === 0 && m.seconds >= 1800) add("clean", "Clean sheet", 0.4, `No goal conceded in ${Math.round(min)} minutes`);
+  }
+  add("won", "Claiming and intercepting", clamp(m.won * 0.12, 0, 0.5), `${m.won} ball${m.won === 1 ? "" : "s"} won back`);
+  add("lost", "Giving the ball away", -clamp(m.lost * 0.08 + m.lostOwnThird * 0.2, 0, 1.0), `${m.lost} lost${m.lostOwnThird ? `, ${m.lostOwnThird} in its own third` : ""}`);
+  if (m.passes >= 5) add("distribution", "Distribution", (m.forwardPct !== null && m.forwardPct >= 40 ? 0.15 : 0) + clamp((m.passes / min) * 10 > 3 ? 0.1 : 0, 0, 0.1), `${m.passes} passes${m.forwardPct !== null ? `, ${m.forwardPct}% forward` : ""}`);
+  const total = 6 + parts.reduce((a, p) => a + p.points, 0);
+  return { rating: Math.round(clamp(total, 3, 9.9) * 10), reason: null, parts, basis: "benchmark" };
+}
+
 /**
  * A match rating from 3.0 to 9.9 for one player, from the analysis alone. It starts at 6.0 and every part adds or removes
  * points, so the result can always be explained. `peers` are the team's other outfield players in the same match.
  */
 export function rateMatch(m: Metrics, peers: Metrics[], position: string | null, hasBall = true): Rated {
-  if ((position ?? "").toLowerCase().includes("keeper") || (position ?? "").toLowerCase() === "gk") return { rating: null, reason: "Goalkeepers are not rated from running data.", parts: [], basis: null };
   if (m.seconds < MIN_SECONDS) return { rating: null, reason: "Seen for under five minutes, which is too little to rate.", parts: [], basis: null };
+  if (isKeeper(position)) return rateKeeper(m, hasBall);
   const w = WEIGHT[groupOf(position)], ok = peers.filter((p) => p.seconds >= MIN_SECONDS);
   const min = m.seconds / 60, parts: Part[] = [];
   let basis: "team" | "benchmark" = "benchmark";

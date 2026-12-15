@@ -50,7 +50,7 @@ export default async function SquadRatings() {
             </table>
           </div>
         )}
-        <p className="mt-4 text-xs text-white/45">Goalkeepers and players seen for under five minutes are not rated. Averages use only appearances of five minutes or more.</p>
+        <p className="mt-4 text-xs text-white/45">Goalkeepers are rated on shots faced, goals let in, clean sheets and use of the ball rather than running. Players seen for under five minutes are not rated, and a goalkeeper needs the ball tracked. Running averages use appearances of five minutes or more.</p>
       </main>
     </div>
   );

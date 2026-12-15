@@ -18,8 +18,17 @@ test("every rating can be explained: the parts add up to the rating", () => {
   assert.ok(Math.abs(r.rating! - Math.round(sum * 10)) <= 1);
   assert.ok(r.parts.every((p) => p.evidence.length > 3));
 });
-test("goalkeepers and short appearances are not rated, with the reason said", () => {
-  assert.equal(rateMatch(base, peers(), "Goalkeeper").rating, null);
+test("goalkeepers are rated on shot stopping, not running, and need the ball tracked", () => {
+  const good = rateMatch({ ...base, seconds: 5400, distanceM: 3000, faced: 7, conceded: 0, won: 2, lost: 0 }, peers(), "Goalkeeper");
+  const poor = rateMatch({ ...base, seconds: 5400, distanceM: 3000, faced: 7, conceded: 4, lost: 4, lostOwnThird: 2 }, peers(), "Goalkeeper");
+  assert.ok(good.rating! > 70 && poor.rating! < 55 && good.rating! > poor.rating!);
+  assert.deepEqual(good.parts.map((p) => p.key).sort(), ["clean", "distribution", "saves", "won"]);
+  assert.ok(!good.parts.some((p) => p.key === "work" || p.key === "speed"), "running does not count for a keeper");
+  const none = rateMatch({ ...base, faced: 3, conceded: 1 }, peers(), "Goalkeeper", false);
+  assert.equal(none.rating, null);
+  assert.match(none.reason!, /ball is tracked/);
+});
+test("short appearances are not rated, with the reason said", () => {
   const short = rateMatch({ ...base, seconds: 120 }, peers(), "Midfielder");
   assert.equal(short.rating, null);
   assert.match(short.reason!, /under five minutes/);
