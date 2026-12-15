@@ -56,6 +56,12 @@ export const clubs = pgTable("clubs", {
   domainVerified: boolean("domain_verified").notNull().default(false),
   /** An example club made by GSN to show what a club looks like. Labelled everywhere it appears and left out of live counts. */
   isExample: boolean("is_example").notNull().default(false),
+  /** club | academy | community | amateur | university | independent. A team can exist alone; parentClubId links it to a club later. */
+  kind: text("kind").notNull().default("club"),
+  parentClubId: uuid("parent_club_id").references((): AnyPgColumn => clubs.id, { onDelete: "set null" }),
+  /** Set by a GSN moderator after checking the team is real. Unverified teams cannot recruit under-18s. */
+  verifiedAt: timestamp("verified_at"),
+  verifiedBy: uuid("verified_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -2968,3 +2974,66 @@ export const analysisCoachRatings = pgTable("analysis_coach_ratings", {
   unique("analysis_coach_ratings_stat_user_unique").on(t.statId, t.userId),
   check("analysis_coach_ratings_range_chk", sql`${t.rating} between 10 and 100`),
 ]);
+
+/** A vacancy, trial, academy intake, talent-identification day or development programme a team publishes for players. */
+export const opportunities = pgTable("opportunities", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  kind: text("kind").notNull(), // vacancy | trial | academy | talent_id | development
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  /** Comma-separated positions wanted; empty means any. */
+  positions: text("positions").notNull().default(""),
+  ageMin: integer("age_min"),
+  ageMax: integer("age_max"),
+  gender: text("gender").notNull().default("mixed"), // men | women | mixed
+  level: text("level").notNull(), // community | amateur | academy | semi_pro | professional
+  city: text("city"),
+  country: text("country"),
+  /** The day of a trial or event. Null for an open vacancy. */
+  eventDate: date("event_date"),
+  deadline: date("deadline"),
+  requirements: text("requirements").notNull().default(""),
+  /** open | closed | filled | removed | flagged: flagged is held for a moderator and not shown. */
+  status: text("status").notNull().default("open"),
+  flagReason: text("flag_reason"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  index("opportunities_club_idx").on(t.clubId, t.status),
+  index("opportunities_status_idx").on(t.status, t.kind),
+  check("opportunities_kind_chk", sql`${t.kind} in ('vacancy','trial','academy','talent_id','development')`),
+  check("opportunities_status_chk", sql`${t.status} in ('open','closed','filled','removed','flagged')`),
+  check("opportunities_gender_chk", sql`${t.gender} in ('men','women','mixed')`),
+]);
+
+/** A player's interest or application for an opportunity, and how far it has got. One per player per opportunity. */
+export const opportunityApplications = pgTable("opportunity_applications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  opportunityId: uuid("opportunity_id").notNull().references(() => opportunities.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  /** interest | submitted | viewed | shortlisted | trial_invited | trial_confirmed | discussion | agreed | registered | declined | rejected | withdrawn */
+  status: text("status").notNull().default("submitted"),
+  message: text("message"),
+  /** Clips or analysed matches the player attached. */
+  attachments: jsonb("attachments"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  unique("opportunity_applications_unique").on(t.opportunityId, t.playerId),
+  index("opportunity_applications_player_idx").on(t.playerId, t.status),
+  index("opportunity_applications_opp_idx").on(t.opportunityId, t.status),
+]);
+
+/** The conversation between a player and the team about one application. Both sides can read it. */
+export const applicationMessages = pgTable("application_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  applicationId: uuid("application_id").notNull().references(() => opportunityApplications.id, { onDelete: "cascade" }),
+  senderUserId: uuid("sender_user_id").references(() => users.id, { onDelete: "set null" }),
+  side: text("side").notNull(), // player | team
+  body: text("body").notNull(),
+  /** A status change recorded in the thread, e.g. "trial_invited". Null for a plain message. */
+  statusChange: text("status_change"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("application_messages_app_idx").on(t.applicationId, t.createdAt), check("application_messages_side_chk", sql`${t.side} in ('player','team')`)]);

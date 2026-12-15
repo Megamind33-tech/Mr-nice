@@ -48,6 +48,7 @@ export default async function PlayerOverview() {
           </div>
         </div>
       </SceneHero>
+      <Link href="/player/find-team" className="mt-4 flex min-h-14 items-center justify-between gap-3 bg-[#c9f53b] px-5 py-3 text-base font-extrabold uppercase tracking-wide text-black hover:bg-[#b8e62a]"><span>Find your next team</span><span aria-hidden>&rarr;</span></Link>
       {needsGuardian && <p role="status" className="mt-4 border-l-4 border-black bg-[#c9f53b]/30 px-4 py-3 text-sm"><b>Waiting for your guardian.</b> We emailed {p.guardianName} to confirm your profile. Until they do, your profile is private and nobody can contact you.</p>}
       <div className="mt-4 border border-black/10 bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm font-semibold">Profile {completion.percent}% complete{p.publicCode ? <span className="ml-2 font-normal text-black/55">Your player ID: {p.publicCode}</span> : null}</p>

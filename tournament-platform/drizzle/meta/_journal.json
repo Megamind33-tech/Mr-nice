@@ -575,6 +575,13 @@
       "when": 1797600000019,
       "tag": "0081_player_first",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797600000020,
+      "tag": "0082_opportunities",
+      "breakpoints": true
     }
   ]
 }

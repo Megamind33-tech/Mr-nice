@@ -11,6 +11,11 @@ export async function playerNav(playerId: string): Promise<NavGroup[]> {
     .where(and(eq(S.experienceBookings.playerId, playerId), sql`${S.experienceBookings.status} in ('requested','paid')`));
   return [
     { items: [{ href: "/player", label: "Overview", icon: "dashboard", exact: true }] },
+    { label: "Find a team", items: [
+      { href: "/player/find-team", label: "Find a team", icon: "compass" },
+      { href: "/player/movement", label: "Player movement", icon: "transfer" },
+      { href: "/player/applications", label: "My applications", icon: "inbox" },
+    ] },
     { label: "My channel", items: [
       { href: "/player/profile", label: "My football profile", icon: "user" },
       { href: "/player/channel", label: "Channel and links", icon: "user" },
