@@ -720,7 +720,26 @@ function shotCam(id){const {b,sl}=bounds(),ct=b.getCenter(new T.Vector3()),sz=b.
   case 'back':return{az:Math.PI,el:.24,dist:.9,ty:top-.07,tx:ct.x};
   default:return{...full,az:0,el:MK.ghost?.04:.06}}}
 function goShot(id){MK.shot=id;const c=shotCam(id);az=c.az;el=c.el;dist=c.dist;ty=c.ty;tx=c.tx;dirty=1}
-function applyVis(){const on=MK.ghost;body.visible=MK.form&&!on;if(window.__footMesh)window.__footMesh.visible=MK.form&&!on;g.children.forEach(m=>{const dn=m.userData.dn;m.visible=dn?(!on||!/^(shorts|socks):/.test(dn)):!on});syncGround();dirty=1}
+// A shirt on its own hangs straight: take out the mannequin's waist and bust, keep the chest width down to the hem.
+function hungShape(on){const ms=[];g.traverse(o=>{if(o.isMesh&&o.userData.dn&&partOf(o.userData.dn)==='body')ms.push(o)});if(!ms.length)return;
+ for(const m of ms){const P=m.geometry.attributes.position;if(!m.userData.p0)m.userData.p0=P.array.slice()}
+ const sm=(a,b,v)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t)};
+ let yMax=-9,cx=0,zm=0,n=0;
+ for(const m of ms){const a=m.userData.p0;for(let i=0;i<a.length;i+=3){if(a[i+1]>yMax)yMax=a[i+1];cx+=a[i];zm+=a[i+2];n++}}cx/=n;zm/=n;
+ const BIN=.01,wb=new Map(),F=new Map(),Bk=new Map();
+ for(const m of ms){const a=m.userData.p0;for(let i=0;i<a.length;i+=3){const k=Math.round(a[i+1]/BIN),w=Math.abs(a[i]-cx),sk=k*2+(a[i]<cx?0:1);if(!(wb.get(sk)>=w))wb.set(sk,w);const mp=a[i+2]>zm?F:Bk,e=mp.get(k)||[0,0];e[0]+=a[i+2];e[1]++;mp.set(k,e)}}
+ const rf=[0,0];for(const [sk,w] of wb){const y=(sk>>1)*BIN;if(y<yMax-.22&&y>yMax-.30&&w>rf[sk&1])rf[sk&1]=w}const wRef=(rf[0]+rf[1])/2;
+ const smo=mp=>{const o=new Map();for(const k of mp.keys()){let s=0,c=0;for(let d=-6;d<=6;d++){const e=mp.get(k+d);if(e){s+=e[0]/e[1];c++}}o.set(k,s/c)}return o};
+ const Fs=smo(F),Bs=smo(Bk),kr=Math.round((yMax-.42)/BIN),fr=Fs.get(kr)??[...Fs.values()][0],br=Bs.get(kr)??[...Bs.values()][0];
+ for(const m of ms){const P=m.geometry.attributes.position,a=m.userData.p0;
+  for(let i=0;i<P.count;i++){let x=a[i*3],y=a[i*3+1],z=a[i*3+2];
+   if(on){const k=Math.round(y/BIN),w=wb.get(k*2+(x<cx?0:1))||1,tx=sm(yMax-.2,yMax-.5,y),tz=sm(yMax-.24,yMax-.36,y),f=sm(-.04,.04,z-zm);
+    const dF=(Fs.get(k)??fr)-fr,dB=(Bs.get(k)??br)-br;
+    x=cx+(x-cx)*(1+(wRef*.97/w-1)*tx);z=z-tz*(f*dF+(1-f)*dB)}
+   P.setXYZ(i,x,y,z)}
+  P.needsUpdate=true;m.geometry.computeVertexNormals();m.geometry.computeBoundingSphere();m.geometry.computeBoundingBox()}
+ dirty=1}
+function applyVis(){const on=MK.ghost;hungShape(on&&!MK.hanger?true:on);body.visible=MK.form&&!on;if(window.__footMesh)window.__footMesh.visible=MK.form&&!on;g.children.forEach(m=>{const dn=m.userData.dn;m.visible=dn?(!on||!/^(shorts|socks):/.test(dn)):!on});syncGround();dirty=1}
 function setGhost(on){MK.ghost=on;applyVis()}
 function setForm(on){MK.form=on;applyVis();vh()}
 function setView3(v){MK.view=v;MK.ghost=v==='shirt';MK.form=v==='mannequin';applyScene();applyVis();goShot(MK.shot);vh()}

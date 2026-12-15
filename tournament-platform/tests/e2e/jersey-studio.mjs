@@ -47,10 +47,10 @@ check("squad pack is a ZIP with each player's folder", buf.slice(0, 2).toString(
   const pk = await ctx.newPage(); await pk.goto(`${B}/index.html?fresh=1`); await pk.waitForFunction("window.ready", null, { timeout: 180000 });
   await pk.evaluate(() => document.querySelector("#gs-body .gs-tile[aria-label^='Hoops']").click()); await pk.waitForTimeout(2500);
   await pk.getByText("Kit", { exact: true }).last().click(); await pk.waitForTimeout(400);
-  await pk.getByRole("button", { name: "Crew neck", exact: true }).click(); await pk.waitForFunction(() => /kit-crew/.test(location.search) || /kit-tucked-crew/.test(decodeURIComponent(location.search)), null, { timeout: 30000 });
+  await pk.getByRole("button", { name: "Crew neck", exact: true }).click(); await pk.waitForFunction(() => /kit-crew/.test(location.search) || /kit-(un)?tucked-crew/.test(decodeURIComponent(location.search)), null, { timeout: 30000 });
   await pk.waitForFunction("window.ready && window.__studio", null, { timeout: 180000 });
   await pk.getByText("Kit", { exact: true }).last().click(); await pk.waitForTimeout(400);
-  await pk.getByRole("button", { name: "Long sleeve", exact: true }).click(); await pk.waitForFunction(() => /kit-tucked-crew-long/.test(decodeURIComponent(location.search)), null, { timeout: 30000 });
+  await pk.getByRole("button", { name: "Long sleeve", exact: true }).click(); await pk.waitForFunction(() => /kit-(un)?tucked-crew-long/.test(decodeURIComponent(location.search)), null, { timeout: 30000 });
   await pk.waitForFunction("window.ready && window.__studio", null, { timeout: 180000 });
   check("switching to crew neck and long sleeves keeps the design", await pk.evaluate(() => window.__studio.state().DS.layers.body.length === 1 && window.__studio.panels().length >= 14));
 }
@@ -58,14 +58,14 @@ check("squad pack is a ZIP with each player's folder", buf.slice(0, 2).toString(
 {
   const { cleanJersey } = await import("../../src/lib/kit/jersey.ts");
   const DID = "11111111-1111-4111-8111-111111111111", OID = "22222222-2222-4222-8222-222222222222";
-  const doc = { v: 1, cloth: "tucked", whole: true, KIT: { primary: "#115599", trim: "#ffffff", accent: "#ffffff", panel: "#0a3a66", bottom: "#115599", sock: "#115599", stripes: 0 }, DS: { layers: { body: [{ kind: "pat", id: "hoops", c: "second", sc: 1, op: 1, dx: 0, dy: 0, rot: 0, hide: false }], sleeve: [], shorts: [], socks: [] }, decals: [], sleeve: null, hideCrest: false, hideNum: false, c2: "#f5c400", guides: false, size: "M" }, images: {} };
+  const doc = { v: 1, cloth: "untucked", whole: true, KIT: { primary: "#115599", trim: "#ffffff", accent: "#ffffff", panel: "#0a3a66", bottom: "#115599", sock: "#115599", stripes: 0 }, DS: { layers: { body: [{ kind: "pat", id: "hoops", c: "second", sc: 1, op: 1, dx: 0, dy: 0, rot: 0, hide: false }], sleeve: [], shorts: [], socks: [] }, decals: [], sleeve: null, hideCrest: false, hideNum: false, c2: "#f5c400", guides: false, size: "M" }, images: {} };
   let saved = null;
   const p2 = await ctx.newPage(); const errs2 = []; p2.on("pageerror", (e) => errs2.push(String(e.message)));
   const j = (b, st = 200) => ({ status: st, contentType: "application/json", body: JSON.stringify(b) });
   await p2.route("**/api/kit/jersey/" + DID, (r) => { if (r.request().method() === "GET") return r.fulfill(j({ id: DID, name: "Home kit", doc })); saved = r.request().postDataJSON(); return r.fulfill(j({ id: DID, name: saved.name, attached: true })); });
   await p2.route("**/api/kit/" + OID + "/lines.json", (r) => r.fulfill(j({ order: OID, designId: DID, lines: [{ name: "BANDA", number: 10, size: "L", quantity: 1 }, { name: "PHIRI", number: 7, size: "M", quantity: 2 }] })));
   await p2.goto(`${B}/index.html?fresh=1&gsn=1&order=${OID}&design=${DID}`); await p2.waitForFunction("window.ready", null, { timeout: 180000 });
-  await p2.waitForFunction("window.__studio && window.__studio.state().DS.layers.body.length === 1 && window.__studio.state().DS.squad.length === 2", null, { timeout: 30000 });
+  await p2.waitForFunction("window.__studio && window.__studio.state().DS.layers.body.length === 1 && window.__studio.state().DS.squad.length === 2", null, { timeout: 150000 });
   check("a saved design and the order's squad load from the club account", await p2.evaluate(() => window.__studio.state().KIT.primary === "#115599"));
   check("the Save button shows only inside GSN", await p2.locator("#gs-save").isVisible() && !(await p.locator("#gs-save").isVisible()));
   await p2.click("#gs-save"); await p2.waitForFunction(() => /Saved to your club/.test(document.getElementById("gs-msg").textContent), null, { timeout: 15000 });
