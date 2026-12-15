@@ -145,6 +145,7 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
   const cm = countEvents(kept, own), co = countEvents(kept, 1 - own);
   if (!ins) return null;
   const assists = (tm: number) => kept.filter((e) => e.kind === "goal" && e.team === tm && setUpPass(e, ins.passes)).length;
+  const keyPasses = (tm: number) => kept.filter((e) => e.team === tm && setUpPass(e, ins.passes)).length;
   const me = ins.teams[own], op = ins.teams[1 - own];
   const tabs: [Tab, string, typeof BarChart3][] = [["dashboard", "Dashboard", BarChart3], ["insights", "Read of the game", Lightbulb], ["moments", "Goals & set pieces", Flag], ["players", "Player reports", UserRound], ["board", "Tag board", Tag]];
   const pct = (a: TeamRead, v: number) => (a.passes ? (v / a.passes) * 100 : null);
@@ -176,6 +177,7 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
               <span className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wider">Them{op.formation && <b className="text-white/55"> · {op.formation}</b>}<i className="size-2.5" style={{ background: TEAM_COLOR[1 - own] }} /></span></div>
             <Bar name="Goals" a={cm.goals} b={co.goals} />
             <Bar name="Assists" a={assists(own)} b={assists(1 - own)} />
+            <Bar name="Key passes (before a shot)" a={keyPasses(own)} b={keyPasses(1 - own)} />
             <Bar name="Shots (incl. goals)" a={cm.shots + cm.goals} b={co.shots + co.goals} />
             <Bar name="Corners" a={cm.corners} b={co.corners} />
             {([["Throw-ins", "throwIns"], ["Goal kicks", "goalKicks"], ["Free kicks", "freeKicks"], ["Penalties", "penalties"], ["Kick-offs", "kickOffs"]] as const).filter(([, k]) => cm[k] + co[k] > 0).map(([n, k]) => <Bar key={k} name={n} a={cm[k]} b={co[k]} better="none" />)}
