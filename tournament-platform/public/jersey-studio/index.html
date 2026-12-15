@@ -348,9 +348,19 @@ function buildCollar(g, style){
   const pos=[],uv=[];let len=0;const L=[0];for(let i=1;i<=N;i++){len+=ring[i%N].distanceTo(ring[i-1]);L.push(len)}
   const mk=(p,up,inw)=>{const d=new T.Vector3(C.x-p.x,0,C.z-p.z).normalize();return p.clone().add(new T.Vector3(0,up,0)).addScaledVector(d,inw)};
   if(style==='polo'||style==='flat')return buildFold();
-  for(let i=0;i<=N;i++){const p=ring[i%N];
-    const rows=[[mk(p,-0.013,-0.004),0],[mk(p,H,LEAN-0.002),1],[mk(p,H,LEAN+TH),1],[mk(p,-0.013,TH-0.004),0]];
-    rows.forEach(([v,t],k)=>{pos.push(v.x,v.y,v.z);uv.push(L[i]*22,k<2?t:1-t)});}
+  // The band lies ON the cloth, like a rib binding on a real shirt: it follows the neckline outwards along the surface
+  // (front: down the chest, sides: along the shoulder, back: up the back of the neck) instead of standing up like a ring.
+  const TO=[],NN=[];{const V=[];for(const n of ['front','back','sleeve-left','sleeve-right']){const o=parts[n];if(!o)continue;const P=o.geometry.attributes.position;for(let i=0;i<P.count;i++){const y=P.getY(i);if(y>1.25&&y<1.6)V.push(P.getX(i),y,P.getZ(i))}}
+    const up=new T.Vector3(0,1,0);
+    for(let i=0;i<N;i++){const p=ring[i],tan=ring[(i+1)%N].clone().sub(ring[(i+N-1)%N]).normalize(),rh=new T.Vector3(p.x-C.x,0,p.z-C.z).normalize();
+      const acc=new T.Vector3();let c=0;for(let k=0;k<V.length;k+=3){const dx=V[k]-p.x,dy=V[k+1]-p.y,dz=V[k+2]-p.z,d2=dx*dx+dy*dy+dz*dz;if(d2>0.0022||d2<2e-5)continue;if(dx*rh.x+dz*rh.z<0.006)continue;acc.x+=dx;acc.y+=dy;acc.z+=dz;c++}
+      let to=c?acc.multiplyScalar(1/c):rh.clone().addScaledVector(up,-0.6);to.addScaledVector(tan,-to.dot(tan)).normalize();TO.push(to)}
+    for(let pass=0;pass<3;pass++){const t2=TO.map((v,i)=>{const a=new T.Vector3();for(let d=-4;d<=4;d++)a.add(TO[(i+d+N)%N]);return a.normalize()});t2.forEach((v,i)=>TO[i]=v)}
+    for(let i=0;i<N;i++){const p=ring[i],tan=ring[(i+1)%N].clone().sub(ring[(i+N-1)%N]).normalize(),rh=new T.Vector3(p.x-C.x,0,p.z-C.z).normalize();let n=new T.Vector3().crossVectors(tan,TO[i]).normalize();if(n.dot(rh.addScaledVector(up,.8))<0)n.negate();NN.push(n)}}
+  const at=(i,o,h)=>ring[i%N].clone().addScaledVector(TO[i%N],o).addScaledVector(NN[i%N],h);
+  for(let i=0;i<=N;i++){
+    const rows=[[at(i,-0.005,0.0065),1],[at(i,0.030,0.0028),0],[at(i,0.030,0.0),0],[at(i,-0.005,0.0030),1]];
+    rows.forEach(([v,t])=>{pos.push(v.x,v.y,v.z);uv.push(L[i]*22,t)});}
   const groups=[[],[],[],[]];
   for(let i=0;i<N;i++){const a=i*4,b=(i+1)*4;for(let k=0;k<4;k++){const k2=(k+1)%4;groups[k].push(a+k,b+k,b+k2, a+k,b+k2,a+k2)}}
   const idx=[];const gr=[];groups.forEach((g,k)=>{gr.push([idx.length,g.length,k]);idx.push(...g)});
@@ -367,13 +377,13 @@ function buildCollar(g, style){
   const tapeM=new T.MeshPhysicalMaterial({map:tapeT,roughness:.95,side:T.DoubleSide});
   const m=new T.Mesh(geo,[trimM,trimM,tapeM,trimM]);
   // topstitch: a thin dashed line on the shirt just below the binding and one along its top edge
-  const stitch=(upv,inw)=>{const sp=[],su=[],si=[];for(let i=0;i<=N;i++){const p=ring[i%N];const a=mk(p,upv,inw),b=mk(p,upv,inw-0.0014);sp.push(a.x,a.y,a.z,b.x,b.y,b.z);su.push(L[i]*60,0,L[i]*60,1)}
+  const stitch=(o,h)=>{const sp=[],su=[],si=[];for(let i=0;i<=N;i++){const a=at(i,o,h),b=at(i,o+0.0014,h);sp.push(a.x,a.y,a.z,b.x,b.y,b.z);su.push(L[i]*60,0,L[i]*60,1)}
     for(let i=0;i<N;i++){const a=i*2,b=(i+1)*2;si.push(a,b,b+1,a,b+1,a+1)}
     const g2=new T.BufferGeometry();g2.setAttribute('position',new T.Float32BufferAttribute(sp,3));g2.setAttribute('uv',new T.Float32BufferAttribute(su,2));g2.setIndex(si);g2.computeVertexNormals();
     const dc=document.createElement('canvas');dc.width=64;dc.height=8;const dx=dc.getContext('2d');dx.fillStyle='rgba(0,0,0,0)';dx.clearRect(0,0,64,8);dx.fillStyle='#d8d4c8';dx.fillRect(0,0,40,8);
     const dt=new T.CanvasTexture(dc);dt.wrapS=dt.wrapT=T.RepeatWrapping;dt.colorSpace=T.SRGBColorSpace;
     return new T.Mesh(g2,new T.MeshStandardMaterial({map:dt,transparent:true,alphaTest:.3,roughness:.9,side:T.DoubleSide}))};
-  m.add(stitch(-0.012,-0.002));m.add(stitch(H-0.001,LEAN-0.0015));
+  m.add(stitch(0.0262,0.0036));
   m.castShadow=m.receiveShadow=true;return m}
 
 const col=buildCollar(g,new URLSearchParams(location.search).get('collar')||'rib');if(col)s.add(col);
@@ -540,13 +550,19 @@ function thumb3d(el,key,mut,bk){const k=thKey(key),c=th3.get(k);const x=el.getCo
  thQ.push({el,k:k+(bk?'|b':''),mut,bk});if(!thRun){thRun=true;requestAnimationFrame(thStep)}}
 function thStep(){if(!thQ.length){thFinish();return}const it=thQ.shift();const c0=th3.get(it.k);
  if(c0){it.el.getContext('2d').drawImage(c0,0,0,it.el.width,it.el.height)}
- else{if(!thSave){thSave={K:{...KIT},D:{...DS},size:r.getSize(new T.Vector2()),pr:r.getPixelRatio()};r.setPixelRatio(1);r.setSize(256,256,false)}
-  const K0={...KIT},D0={...DS};it.mut();it.K0=K0;it.D0=D0;window.PPMX=520;window.SHOWSEL=false;
-  g.traverse(o=>{if(o.isMesh&&o.userData.dn){const old=o.material.map,t=design(o.userData.dn,o.geometry);o.traverse(m=>{if(m.isMesh&&m.material&&m.material.map===old)m.material.map=t});if(old)old.dispose()}});
+ else{
+  // Everything for one thumbnail happens in this single task and is put back before it ends, so the browser never shows
+  // the small intermediate canvas, the other style's textures or the other style's colours on the real kit.
+  const size=r.getSize(new T.Vector2()),pr=r.getPixelRatio();r.setPixelRatio(1);r.setSize(256,256,false);
+  const K0={...KIT},D0={...DS};it.mut();window.PPMX=520;window.SHOWSEL=false;
+  const swaps=[],news=[];
+  g.traverse(o=>{if(o.isMesh&&o.userData.dn){const old=o.material.map,t=design(o.userData.dn,o.geometry);news.push(t);o.traverse(m=>{if(m.isMesh&&m.material&&m.material.map===old){swaps.push([m,old]);m.material.map=t}})}});
   cam1.aspect=1;cam1.updateProjectionMatrix();cam1.position.set(tx,1.1,tz+(it.bk?-2.1:2.1));cam1.lookAt(tx,1.1,tz);r.render(s,cam1);
-  const cc=document.createElement('canvas');cc.width=cc.height=256;cc.getContext('2d').drawImage(r.domElement,0,0,256,256);th3.set(it.k,cc);it.el.getContext('2d').drawImage(cc,0,0,it.el.width,it.el.height);Object.assign(KIT,it.K0);Object.assign(DS,it.D0)}
+  const cc=document.createElement('canvas');cc.width=cc.height=256;cc.getContext('2d').drawImage(r.domElement,0,0,256,256);th3.set(it.k,cc);it.el.getContext('2d').drawImage(cc,0,0,it.el.width,it.el.height);
+  swaps.forEach(([m,old])=>{m.material.map=old});news.forEach(t=>t.dispose());Object.assign(KIT,K0);Object.assign(DS,D0);
+  window.PPMX=3000;window.SHOWSEL=true;r.setPixelRatio(pr);r.setSize(size.x,size.y,false);place();r.render(s,cam0)}
  requestAnimationFrame(thStep)}
-function thFinish(){if(thSave){r.setPixelRatio(thSave.pr);r.setSize(thSave.size.x,thSave.size.y,false);thSave=null;window.PPMX=3000;window.SHOWSEL=true;doRedesign();dirty=1}thRun=false}
+function thFinish(){thSave=null;thRun=false;dirty=1}
 const imgOf=src=>{const i=new Image();i.onload=()=>refreshTiles();i.src=src;return i};
 const patTile=(id,label)=>tile({t:'pattern',id},label,cv2=>{if(id==='solid'){const x=cv2.getContext('2d');x.fillStyle=KIT.primary;x.fillRect(0,0,128,128);return}thumb3d(cv2,'pat:'+id,()=>{KIT.stripes=0;const L=()=>[{kind:'pat',id,c:'second',sc:1,op:1}];DS.layers={body:L(),sleeve:L(),shorts:L(),socks:[]};DS.sleeve=null})});
 const printTile=(id)=>{const p=PRINTS[id];if(!p.th){p.th=imgOf(p.thumb)}return tile({t:'print',id},p.name,cv2=>{const x=cv2.getContext('2d');x.fillStyle='#222';x.fillRect(0,0,128,128);if(p.th.complete&&p.th.naturalWidth)x.drawImage(p.th,0,0,128,128)})};
