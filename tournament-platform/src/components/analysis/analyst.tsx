@@ -173,6 +173,7 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
             <Bar name="Goals" a={cm.goals} b={co.goals} />
             <Bar name="Shots (incl. goals)" a={cm.shots + cm.goals} b={co.shots + co.goals} />
             <Bar name="Corners" a={cm.corners} b={co.corners} />
+            {([["Throw-ins", "throwIns"], ["Goal kicks", "goalKicks"], ["Free kicks", "freeKicks"], ["Penalties", "penalties"]] as const).filter(([, k]) => cm[k] + co[k] > 0).map(([n, k]) => <Bar key={k} name={n} a={cm[k]} b={co[k]} better="none" />)}
             <Bar name="Possession %" a={me.possession === null ? null : me.possession * 100} b={op.possession === null ? null : op.possession * 100} />
             <Bar name="Passes" a={me.passes} b={op.passes} />
             <Bar name="Forward passes %" a={pct(me, me.forward)} b={pct(op, op.forward)} />
