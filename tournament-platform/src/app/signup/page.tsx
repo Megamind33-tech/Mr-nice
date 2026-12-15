@@ -17,7 +17,7 @@ export default function SignupPage({ searchParams }: PageProps<"/signup">) {
           <h1 className="mk-h text-6xl md:text-7xl">Follow the game</h1>
           <p className="mt-5 text-lg text-black/70">For fans and players. Free, no card needed.</p>
           <ul className="mt-8 space-y-3">
-            {["Like and share clips", "Follow players and clubs", "Players: claim your profile and run your own channel"].map((x) => (
+            {["Like and share clips", "Follow players and clubs", "Players: create your football profile, no club needed"].map((x) => (
               <li key={x} className="flex gap-3"><Check className="mt-1 size-5 shrink-0 text-black" />{x}</li>
             ))}
           </ul>

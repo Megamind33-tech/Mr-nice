@@ -50,7 +50,7 @@ See the ledger at the bottom of this file, updated as each phase lands.
 | Phase | State |
 |---|---|
 | 1 Audit | Done (this file) |
-| 2 Independent registration and dashboard | not started |
+| 2 Independent registration and dashboard | **Done** for registration, profile edit, guardian confirmation, player ID, profile completion. Tested in a real browser at 390 px (adult with no club, under-18 with guardian). The studio navigation is only partly reshaped: the Career items (Player Movement, Find a Team, Opportunities, My Applications, Connections) arrive with their phases |
 | 3 Player Movement Centre | not started |
 | 4 Team recruitment and opportunities | not started |
 | 5 Portfolio and intelligence | not started |

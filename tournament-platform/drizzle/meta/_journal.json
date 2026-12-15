@@ -568,6 +568,13 @@
       "when": 1797600000018,
       "tag": "0080_analysis_ops",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1797600000019,
+      "tag": "0081_player_first",
+      "breakpoints": true
     }
   ]
 }

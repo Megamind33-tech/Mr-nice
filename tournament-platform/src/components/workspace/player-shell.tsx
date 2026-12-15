@@ -12,7 +12,8 @@ export async function playerNav(playerId: string): Promise<NavGroup[]> {
   return [
     { items: [{ href: "/player", label: "Overview", icon: "dashboard", exact: true }] },
     { label: "My channel", items: [
-      { href: "/player/channel", label: "Profile and links", icon: "user" },
+      { href: "/player/profile", label: "My football profile", icon: "user" },
+      { href: "/player/channel", label: "Channel and links", icon: "user" },
       { href: "/player/clips", label: "Clips and stats", icon: "video" },
       { href: "/player/fans", label: "Fans", icon: "heart" },
       { href: "/player/data", label: "My game data", icon: "report" },

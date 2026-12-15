@@ -91,6 +91,41 @@ export const players = pgTable("players", {
   analysisPublic: boolean("analysis_public").notNull().default(true),
   /** When the player or guardian accepted the written data-use statement at claim time. */
   dataTermsAt: timestamp("data_terms_at"),
+  /** Short public player ID ("GSN-7K3Q9M") for the share link and the football CV. Unique. */
+  publicCode: text("public_code").unique(),
+  /** Created by the player themselves, with no club invite. */
+  selfRegistered: boolean("self_registered").notNull().default(false),
+  /** men | women | other: only where it matters for competition eligibility. */
+  gender: text("gender"),
+  nationality: text("nationality"),
+  locationCity: text("location_city"),
+  locationCountry: text("location_country"),
+  /** Comma-separated alternative positions. */
+  altPositions: text("alt_positions"),
+  preferredFoot: text("preferred_foot"), // left | right | both
+  heightCm: integer("height_cm"),
+  /** unattached | community | academy | amateur | semi_pro | professional: what the player is today. */
+  playingStatus: text("playing_status"),
+  /** community | amateur | semi_pro | professional | academy: the level they play or want to play at. */
+  playingLevel: text("playing_level"),
+  /** A team the player says they play for. Self-declared, shown as unverified. */
+  currentTeamName: text("current_team_name"),
+  /** [{ name, from, to }]: self-declared career history. */
+  previousTeams: jsonb("previous_teams"),
+  experienceYears: integer("experience_years"),
+  achievements: text("achievements"),
+  aspirations: text("aspirations"),
+  /** { inApp, email }: how recruiters may contact the player. Never includes a phone or address. */
+  contactPrefs: jsonb("contact_prefs"),
+  /** looking | trials | transfer | higher_level | free_agent | academy | unavailable */
+  availability: text("availability").notNull().default("unavailable"),
+  /** public | verified | private: who can see the availability. */
+  availabilityVisibility: text("availability_visibility").notNull().default("private"),
+  /** Under-18s registered without a club: the guardian, who must confirm by link before anything is public. */
+  guardianName: text("guardian_name"),
+  guardianEmail: text("guardian_email"),
+  guardianTokenHash: text("guardian_token_hash"),
+  guardianConfirmedAt: timestamp("guardian_confirmed_at"),
   /**
    * Identity document (0054). Only a keyed hash (HMAC-SHA256 of country + the number, letters and digits only) and the
    * last 4 characters are kept, never the number itself. One player per document: the unique index stops duplicates.
