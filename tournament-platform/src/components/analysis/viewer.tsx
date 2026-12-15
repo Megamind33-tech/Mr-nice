@@ -369,7 +369,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
   const all = useMemo(() => (doc ? readGame(doc, 0, Infinity, dismissed) : null), [doc, dismissed]);
   const found = useMemo(() => (doc ? detectEvents(doc).filter((e) => !dismissed.includes(e.id)) : []), [doc, dismissed]);
   const moments = useMemo(() => found.filter((e) => e.kind === "shot" || e.kind === "goal"), [found]);
-  const keyPasses = useMemo(() => (all ? found.filter((e) => e.kind === "shot").flatMap((e) => { const p = setUpPass(e, all.passes); return p ? [{ id: e.id, t: p.t, team: p.team, goal: found.some((g) => g.kind === "goal" && g.t === e.t && g.team === e.team) }] : []; }) : []), [found, all]);
+  const keyPasses = useMemo(() => (all ? found.filter((e) => e.kind === "shot").flatMap((e) => { const p = setUpPass(e, all.passes); return p ? [{ id: e.id, t: p.t, shotT: e.t, team: p.team, goal: found.some((g) => g.kind === "goal" && g.t === e.t && g.team === e.team) }] : []; }) : []), [found, all]);
   const setPieces = useMemo(() => found.filter((e) => e.kind !== "shot" && e.kind !== "goal"), [found]);
   const tagCounts = useMemo(() => tags.reduce<Record<string, number>>((m, g) => { m[g.label] = (m[g.label] ?? 0) + 1; return m; }, {}), [tags]);
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 2500); };
@@ -394,6 +394,16 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     const copied = await navigator.clipboard.writeText(url).then(() => true, () => false);
     say(copied ? "Link copied. It is also in Clips." : "Link made. Copy it from Clips.");
   }, [job.id]);
+  /** Saves every key pass and assist as a clip, skipping ones already in Clips. */
+  const saveKeyPasses = useCallback(async (list: { t: number; shotT: number; goal: boolean; note: string }[]) => {
+    let n = 0;
+    for (const k of list) {
+      const label = k.goal ? "Assist" : "Key pass", start = Math.max(0, k.t - 3);
+      if (tags.some((g) => g.label === label && Math.abs(g.startSec - start) < 0.5)) continue;
+      if (await addClip(label, k.t - 3, k.shotT + 5, k.note)) n++;
+    }
+    say(n ? `${n} clip${n === 1 ? "" : "s"} added to Clips` : "They are all in Clips already");
+  }, [addClip, tags]);
   const seekLoop = useCallback((a: number, b: number) => { setLoop({ a, b }); seek(a); void videoRef.current?.play(); }, [seek]);
   const clipsFrom = useCallback(async (label: string, at: number[], note: string) => {
     let n = 0; for (const t of at) if (await addClip(label, t - 3, t + 7, note)) n++;
@@ -602,6 +612,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
               )}
               {tab === "clips" && (
                 <div className="space-y-3">
+                  {keyPasses.length > 0 && <button type="button" className={`${ghost} w-full !text-[#c9f53b]`} onClick={() => saveKeyPasses(keyPasses.map((k) => ({ t: k.t, shotT: k.shotT, goal: k.goal, note: "The pass that set up a shot." })))}>Add all key passes ({keyPasses.length}) to Clips</button>}
                   <div className="space-y-2.5 rounded-none bg-white/[.04] p-3 ring-1 ring-white/[.07]">
                     <div className="flex flex-wrap gap-1.5">{TAG_PRESETS.map((p) => <button key={p} type="button" onClick={() => setForm((f) => ({ ...f, label: p }))} aria-pressed={form.label === p} className="rounded-[2px] px-3 py-1 text-xs font-semibold text-white/75 ring-1 ring-white/15 transition hover:bg-white/10 aria-pressed:bg-[#c9f53b] aria-pressed:text-black aria-pressed:ring-[#c9f53b]">{p}</button>)}</div>
                     <input className="h-10 w-full rounded-[2px] border !bg-[#10141b] !text-white !border-white/15 px-3 text-sm text-white placeholder:text-white/35" placeholder="Label" value={form.label} maxLength={60} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />

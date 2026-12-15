@@ -25,7 +25,8 @@ export const BOARD: TagBoardItem[] = [
   { label: "Set piece", key: "9", color: "#14b8a6", ours: true },
   { label: "Opp chance", key: "0", color: "#fb923c", ours: false },
 ];
-export const colourOfTag = (labelText: string) => BOARD.find((b) => b.label.toLowerCase() === labelText.toLowerCase())?.color ?? "#38bdf8";
+const EXTRA: Record<string, string> = { "key pass": "#e879f9", assist: "#c9f53b" };
+export const colourOfTag = (labelText: string) => BOARD.find((b) => b.label.toLowerCase() === labelText.toLowerCase())?.color ?? EXTRA[labelText.toLowerCase()] ?? "#38bdf8";
 
 function Bar({ name, a, b, fmt = (v: number) => String(Math.round(v)), better = "high" }: { name: string; a: number | null; b: number | null; fmt?: (v: number) => string; better?: "high" | "low" | "none" }) {
   const av = a ?? 0, bv = b ?? 0, tot = av + bv || 1;
