@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Check, Copy, X } from "lucide-react";
-import { setHalftime } from "@/app/actions/analysis";
+import { Check, Copy, Link2, X } from "lucide-react";
+import { setHalftime, shareReport, unshareReport } from "@/app/actions/analysis";
 import { fmtClock } from "@/lib/analysis";
 import { TEAM_COLOR, type AnalysisDoc } from "@/lib/analysis-lenses";
 import { buildReport, fullTimePoints, talkingPoints, type HalfStats } from "@/lib/analysis-report";
@@ -16,9 +16,11 @@ function Row({ label, a, b, fmt = (x: number) => String(x) }: { label: string; a
 }
 
 /** The halftime report: what happened, in plain words, with a script a coach can read out or send. */
-export function HalftimeReport({ dismissed, jobId, doc, own, name, split: initial, now, onSplit, onClose }: { dismissed: string[]; jobId: string; doc: AnalysisDoc; own: number; name: (id: number) => string; split: number | null; now: number; onSplit: (s: number | null) => void; onClose: () => void }) {
+export function HalftimeReport({ reportToken, dismissed, jobId, doc, own, name, split: initial, now, onSplit, onClose }: { reportToken: string | null; dismissed: string[]; jobId: string; doc: AnalysisDoc; own: number; name: (id: number) => string; split: number | null; now: number; onSplit: (s: number | null) => void; onClose: () => void }) {
   const [split, setSplit] = useState<number | null>(initial);
   const [copied, setCopied] = useState(false);
+  const [token, setToken] = useState<string | null>(reportToken);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [view, setView] = useState<"half" | "full">("half");
   const report = useMemo(() => buildReport(doc, split, dismissed), [doc, split, dismissed]);
   const full = view === "full" && !!report?.whole;
@@ -40,6 +42,14 @@ export function HalftimeReport({ dismissed, jobId, doc, own, name, split: initia
   );
   const script = `${full ? "Full-time report" : "Halftime talk"}${split || full ? "" : " (so far)"}\n` + points.map((p) => `• ${p}`).join("\n");
   async function copy() { try { await navigator.clipboard.writeText(script); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ } }
+  async function makeLink() {
+    const r = await shareReport(jobId);
+    if (!r.ok || !r.token) return;
+    setToken(r.token);
+    await navigator.clipboard.writeText(`${location.origin}/report/${r.token}`).catch(() => {});
+    setLinkCopied(true); setTimeout(() => setLinkCopied(false), 2500);
+  }
+  async function stopLink() { setToken(null); await unshareReport(jobId); }
   async function mark(sec: number | null) { setSplit(sec); onSplit(sec); await setHalftime(jobId, sec); }
   const mine = report.players.filter((p) => p.team === own);
   const credit = (id: number) => report.credits.find((c) => c.id === id);
@@ -61,7 +71,9 @@ export function HalftimeReport({ dismissed, jobId, doc, own, name, split: initia
 
         <div className={`${card} !bg-[#c9f53b]/[.07] p-4`}>
           <div className="flex flex-wrap items-center justify-between gap-2"><p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[.16em] text-[#c9f53b]">What to tell the team</p>
-            <button type="button" className={btn} onClick={copy}>{copied ? <Check className="size-4" /> : <Copy className="size-4" />}{copied ? "Copied" : "Copy to send or read out"}</button></div>
+            <button type="button" className={btn} onClick={copy}>{copied ? <Check className="size-4" /> : <Copy className="size-4" />}{copied ? "Copied" : "Copy to send or read out"}</button>
+            <button type="button" className={btn} onClick={makeLink}>{linkCopied ? <Check className="size-4" /> : <Link2 className="size-4" />}{linkCopied ? "Link copied" : token ? "Copy report link" : "Make a link to share"}</button>
+            {token && <button type="button" className={btn} onClick={stopLink}>Stop sharing</button>}</div>
           <ul className="mt-2 space-y-2 text-[16px] leading-snug">{points.length ? points.map((p, i) => <li key={i} className="flex gap-2.5"><span className="mt-[9px] size-1.5 shrink-0  bg-[#c9f53b]" /><span>{p}</span></li>) : <li className="text-white/60">Not enough of the match has been measured yet.</li>}</ul>
         </div>
 

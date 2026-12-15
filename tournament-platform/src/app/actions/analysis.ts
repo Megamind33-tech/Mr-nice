@@ -7,7 +7,7 @@ import { requireSeat } from "@/lib/guard";
 import { checkCalibration, tagSchema } from "@/lib/analysis";
 import { z } from "zod";
 import { drawingsSchema } from "@/lib/analysis-draw";
-import { getJob, removeJobFiles } from "@/lib/analysis-data";
+import { getJob, publicNames, removeJobFiles } from "@/lib/analysis-data";
 
 const J = schema.analysisJobs;
 type Result = { ok: true } | { ok: false; error: string };
@@ -94,12 +94,12 @@ export async function deleteJob(jobId: string): Promise<Result> {
 }
 
 /** Makes (or returns) the public player link for one clip. The link shows that clip only. */
-export async function shareTag(jobId: string, tagId: string, forPlayer?: string): Promise<Result & { token?: string }> {
+export async function shareTag(jobId: string, tagId: string, forTrack?: number): Promise<Result & { token?: string }> {
   if (!(await mine(jobId))) return fail("Video not found.");
   const db = await getDb(), T = schema.analysisTags;
   const [tag] = await db.select().from(T).where(and(eq(T.id, tagId), eq(T.jobId, jobId)));
   if (!tag) return fail("Clip not found.");
-  const name = cleanName(forPlayer);
+  const name = await playerFor(jobId, forTrack);
   if (tag.shareToken) { if (name) await db.update(T).set({ forPlayer: name }).where(eq(T.id, tagId)); return { ok: true, token: tag.shareToken }; }
   const token = randomBytes(18).toString("base64url");
   await db.update(T).set({ shareToken: token, forPlayer: name }).where(eq(T.id, tagId));
@@ -116,7 +116,7 @@ export async function unshareTag(jobId: string, tagId: string): Promise<Result> 
 }
 
 /** Makes one player link that plays several of a video's clips in a row. Returns the token. */
-export async function sharePlaylist(jobId: string, tagIds: unknown, forPlayer?: string): Promise<Result & { token?: string }> {
+export async function sharePlaylist(jobId: string, tagIds: unknown, forTrack?: number): Promise<Result & { token?: string }> {
   if (!(await mine(jobId))) return fail("Video not found.");
   const ids = z.array(z.string().uuid()).min(1).max(50).safeParse(tagIds);
   if (!ids.success) return fail("Pick between 1 and 50 clips.");
@@ -124,7 +124,7 @@ export async function sharePlaylist(jobId: string, tagIds: unknown, forPlayer?: 
   const own = await db.select({ id: T.id }).from(T).where(and(eq(T.jobId, jobId), inArray(T.id, ids.data)));
   if (own.length !== new Set(ids.data).size) return fail("Some clips were not found.");
   const token = randomBytes(18).toString("base64url");
-  await db.update(T).set({ playlistToken: token, forPlayer: cleanName(forPlayer) }).where(and(eq(T.jobId, jobId), inArray(T.id, ids.data)));
+  await db.update(T).set({ playlistToken: token, forPlayer: await playerFor(jobId, forTrack) }).where(and(eq(T.jobId, jobId), inArray(T.id, ids.data)));
   revalidatePath(`/dashboard/analysis/${jobId}`);
   return { ok: true, token };
 }
@@ -147,8 +147,14 @@ export async function setHalftime(jobId: string, sec: number | null): Promise<Re
   return { ok: true };
 }
 
-/** A player name for a link page: trimmed and short, or null. */
-const cleanName = (n?: string) => (n?.replace(/\s+/g, " ").trim().slice(0, 80) || null);
+/** The name to show on a public link for a tracked figure, or null. Applies the same rule as every public page: no hidden players, no under-18s without guardian consent. */
+async function playerFor(jobId: string, trackId?: number): Promise<string | null> {
+  if (trackId === undefined || !Number.isInteger(trackId)) return null;
+  const [job] = await (await getDb()).select().from(J).where(eq(J.id, jobId));
+  if (!job) return null;
+  const name = (await publicNames(job))(trackId);
+  return name === "A player" ? null : name;
+}
 const idsSchema = z.array(z.string().max(40)).max(500);
 
 /** Saves which detected moments the coach removed with "Not right". The whole list is replaced. */
@@ -166,5 +172,26 @@ export async function saveDrawings(jobId: string, drawings: unknown): Promise<Re
   const d = drawingsSchema.safeParse(drawings);
   if (!d.success) return fail("Those drawings could not be saved.");
   await (await getDb()).update(J).set({ drawings: d.data, updatedAt: new Date() }).where(eq(J.id, jobId));
+  return { ok: true };
+}
+
+/** Makes (or returns) the public link to the full-time report for this video. */
+export async function shareReport(jobId: string): Promise<Result & { token?: string }> {
+  if (!(await mine(jobId))) return fail("Video not found.");
+  const db = await getDb();
+  const [job] = await db.select().from(J).where(eq(J.id, jobId));
+  if (!job) return fail("Video not found.");
+  if (job.reportToken) return { ok: true, token: job.reportToken };
+  const token = randomBytes(18).toString("base64url");
+  await db.update(J).set({ reportToken: token }).where(eq(J.id, jobId));
+  revalidatePath(`/dashboard/analysis/${jobId}`);
+  return { ok: true, token };
+}
+
+/** Stops the public report link. */
+export async function unshareReport(jobId: string): Promise<Result> {
+  if (!(await mine(jobId))) return fail("Video not found.");
+  await (await getDb()).update(J).set({ reportToken: null }).where(eq(J.id, jobId));
+  revalidatePath(`/dashboard/analysis/${jobId}`);
   return { ok: true };
 }

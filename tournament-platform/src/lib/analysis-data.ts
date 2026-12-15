@@ -99,3 +99,38 @@ export async function getSharedPlaylist(token: string) {
   const rows = await db.select({ tag: schema.analysisTags, job: J }).from(schema.analysisTags).innerJoin(J, eq(J.id, schema.analysisTags.jobId)).where(eq(schema.analysisTags.playlistToken, token)).orderBy(schema.analysisTags.startSec);
   return rows.length ? { job: rows[0].job, tags: rows.map((r) => r.tag) } : null;
 }
+
+/** The video behind a public report token. Null for an unknown token. */
+export async function getSharedReport(token: string) {
+  if (!/^[\w-]{20,40}$/.test(token)) return null;
+  const [job] = await (await getDb()).select().from(J).where(eq(J.reportToken, token));
+  return job ?? null;
+}
+
+/** The worker's result for a job, read from storage. Null when there is none or it cannot be read. */
+export async function readAnalysisDoc(job: typeof J.$inferSelect): Promise<unknown | null> {
+  const key = job.analysisKey ?? job.trackingKey;
+  if (!key) return null;
+  const opened = await storage.open(key);
+  if (!opened) return null;
+  const chunks: Buffer[] = [];
+  for await (const c of opened.stream) chunks.push(Buffer.from(c));
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return null; }
+}
+
+/**
+ * Names for a public page. A tracked figure gets the linked squad player's name only when that player may appear
+ * publicly: not hidden, and 18 or over or with guardian consent. Everyone else is just their shirt number or "A player".
+ */
+export async function publicNames(job: typeof J.$inferSelect): Promise<(trackId: number) => string> {
+  const { getSquad } = await import("@/lib/data");
+  const { ageOn } = await import("@/lib/slug");
+  const squad = await getSquad(job.clubId);
+  const mapping = (job.mapping as Record<string, string> | null) ?? {};
+  return (trackId) => {
+    const p = squad.find((s) => s.id === mapping[String(trackId)]);
+    if (!p) return "A player";
+    if (!p.hidden && (ageOn(p.dateOfBirth) >= 18 || p.guardianConsent)) return p.name;
+    return p.shirtNumber ? `Player ${p.shirtNumber}` : "A player";
+  };
+}

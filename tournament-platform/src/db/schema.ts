@@ -2808,6 +2808,8 @@ export const analysisJobs = pgTable("analysis_jobs", {
   /** Drawings on the video (arrows, rings, zones...): a JSON list, see lib/analysis-draw.ts. */
   drawings: jsonb("drawings"),
   dismissedEvents: jsonb("dismissed_events"),
+  /** Unguessable token for a public page showing the full-time report. Null means not shared. */
+  reportToken: text("report_token").unique(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [index("analysis_jobs_club_idx").on(t.clubId, t.createdAt)]);

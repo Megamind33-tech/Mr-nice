@@ -12,7 +12,7 @@ const cols = async (t: string) => (await pg.query<{ column_name: string }>(`sele
 
 test("analysis jobs keep drawings, halftime and removed moments", async () => {
   const c = await cols("analysis_jobs");
-  for (const n of ["drawings", "halftime_sec", "dismissed_events"]) assert.ok(c.includes(n), n);
+  for (const n of ["drawings", "halftime_sec", "dismissed_events", "report_token"]) assert.ok(c.includes(n), n);
 });
 test("analysis clips keep a single-clip token and a playlist token", async () => {
   const c = await cols("analysis_tags");

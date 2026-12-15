@@ -16,7 +16,7 @@ import { drawPitch } from "./pitch-draw";
 
 type Tag = { id: string; startSec: number; endSec: number; label: string; note: string; trackId: number | null; shareToken: string | null; playlistToken?: string | null };
 type Squad = { id: string; name: string; shirt: number | null };
-type Job = { id: string; title: string; ownTeam: number | null; halftimeSec: number | null; drawings: Draw[]; dismissedEvents: string[]; mapping: Record<string, string>; calibration: { keyframes: { frame: number; points: { v: number; x: number; y: number }[] }[] } | null; status: string };
+type Job = { id: string; title: string; ownTeam: number | null; halftimeSec: number | null; drawings: Draw[]; dismissedEvents: string[]; reportToken?: string | null; mapping: Record<string, string>; calibration: { keyframes: { frame: number; points: { v: number; x: number; y: number }[] }[] } | null; status: string };
 
 const LENSES: { id: string; label: string; icon: LucideIcon; metres: boolean; hint: string }[] = [
   { id: "players", label: "Players", icon: Users, metres: false, hint: "A ring under every player, in team colours" },
@@ -383,11 +383,11 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     if (await addClip(item.label, at - lead, at + lead, "")) say(`${item.label} saved at ${fmtClock(at)}`);
   }, [addClip, lead]);
   /** Saves a clip and makes its player link in one go, then copies the link. */
-  const shareClip = useCallback(async (label: string, a: number, b: number, note: string, forPlayer?: string) => {
+  const shareClip = useCallback(async (label: string, a: number, b: number, note: string, forTrack?: number) => {
     const start = Math.max(0, a);
     const res = await addTag(job.id, { startSec: start, endSec: b, label: label.slice(0, 60), note, trackId: null });
     if (!res.ok || !res.id) { say("Could not save the clip"); return; }
-    const sh = await shareTag(job.id, res.id, forPlayer);
+    const sh = await shareTag(job.id, res.id, forTrack);
     if (!sh.ok || !sh.token) { say("Could not make the link"); return; }
     setTags((l) => [...l, { id: res.id!, startSec: start, endSec: b, label: label.slice(0, 60), note, trackId: null, shareToken: sh.token! }].sort((x, y) => x.startSec - y.startSec));
     const url = `${location.origin}/clip/${sh.token}`;
@@ -405,7 +405,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     say(n ? `${n} clip${n === 1 ? "" : "s"} added to Clips` : "They are all in Clips already");
   }, [addClip, tags]);
   /** Saves a player's clips (reusing any already saved) and makes one link that plays them in a row. */
-  const sharePlayerClips = useCallback(async (items: { label: string; a: number; b: number; note: string }[], forPlayer?: string) => {
+  const sharePlayerClips = useCallback(async (items: { label: string; a: number; b: number; note: string }[], forTrack?: number) => {
     const ids: string[] = [], made: Tag[] = [];
     for (const it of items) {
       const start = Math.max(0, it.a), have = tags.find((g) => g.label === it.label && Math.abs(g.startSec - start) < 0.5);
@@ -414,7 +414,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
       if (!res.ok || !res.id) { say("Could not save the clips"); return; }
       ids.push(res.id); made.push({ id: res.id, startSec: start, endSec: it.b, label: it.label, note: it.note, trackId: null, shareToken: null });
     }
-    const pl = await sharePlaylist(job.id, ids, forPlayer);
+    const pl = await sharePlaylist(job.id, ids, forTrack);
     if (!pl.ok || !pl.token) { say("Could not make the link"); return; }
     const token = pl.token;
     setTags((l) => [...l, ...made].map((g) => (ids.includes(g.id) ? { ...g, playlistToken: token } : g)).sort((x, y) => x.startSec - y.startSec));
@@ -679,7 +679,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
         </>
       )}
       {toast && <div role="status" className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 bg-[#c9f53b] px-4 py-2 text-sm font-bold text-black shadow-xl">{toast}</div>}
-      {report && doc && <HalftimeReport dismissed={dismissed} jobId={job.id} doc={doc} own={ownTeam} name={nameOf} split={half} now={t} onSplit={setHalf} onClose={() => setReport(false)} />}
+      {report && doc && <HalftimeReport reportToken={job.reportToken ?? null} dismissed={dismissed} jobId={job.id} doc={doc} own={ownTeam} name={nameOf} split={half} now={t} onSplit={setHalf} onClose={() => setReport(false)} />}
       {calibrating && doc && <Calibrate jobId={job.id} getVideo={getVideo} fps={doc.video.fps} size={{ width: doc.video.width, height: doc.video.height }} initial={job.calibration?.keyframes ?? []} onClose={() => setCalibrating(false)} />}
     </div>
     </div>
