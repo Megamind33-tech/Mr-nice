@@ -121,16 +121,15 @@ function PlayerHeat({ heat, colour }: { heat: number[][]; colour: string }) {
 }
 
 type Tab = "dashboard" | "insights" | "moments" | "players" | "board";
-export function AnalystPanel({ doc, own, period, name, mapped, nameOf, onSeek, onClip, onTag, tagCounts, lead, setLead }: {
-  doc: AnalysisDoc; own: number; period: [number, number]; name: (id: number) => string; mapped: (id: number) => boolean; nameOf: (id: number) => string;
+export function AnalystPanel({ dismissed, onDismiss, doc, own, period, name, mapped, nameOf, onSeek, onClip, onTag, tagCounts, lead, setLead }: {
+  dismissed: string[]; onDismiss: (id: string) => void; doc: AnalysisDoc; own: number; period: [number, number]; name: (id: number) => string; mapped: (id: number) => boolean; nameOf: (id: number) => string;
   onSeek: (a: number, b: number) => void; onClip: (label: string, at: number[], note: string) => void; onTag: (item: TagBoardItem) => void; tagCounts: Record<string, number>; lead: number; setLead: (n: number) => void;
 }) {
   const [tab, setTab] = useState<Tab>("dashboard");
   const [mode, setMode] = useState<"passes" | "forward" | "balls">("passes");
   const [pid, setPid] = useState<number | null>(null);
-  const [dismissed, setDismissed] = useState<string[]>([]);
   const events = useMemo(() => detectEvents(doc, period[0], period[1]), [doc, period]);
-  const ins = useMemo(() => readGame(doc, period[0], period[1]), [doc, period]);
+  const ins = useMemo(() => readGame(doc, period[0], period[1], dismissed), [doc, period, dismissed]);
   const total = (doc.frames.at(-1)?.t ?? 0) + 1;
   useEffect(() => {
     if (tab !== "board") return;
@@ -223,7 +222,7 @@ export function AnalystPanel({ doc, own, period, name, mapped, nameOf, onSeek, o
               <span className="min-w-0 flex-1 text-sm text-white/70">{e.note}<span className="ml-2 text-[11px] text-white/40">{Math.round(e.confidence * 100)}% sure</span></span>
               <button type="button" className={ghost} onClick={() => onSeek(e.t - 4, e.t + 8)}>Watch</button>
               <button type="button" className={`${ghost} text-[#c9f53b]`} onClick={() => onClip(EVENT_LABEL[e.kind], [e.t], e.note)}><Scissors className="size-3.5" />Save clip</button>
-              <button type="button" className={ghost} onClick={() => setDismissed((d) => [...d, e.id])} aria-label={`Remove ${EVENT_LABEL[e.kind]} at ${fmtClock(e.t)}`}>Not right</button></li>))}</ul>
+              <button type="button" className={ghost} onClick={() => onDismiss(e.id)} aria-label={`Remove ${EVENT_LABEL[e.kind]} at ${fmtClock(e.t)}`}>Not right</button></li>))}</ul>
           {!events.filter((e) => !dismissed.includes(e.id)).length && <p className="mt-3 text-sm text-white/55">Nothing found in this part of the video. The ball needs to be visible for shots and set pieces to be found.</p>}
         </div>
       )}

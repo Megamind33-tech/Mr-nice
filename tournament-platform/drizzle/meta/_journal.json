@@ -484,6 +484,13 @@
       "when": 1797600000006,
       "tag": "0068_analysis_drawings",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797600000007,
+      "tag": "0069_analysis_dismissed_events",
+      "breakpoints": true
     }
   ]
 }

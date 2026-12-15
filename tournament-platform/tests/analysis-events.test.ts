@@ -50,3 +50,11 @@ test("a goal shows up in the read of the game for both sides", async () => {
   assert.ok(r.findings.some((f) => f.team === 0 && f.kind === "strength" && /Scored/.test(f.title)));
   assert.ok(r.findings.some((f) => f.team === 1 && f.kind === "weakness" && /Conceded/.test(f.title)));
 });
+
+test("a removed goal drops out of the read of the game", async () => {
+  const { readGame } = await import("../src/lib/analysis-insights.ts");
+  const doc = build([[60, 35], [80, 35], [105, 35], [119.5, 35], [119.5, 35], [119.5, 35]]);
+  const ids = detectEvents(doc).map((e) => e.id);
+  const r = readGame(doc, 0, Infinity, ids);
+  assert.ok(r && !r.findings.some((f) => /Scored|Conceded/.test(f.title)));
+});

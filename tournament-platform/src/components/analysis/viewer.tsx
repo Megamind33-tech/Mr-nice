@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ClipboardList, PenTool, Download, Share2, Flame, Gauge, Hexagon, LayoutGrid, Lock, Pause, Play, Repeat2, Route, Scan, Tag, Target, Users, Zap, type LucideIcon } from "lucide-react";
-import { addTag, deleteTag, mapTrack, saveDrawings, setOwnTeam, shareTag, unshareTag } from "@/app/actions/analysis";
+import { addTag, deleteTag, mapTrack, saveDismissedEvents, saveDrawings, setOwnTeam, shareTag, unshareTag } from "@/app/actions/analysis";
 import { TAG_PRESETS, frameAt, fmtClock } from "@/lib/analysis";
 import { NEUTRAL, TEAM_COLOR, attackDirection, controlGrid, pressers, speedColor, teamShape, trail, type AnalysisDoc } from "@/lib/analysis-lenses";
 import { Calibrate } from "./calibrate";
@@ -16,7 +16,7 @@ import { drawPitch } from "./pitch-draw";
 
 type Tag = { id: string; startSec: number; endSec: number; label: string; note: string; trackId: number | null; shareToken: string | null };
 type Squad = { id: string; name: string; shirt: number | null };
-type Job = { id: string; title: string; ownTeam: number | null; halftimeSec: number | null; drawings: Draw[]; mapping: Record<string, string>; calibration: { keyframes: { frame: number; points: { v: number; x: number; y: number }[] }[] } | null; status: string };
+type Job = { id: string; title: string; ownTeam: number | null; halftimeSec: number | null; drawings: Draw[]; dismissedEvents: string[]; mapping: Record<string, string>; calibration: { keyframes: { frame: number; points: { v: number; x: number; y: number }[] }[] } | null; status: string };
 
 const LENSES: { id: string; label: string; icon: LucideIcon; metres: boolean; hint: string }[] = [
   { id: "players", label: "Players", icon: Users, metres: false, hint: "A ring under every player, in team colours" },
@@ -76,6 +76,8 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
   const [tags, setTags] = useState(initialTags);
   const [calibrating, setCalibrating] = useState(false);
   const [drawings, setDrawings] = useState<Draw[]>(job.drawings ?? []);
+  const [dismissed, setDismissed] = useState<string[]>(job.dismissedEvents ?? []);
+  const dismiss = useCallback((id: string) => { if (dismissed.includes(id)) return; const n = [...dismissed, id]; setDismissed(n); void saveDismissedEvents(job.id, n); }, [dismissed, job.id]);
   const [drawMode, setDrawMode] = useState(false);
   const [tool, setTool] = useState<Tool>("arrow");
   const [color, setColor] = useState<string>(COLORS[0]);
@@ -363,8 +365,8 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     setExp(null); if (wasLoop) setLoop(wasLoop);
   }
   const range: [number, number] = period === "first" && half ? [0, half] : period === "second" && half ? [half, Infinity] : [0, Infinity];
-  const all = useMemo(() => (doc ? readGame(doc) : null), [doc]);
-  const moments = useMemo(() => (doc ? detectEvents(doc).filter((e) => e.kind === "shot" || e.kind === "goal") : []), [doc]);
+  const all = useMemo(() => (doc ? readGame(doc, 0, Infinity, dismissed) : null), [doc, dismissed]);
+  const moments = useMemo(() => (doc ? detectEvents(doc).filter((e) => !dismissed.includes(e.id) && (e.kind === "shot" || e.kind === "goal")) : []), [doc, dismissed]);
   const tagCounts = useMemo(() => tags.reduce<Record<string, number>>((m, g) => { m[g.label] = (m[g.label] ?? 0) + 1; return m; }, {}), [tags]);
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 2500); };
   const addClip = useCallback(async (label: string, a: number, b: number, note: string) => {
@@ -622,7 +624,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
             {([["all", "Whole match"], ["first", "1st half"], ["second", "2nd half"]] as const).map(([k, text]) => <button key={k} type="button" aria-pressed={period === k} disabled={k !== "all" && !half} onClick={() => setPeriod(k)} className={`h-8 rounded-[2px] px-3 text-[12px] font-bold uppercase tracking-wider transition disabled:opacity-35 ${period === k ? "bg-[#c9f53b] text-black" : "border border-white/15 bg-white/[.06] text-white/85 hover:bg-white/15"}`}>{text}</button>)}
             {!half && <span className="text-[12px] text-white/40">Mark where the second half starts (Halftime button) to compare halves.</span>}
           </div>
-          <AnalystPanel doc={doc} own={ownTeam} period={range} name={nameOf} mapped={mapped} nameOf={nameOf} onSeek={seekLoop} onClip={clipsFrom} onTag={quickTag} tagCounts={tagCounts} lead={lead} setLead={setLead} />
+          <AnalystPanel dismissed={dismissed} onDismiss={dismiss} doc={doc} own={ownTeam} period={range} name={nameOf} mapped={mapped} nameOf={nameOf} onSeek={seekLoop} onClip={clipsFrom} onTag={quickTag} tagCounts={tagCounts} lead={lead} setLead={setLead} />
         </>
       )}
       {toast && <div role="status" className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 bg-[#c9f53b] px-4 py-2 text-sm font-bold text-black shadow-xl">{toast}</div>}

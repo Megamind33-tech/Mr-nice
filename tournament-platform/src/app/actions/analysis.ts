@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { requireSeat } from "@/lib/guard";
 import { checkCalibration, tagSchema } from "@/lib/analysis";
+import { z } from "zod";
 import { drawingsSchema } from "@/lib/analysis-draw";
 import { getJob, removeJobFiles } from "@/lib/analysis-data";
 
@@ -119,6 +120,17 @@ export async function setHalftime(jobId: string, sec: number | null): Promise<Re
   if (sec !== null && (!Number.isFinite(sec) || sec < 0 || sec > 36000)) return fail("That time is not valid.");
   await (await getDb()).update(J).set({ halftimeSec: sec, updatedAt: new Date() }).where(eq(J.id, jobId));
   revalidatePath(`/dashboard/analysis/${jobId}`);
+  return { ok: true };
+}
+
+const idsSchema = z.array(z.string().max(40)).max(500);
+
+/** Saves which detected moments the coach removed with "Not right". The whole list is replaced. */
+export async function saveDismissedEvents(jobId: string, ids: unknown): Promise<Result> {
+  if (!(await mine(jobId))) return fail("Video not found.");
+  const d = idsSchema.safeParse(ids);
+  if (!d.success) return fail("That could not be saved.");
+  await (await getDb()).update(J).set({ dismissedEvents: d.data, updatedAt: new Date() }).where(eq(J.id, jobId));
   return { ok: true };
 }
 

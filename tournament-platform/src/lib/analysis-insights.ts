@@ -54,7 +54,7 @@ export function formationOf(xr: number[]): string | null {
   return shape.every((n) => n >= 1) ? shape.join("-") : null;
 }
 
-export function readGame(doc: AnalysisDoc, from = 0, to = Infinity): Insights | null {
+export function readGame(doc: AnalysisDoc, from = 0, to = Infinity, dismissed: readonly string[] = []): Insights | null {
   const pitch = doc.pitch;
   if (!pitch) return null;
   const L = pitch.length, W = pitch.width;
@@ -156,7 +156,7 @@ export function readGame(doc: AnalysisDoc, from = 0, to = Infinity): Insights | 
 
   const momentum = [...terr.entries()].sort((a, b) => a[0] - b[0]).map(([w, [a, b]]) => ({ t: w * 60, v: a + b > 0 ? clamp((a - b) / (a + b), -1, 1) : 0 }));
   const result: Insights = { range: [from, to], teams, passes, turnovers, counters, momentum, findings: [], measured: hold[0] + hold[1] > 5 };
-  result.findings = [...findingsFor(result, 0, doc), ...findingsFor(result, 1, doc)];
+  result.findings = [...findingsFor(result, 0, doc, dismissed), ...findingsFor(result, 1, doc, dismissed)];
   return result;
 }
 
@@ -164,7 +164,7 @@ const pc = (x: number) => Math.round(x * 100);
 const spread = (ts: number[]) => [...ts].sort((a, b) => a - b).slice(0, 4);
 
 /** The strengths and weaknesses of one team, with the moments that show them. */
-export function findingsFor(r: Insights, tm: number, doc: AnalysisDoc): Finding[] {
+export function findingsFor(r: Insights, tm: number, doc: AnalysisDoc, dismissed: readonly string[] = []): Finding[] {
   const me = r.teams[tm], op = r.teams[1 - tm], out: Finding[] = [];
   const add = (kind: Finding["kind"], title: string, detail: string, evidence: number[] = []) => out.push({ team: tm, kind, title, detail, evidence: spread(evidence) });
   const lostOwn = r.turnovers.filter((o) => o.loser === tm && o.third === 0).map((o) => o.t);
@@ -205,7 +205,7 @@ export function findingsFor(r: Insights, tm: number, doc: AnalysisDoc): Finding[
     else if (ratio <= 0.8) add("weakness", "Lower work rate at speed", `${me.highIntensityKm.toFixed(2)} km at high speed against the opponent's ${op.highIntensityKm.toFixed(2)} km.`);
   }
   // Shots, goals and corners are candidates the coach checks, so the wording says "looks like" rather than stating them as fact.
-  const evs = detectEvents(doc, r.range[0], r.range[1]);
+  const evs = detectEvents(doc, r.range[0], r.range[1]).filter((e) => !dismissed.includes(e.id));
   const mine = countEvents(evs, tm), theirs = countEvents(evs, 1 - tm);
   const myShots = mine.shots + mine.goals, theirShots = theirs.shots + theirs.goals;
   const times = (team: number, kinds: string[]) => evs.filter((e) => e.team === team && kinds.includes(e.kind)).map((e) => e.t);
