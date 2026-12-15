@@ -382,6 +382,18 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     const at = videoRef.current?.currentTime ?? 0;
     if (await addClip(item.label, at - lead, at + lead, "")) say(`${item.label} saved at ${fmtClock(at)}`);
   }, [addClip, lead]);
+  /** Saves a clip and makes its player link in one go, then copies the link. */
+  const shareClip = useCallback(async (label: string, a: number, b: number, note: string) => {
+    const start = Math.max(0, a);
+    const res = await addTag(job.id, { startSec: start, endSec: b, label: label.slice(0, 60), note, trackId: null });
+    if (!res.ok || !res.id) { say("Could not save the clip"); return; }
+    const sh = await shareTag(job.id, res.id);
+    if (!sh.ok || !sh.token) { say("Could not make the link"); return; }
+    setTags((l) => [...l, { id: res.id!, startSec: start, endSec: b, label: label.slice(0, 60), note, trackId: null, shareToken: sh.token! }].sort((x, y) => x.startSec - y.startSec));
+    const url = `${location.origin}/clip/${sh.token}`;
+    const copied = await navigator.clipboard.writeText(url).then(() => true, () => false);
+    say(copied ? "Link copied. It is also in Clips." : "Link made. Copy it from Clips.");
+  }, [job.id]);
   const seekLoop = useCallback((a: number, b: number) => { setLoop({ a, b }); seek(a); void videoRef.current?.play(); }, [seek]);
   const clipsFrom = useCallback(async (label: string, at: number[], note: string) => {
     let n = 0; for (const t of at) if (await addClip(label, t - 3, t + 7, note)) n++;
@@ -630,7 +642,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
             {([["all", "Whole match"], ["first", "1st half"], ["second", "2nd half"]] as const).map(([k, text]) => <button key={k} type="button" aria-pressed={period === k} disabled={k !== "all" && !half} onClick={() => setPeriod(k)} className={`h-8 rounded-[2px] px-3 text-[12px] font-bold uppercase tracking-wider transition disabled:opacity-35 ${period === k ? "bg-[#c9f53b] text-black" : "border border-white/15 bg-white/[.06] text-white/85 hover:bg-white/15"}`}>{text}</button>)}
             {!half && <span className="text-[12px] text-white/40">Mark where the second half starts (Halftime button) to compare halves.</span>}
           </div>
-          <AnalystPanel dismissed={dismissed} onDismiss={dismiss} onRestore={restore} doc={doc} own={ownTeam} period={range} name={nameOf} mapped={mapped} nameOf={nameOf} onSeek={seekLoop} onClip={clipsFrom} onTag={quickTag} tagCounts={tagCounts} lead={lead} setLead={setLead} />
+          <AnalystPanel dismissed={dismissed} onDismiss={dismiss} onRestore={restore} onShare={shareClip} doc={doc} own={ownTeam} period={range} name={nameOf} mapped={mapped} nameOf={nameOf} onSeek={seekLoop} onClip={clipsFrom} onTag={quickTag} tagCounts={tagCounts} lead={lead} setLead={setLead} />
         </>
       )}
       {toast && <div role="status" className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 bg-[#c9f53b] px-4 py-2 text-sm font-bold text-black shadow-xl">{toast}</div>}

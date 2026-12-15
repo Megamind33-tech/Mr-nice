@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, Flag, Lightbulb, Scissors, Tag, UserRound } from "lucide-react";
+import { BarChart3, Flag, Lightbulb, Scissors, Send, Tag, UserRound } from "lucide-react";
 import { fmtClock } from "@/lib/analysis";
 import { TEAM_COLOR, type AnalysisDoc } from "@/lib/analysis-lenses";
 import { approachOf, readGame, type Finding, type Insights, type TeamRead } from "@/lib/analysis-insights";
@@ -121,8 +121,8 @@ function PlayerHeat({ heat, colour }: { heat: number[][]; colour: string }) {
 }
 
 type Tab = "dashboard" | "insights" | "moments" | "players" | "board";
-export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period, name, mapped, nameOf, onSeek, onClip, onTag, tagCounts, lead, setLead }: {
-  dismissed: string[]; onDismiss: (id: string) => void; onRestore: (id: string) => void; doc: AnalysisDoc; own: number; period: [number, number]; name: (id: number) => string; mapped: (id: number) => boolean; nameOf: (id: number) => string;
+export function AnalystPanel({ dismissed, onDismiss, onRestore, onShare, doc, own, period, name, mapped, nameOf, onSeek, onClip, onTag, tagCounts, lead, setLead }: {
+  dismissed: string[]; onDismiss: (id: string) => void; onRestore: (id: string) => void; onShare: (label: string, a: number, b: number, note: string) => void; doc: AnalysisDoc; own: number; period: [number, number]; name: (id: number) => string; mapped: (id: number) => boolean; nameOf: (id: number) => string;
   onSeek: (a: number, b: number) => void; onClip: (label: string, at: number[], note: string) => void; onTag: (item: TagBoardItem) => void; tagCounts: Record<string, number>; lead: number; setLead: (n: number) => void;
 }) {
   const [tab, setTab] = useState<Tab>("dashboard");
@@ -262,8 +262,9 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
                 {setUp.length > 0 && (
                   <div className="mt-4"><p className={label}>Key passes by {nameOf(sel.id)}</p>
                     <ul className="mt-2 flex flex-wrap gap-2">{setUp.map((e) => { const p = setUpPass(e, ins.passes); return (
-                      <li key={e.id}><button type="button" onClick={() => onSeek((p?.t ?? e.t) - 3, e.t + 5)} title={`${EVENT_LABEL[e.kind]} for ${nameOf(e.by as number)}. Watch it`} className={`${ghost} !h-8 gap-2`}>
-                        <span className="tabular-nums">{fmtClock(p?.t ?? e.t)}</span><span className="px-1.5 text-[11px] font-extrabold uppercase text-black" style={{ background: isGoal(e) ? "#c9f53b" : TEAM_COLOR[own] }}>{isGoal(e) ? "Assist" : "Key pass"}</span></button></li>); })}</ul></div>)}
+                      <li key={e.id} className="flex gap-1"><button type="button" onClick={() => onSeek((p?.t ?? e.t) - 3, e.t + 5)} title={`${EVENT_LABEL[e.kind]} for ${nameOf(e.by as number)}. Watch it`} className={`${ghost} !h-8 gap-2`}>
+                        <span className="tabular-nums">{fmtClock(p?.t ?? e.t)}</span><span className="px-1.5 text-[11px] font-extrabold uppercase text-black" style={{ background: isGoal(e) ? "#c9f53b" : TEAM_COLOR[own] }}>{isGoal(e) ? "Assist" : "Key pass"}</span></button>
+                        <button type="button" className={`${ghost} !h-8 text-[#c9f53b]`} title={`Make a link to send ${nameOf(sel.id)} this clip`} onClick={() => onShare(isGoal(e) ? "Assist" : "Key pass", (p?.t ?? e.t) - 3, e.t + 5, `${nameOf(sel.id)} found ${nameOf(e.by as number)}, who ${isGoal(e) ? "scored" : "took a shot"} soon after. Watch where the pass was played from and how the space opened.`)}><Send className="size-3.5" />Send</button></li>); })}</ul></div>)}
                 {phys && (() => { const b = phys.bands_m, tot = Object.values(b).reduce((x, y) => x + y, 0) || 1; const cols = ["#64748b", "#38bdf8", "#22c55e", "#f59e0b", "#ef4444"]; return (
                   <div className="mt-4"><p className={label}>Speed zones</p><div className="mt-2 flex h-3 overflow-hidden">{Object.entries(b).map(([k, v], i) => <span key={k} title={`${k}: ${Math.round(v)} m`} style={{ width: `${(v / tot) * 100}%`, background: cols[i] }} />)}</div>
                     <div className="mt-1.5 flex flex-wrap gap-x-3 text-[11px] text-white/55">{Object.entries(b).map(([k, v], i) => <span key={k}><i className="mr-1 inline-block size-2" style={{ background: cols[i] }} />{k} {Math.round(v)} m</span>)}</div></div>); })()}
