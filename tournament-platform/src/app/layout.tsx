@@ -4,6 +4,7 @@ import "./globals.css";
 import { Suspense } from "react";
 import { BRAND } from "@/lib/brand";
 import { PromoBar } from "@/components/promo-bar";
+import { ConsentBanner } from "@/components/consent-banner";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
@@ -29,7 +30,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${geistSans.variable} ${display.variable} ${serif.variable} ${wide.variable} ${tech.variable} ${oswald.variable} ${montserrat.variable} ${poppins.variable} ${grotesk.variable} ${bebas.variable} ${lora.variable} ${anton.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col"><Suspense fallback={null}><PromoBar /></Suspense>{children}</body>
+      <body className="min-h-full flex flex-col"><Suspense fallback={null}><PromoBar /></Suspense>{children}<ConsentBanner pixelId={process.env.META_PIXEL_ID} /></body>
     </html>
   );
 }

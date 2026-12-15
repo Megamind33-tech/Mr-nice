@@ -28,7 +28,7 @@ async function Gate({ children }: { children: React.ReactNode }) {
   return (
     <WorkspaceShell current={{ kind: "admin", name: "GSN admin", href: "/admin", sub: "Platform" }} nav={[
       { items: [{ href: "/admin", label: "Overview", icon: "dashboard", exact: true }] },
-      { label: "Safety", items: [{ href: "/admin/reports", label: "Reports", icon: "shield", badge: reports.n }, { href: "/admin/disputes", label: "Disputes", icon: "approvals" }, { href: "/admin/teams", label: "Team verification", icon: "shield" }, { href: "/admin/audit", label: "Audit log", icon: "report" }] },
+      { label: "Safety", items: [{ href: "/admin/reports", label: "Reports", icon: "shield", badge: reports.n }, { href: "/admin/disputes", label: "Disputes", icon: "approvals" }, { href: "/admin/teams", label: "Team verification", icon: "shield" }, { href: "/admin/audit", label: "Audit log", icon: "report" }, { href: "/admin/acquisition", label: "Player acquisition", icon: "growth" }] },
       { label: "Partners", items: [
         { href: "/admin/commerce", label: "Businesses", icon: "building", badge: biz.n + apps.n },
         { href: "/admin/agencies", label: "Agencies", icon: "scout", badge: agencies.n },

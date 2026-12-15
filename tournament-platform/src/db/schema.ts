@@ -3081,3 +3081,20 @@ export const recruitmentBlocks = pgTable("recruitment_blocks", {
   primaryKey({ name: "recruitment_blocks_pk", columns: [t.playerId, t.clubId, t.bySide] }),
   check("recruitment_blocks_side_chk", sql`${t.bySide} in ('player','club')`),
 ]);
+
+/**
+ * Where players come from and how far they get. Attribution (campaign, source) is stored only when the visitor accepted cookies;
+ * without consent a row records just that the step happened. Nothing here is personal data beyond an optional user id.
+ */
+export const acquisitionEvents = pgTable("acquisition_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  event: text("event").notNull(), // landing_view | cta_click | player_registered | profile_completed | team_application
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  source: text("source"),
+  medium: text("medium"),
+  campaign: text("campaign"),
+  content: text("content"),
+  consented: boolean("consented").notNull().default(false),
+  sentToMeta: boolean("sent_to_meta").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("acquisition_events_idx").on(t.event, t.createdAt), index("acquisition_events_campaign_idx").on(t.campaign, t.createdAt)]);

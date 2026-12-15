@@ -7,8 +7,9 @@ import { getDb, schema as S } from "@/db";
 import { getUser } from "@/lib/auth";
 import { appUrl, sendEmail } from "@/lib/email";
 import { audit } from "@/lib/billing/server";
+import { recordEvent } from "@/lib/acquisition";
 import { duplicateMessage, idColumns, idFromForm } from "@/lib/player-identity";
-import { needsGuardian, newPublicCode } from "@/lib/player-onboarding";
+import { needsGuardian, newPublicCode, profileCompletion } from "@/lib/player-onboarding";
 import { readOnboarding } from "@/lib/player-onboarding-form";
 import type { FormState } from "./auth";
 
@@ -64,6 +65,7 @@ export async function registerIndependentPlayer(_p: FormState, fd: FormData): Pr
   if (minor && v.guardianEmail) {
     await sendEmail(v.guardianEmail, `Please confirm ${v.name}'s GSN football profile`, `Hello ${v.guardianName},\n\n${v.name} has created a football profile on GSN and says you are their parent or guardian. Until you confirm, the profile is private and nobody can contact them.\n\nOpen this link to read what is shared and to confirm or refuse:\n${appUrl()}/guardian/${guardianToken}\n\nIf you do not know about this, ignore this email and the profile stays private.`).catch(() => {});
   }
+  await recordEvent("player_registered", { userId: user.id, email: user.email, minor });
   revalidatePath("/player");
   redirect("/player?welcome=1");
 }
@@ -88,5 +90,14 @@ export async function updateFootballProfile(_p: FormState, fd: FormData): Promis
   }).where(eq(S.players.id, me.id));
   await audit(user.id, "player.profile_updated", `player:${me.id}`);
   revalidatePath("/player"); revalidatePath(`/players/${me.id}`);
+  // Once, when the profile is nearly complete: a campaign result worth counting.
+  const [row] = await db.select().from(S.players).where(eq(S.players.id, me.id));
+  if (row) {
+    const done = profileCompletion({ name: row.name, photoKey: row.photoKey, position: row.position, dateOfBirth: row.dateOfBirth, gender: row.gender, nationality: row.nationality, locationCity: row.locationCity, heightCm: row.heightCm, preferredFoot: row.preferredFoot, playingLevel: row.playingLevel, playingStatus: row.playingStatus, previousTeams: row.previousTeams, achievements: row.achievements, aspirations: row.aspirations, bio: row.bio, availabilityShown: row.availability !== "unavailable", hasVideo: false });
+    if (done.percent >= 80) {
+      const [seen] = await db.select({ id: S.acquisitionEvents.id }).from(S.acquisitionEvents).where(and(eq(S.acquisitionEvents.userId, user.id), eq(S.acquisitionEvents.event, "profile_completed"))).limit(1);
+      if (!seen) await recordEvent("profile_completed", { userId: user.id, email: user.email, minor: needsGuardian(row.dateOfBirth) });
+    }
+  }
   return { values: { saved: String(Date.now()) } };
 }

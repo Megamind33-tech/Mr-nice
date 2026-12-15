@@ -6,6 +6,7 @@ import { getDb, schema as S } from "@/db";
 import { getUser } from "@/lib/auth";
 import { audit } from "@/lib/billing/server";
 import { clubForArea } from "@/lib/club-studio";
+import { recordEvent } from "@/lib/acquisition";
 import { notifyUser } from "@/lib/notify";
 import { AVAILABILITY, VISIBILITY, ageFrom } from "@/lib/player-onboarding-options";
 import { myPlayer } from "@/lib/player-studio";
@@ -107,6 +108,7 @@ export async function applyToOpportunity(opportunityId: string, mode: "interest"
   await audit(user.id, "application.create", a.id, { opportunityId, mode });
   const [c] = await db.select({ owner: S.clubs.ownerId }).from(S.clubs).where(eq(S.clubs.id, o!.o.clubId));
   if (c) await notifyUser(c.owner, { kind: "career", title: mode === "interest" ? `${mine.p.name} is interested: ${o!.o.title}` : `New application: ${mine.p.name}`, body: o!.o.title, href: `/dashboard/recruitment/${opportunityId}` });
+  if (mode === "submitted") await recordEvent("team_application", { userId: user.id, email: user.email, minor });
   revalidatePath("/player/applications");
   back("/player/applications", "ok", mode === "interest" ? "Interest sent. This is not an application or an offer, only a way to say hello." : "Application sent. You will be told here when the team responds.");
 }
