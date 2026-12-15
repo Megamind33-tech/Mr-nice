@@ -102,3 +102,16 @@ test("the halftime report counts key passes per half", async () => {
   const none = buildReport(doc, 9, detectEvents(doc).map((e) => e.id));
   assert.equal(none!.first.keyPasses[0] + none!.second!.keyPasses[0], 0);
 });
+
+test("the full-time report adds up both halves and says so in plain words", async () => {
+  const { buildReport, fullTimePoints } = await import("../src/lib/analysis-report.ts");
+  const doc = threeShots(true) as never;
+  const r = buildReport(doc, 9)!;
+  assert.ok(r.whole);
+  assert.equal(r.whole.keyPasses[0], r.first.keyPasses[0] + r.second!.keyPasses[0]);
+  assert.equal(r.whole.shots[0], 3);
+  assert.equal(r.whole.goals[0], 3);
+  const pts = fullTimePoints(r, 0);
+  assert.ok(pts.some((p) => /We scored 3 to their 0/.test(p)) && pts.some((p) => /3 of our passes set up a shot/.test(p)));
+  assert.equal(buildReport(doc, null)!.whole, null);
+});

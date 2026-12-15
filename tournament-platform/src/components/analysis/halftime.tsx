@@ -4,7 +4,7 @@ import { Check, Copy, X } from "lucide-react";
 import { setHalftime } from "@/app/actions/analysis";
 import { fmtClock } from "@/lib/analysis";
 import { TEAM_COLOR, type AnalysisDoc } from "@/lib/analysis-lenses";
-import { buildReport, talkingPoints, type HalfStats } from "@/lib/analysis-report";
+import { buildReport, fullTimePoints, talkingPoints, type HalfStats } from "@/lib/analysis-report";
 
 const card = "border border-white/[.08] bg-[#0a0e14] shadow-[inset_0_2px_0_rgba(201,245,59,.5)] [clip-path:polygon(0_0,calc(100%-18px)_0,100%_18px,100%_100%,0_100%)]";
 const num = "font-[family-name:var(--font-display)] tabular-nums";
@@ -19,8 +19,10 @@ function Row({ label, a, b, fmt = (x: number) => String(x) }: { label: string; a
 export function HalftimeReport({ dismissed, jobId, doc, own, name, split: initial, now, onSplit, onClose }: { dismissed: string[]; jobId: string; doc: AnalysisDoc; own: number; name: (id: number) => string; split: number | null; now: number; onSplit: (s: number | null) => void; onClose: () => void }) {
   const [split, setSplit] = useState<number | null>(initial);
   const [copied, setCopied] = useState(false);
+  const [view, setView] = useState<"half" | "full">("half");
   const report = useMemo(() => buildReport(doc, split, dismissed), [doc, split, dismissed]);
-  const points = useMemo(() => (report ? talkingPoints(report, own, name) : []), [report, own, name]);
+  const full = view === "full" && !!report?.whole;
+  const points = useMemo(() => (report ? (full ? [...fullTimePoints(report, own), ...talkingPoints(report, own, name)] : talkingPoints(report, own, name)) : []), [report, own, name, full]);
   const them = 1 - own;
   if (!report) return null;
   const col = (t: number) => TEAM_COLOR[t];
@@ -31,10 +33,12 @@ export function HalftimeReport({ dismissed, jobId, doc, own, name, split: initia
       <Row label="Balls won back (us / them)" a={h.won[own]} b={h.won[them]} />
       <Row label="Pressing moments (us / them)" a={h.presses[own]} b={h.presses[them]} />
       <Row label="Key passes before a shot (us / them)" a={h.keyPasses[own]} b={h.keyPasses[them]} />
+      <Row label="Goals (us / them)" a={h.goals[own]} b={h.goals[them]} />
+      <Row label="Shots (us / them)" a={h.shots[own]} b={h.shots[them]} />
       <Row label="Pitch we controlled" a={h.space === null ? null : Math.round((own === 0 ? h.space : 1 - h.space) * 100)} fmt={(x) => `${x}%`} />
     </div>
   );
-  const script = `Halftime talk${split ? "" : " (so far)"}\n` + points.map((p) => `• ${p}`).join("\n");
+  const script = `${full ? "Full-time report" : "Halftime talk"}${split || full ? "" : " (so far)"}\n` + points.map((p) => `• ${p}`).join("\n");
   async function copy() { try { await navigator.clipboard.writeText(script); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ } }
   async function mark(sec: number | null) { setSplit(sec); onSplit(sec); await setHalftime(jobId, sec); }
   const mine = report.players.filter((p) => p.team === own);
@@ -42,11 +46,12 @@ export function HalftimeReport({ dismissed, jobId, doc, own, name, split: initia
     <div className="fixed inset-0 z-50 overflow-auto bg-[#04060a] p-3 sm:p-6" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px)", backgroundSize: "48px 48px" }} role="dialog" aria-modal="true" aria-label="Halftime report">
       <div className="mx-auto w-full max-w-[1200px] space-y-4 text-white">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><div className="flex flex-wrap items-center gap-4"><span className="inline-block -skew-x-12 bg-[#c9f53b] px-3 py-1 font-[family-name:var(--font-display)] text-sm font-extrabold uppercase tracking-[.14em] text-black">Halftime</span><h2 className="font-[family-name:var(--font-display)] text-[34px] font-bold uppercase leading-none tracking-wide">{split ? "Team talk report" : "Team talk report, so far"}</h2></div>
+          <div><div className="flex flex-wrap items-center gap-4"><span className="inline-block -skew-x-12 bg-[#c9f53b] px-3 py-1 font-[family-name:var(--font-display)] text-sm font-extrabold uppercase tracking-[.14em] text-black">{full ? "Full time" : "Halftime"}</span><h2 className="font-[family-name:var(--font-display)] text-[34px] font-bold uppercase leading-none tracking-wide">{split ? "Team talk report" : "Team talk report, so far"}</h2></div>
             <p className="mt-2 text-sm text-white/60">{split ? `First half up to ${fmtClock(split)}, then the second half.` : "Everything analysed so far. If the video has both halves, mark where the second half starts to compare them."}</p></div>
           <button type="button" onClick={onClose} className={btn}><X className="size-4" />Close</button>
         </div>
 
+        {report.whole && <div className="flex gap-1" role="group" aria-label="Report type">{(["half", "full"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={`h-10 px-5 text-[13px] font-bold uppercase tracking-[.12em] transition ${view === v ? "bg-[#c9f53b] text-black" : "bg-white/[.07] text-white/70 hover:bg-white/[.12]"}`}>{v === "half" ? "Halftime" : "Full time"}</button>)}</div>}
         <div className={`${card} flex flex-wrap items-center gap-2 p-3`}>
           <span className="mr-1 text-sm font-semibold text-white/75">Does the video include both halves?</span>
           <button type="button" className={btn} onClick={() => mark(now)} disabled={now <= 0}>Second half starts at {fmtClock(now)} (where the video is now)</button>
@@ -62,6 +67,7 @@ export function HalftimeReport({ dismissed, jobId, doc, own, name, split: initia
         <div className={`grid gap-4 ${report.second ? "md:grid-cols-2" : ""}`}>
           {half(report.first, report.second ? "First half" : "So far")}
           {report.second && half(report.second, "Second half")}
+          {full && report.whole && <div className="md:col-span-2">{half(report.whole, "Whole match")}</div>}
         </div>
 
         <div className={`${card} p-4`}>

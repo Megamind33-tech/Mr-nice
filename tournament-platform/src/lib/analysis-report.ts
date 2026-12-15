@@ -11,6 +11,8 @@ export type HalfStats = {
   presses: [number, number];
   /** Passes that led to a shot within 8 s, for team 0 and team 1. Estimated, like the shots they come from. */
   keyPasses: [number, number];
+  shots: [number, number];
+  goals: [number, number];
   /** Share of the pitch our side controlled on average, 0..1. */
   space: number | null;
 };
@@ -19,12 +21,17 @@ export type Report = {
   split: number | null;
   first: HalfStats;
   second: HalfStats | null;
+  /** The whole match in one set of numbers. Only when both halves are marked. */
+  whole: HalfStats | null;
   players: { id: number; team: number; a: PlayerHalf; b: PlayerHalf | null }[];
 };
 
 const MAX_MS = 12; // faster than this between samples is a tracking jump, not running
 
-function half(doc: AnalysisDoc, from: number, to: number, key: { t: number; team: number }[]): { st: HalfStats; per: Map<number, PlayerHalf> } {
+type Moments = { key: { t: number; team: number }[]; shots: { t: number; team: number }[]; goals: { t: number; team: number }[] };
+const inRange = (l: { t: number; team: number }[], from: number, to: number): [number, number] => [l.filter((k) => k.team === 0 && k.t >= from && k.t < to).length, l.filter((k) => k.team === 1 && k.t >= from && k.t < to).length];
+
+function half(doc: AnalysisDoc, from: number, to: number, m: Moments): { st: HalfStats; per: Map<number, PlayerHalf> } {
   const pitch = doc.pitch!;
   const per = new Map<number, PlayerHalf>();
   const c = [0, 0];
@@ -54,27 +61,36 @@ function half(doc: AnalysisDoc, from: number, to: number, key: { t: number; team
   const cnt = (kind: string): [number, number] => [ev.filter((e) => e.kind === kind && e.team === 0).length, ev.filter((e) => e.kind === kind && e.team === 1).length];
   return {
     per,
-    st: { seconds: Number.isFinite(last) ? last - first : 0, possession: tot ? [c[0] / tot, c[1] / tot] : null, won: cnt("recovery"), presses: cnt("press"), keyPasses: [key.filter((k) => k.team === 0 && k.t >= from && k.t < to).length, key.filter((k) => k.team === 1 && k.t >= from && k.t < to).length], space: spN ? spSum / spN : null },
+    st: { seconds: Number.isFinite(last) ? last - first : 0, possession: tot ? [c[0] / tot, c[1] / tot] : null, won: cnt("recovery"), presses: cnt("press"), keyPasses: inRange(m.key, from, to), shots: inRange(m.shots, from, to), goals: inRange(m.goals, from, to), space: spN ? spSum / spN : null },
   };
 }
 
 export function buildReport(doc: AnalysisDoc, split: number | null, dismissed: readonly string[] = []): Report | null {
   if (!doc.pitch) return null;
-  // Key passes are an extra: if the game read cannot be made from this analysis, the rest of the report still works.
-  let key: { t: number; team: number }[] = [];
+  // Shots, goals and key passes are extras: if the game read cannot be made from this analysis, the rest of the report still works.
+  const m: Moments = { key: [], shots: [], goals: [] };
   try {
     const passes = readGame(doc)?.passes ?? [];
-    key = detectEvents(doc).filter((e) => e.kind === "shot" && !dismissed.includes(e.id)).flatMap((e) => { const p = setUpPass(e, passes); return p ? [{ t: p.t, team: p.team }] : []; });
-  } catch { key = []; }
+    const evs = detectEvents(doc).filter((e) => !dismissed.includes(e.id));
+    for (const e of evs) {
+      if (e.team === null) continue;
+      if (e.kind === "goal") m.goals.push({ t: e.t, team: e.team });
+      if (e.kind !== "shot") continue;
+      m.shots.push({ t: e.t, team: e.team });
+      const p = setUpPass(e, passes);
+      if (p) m.key.push({ t: p.t, team: p.team });
+    }
+  } catch { /* leave them empty */ }
   const end = (doc.frames.at(-1)?.t ?? 0) + 1;
   const cut = split !== null && split > 0 && split < end ? split : null;
-  const A = half(doc, 0, cut ?? end, key), B = cut !== null ? half(doc, cut, end, key) : null;
+  const A = half(doc, 0, cut ?? end, m), B = cut !== null ? half(doc, cut, end, m) : null;
+  const whole = cut !== null ? half(doc, 0, end, m).st : null;
   const ids = new Set([...A.per.keys(), ...(B?.per.keys() ?? [])]);
   const players = [...ids].map((id) => {
     const a = A.per.get(id) ?? { id, team: B!.per.get(id)!.team, distance: 0, top: 0, seconds: 0 };
     return { id, team: a.team, a, b: B?.per.get(id) ?? null };
   }).sort((x, y) => y.a.distance + (y.b?.distance ?? 0) - x.a.distance - (x.b?.distance ?? 0));
-  return { split: cut, first: A.st, second: B?.st ?? null, players };
+  return { split: cut, first: A.st, second: B?.st ?? null, whole, players };
 }
 
 const pc = (x: number) => Math.round(x * 100);
@@ -105,5 +121,19 @@ export function talkingPoints(r: Report, own: number, name: (id: number) => stri
     if (worked.length && worked[0].a.distance > 0) out.push(`Working hardest so far: ${worked.map((p) => `${name(p.id)} (${(p.a.distance / 1000).toFixed(2)} km)`).join(" and ")}. Watch them for tiredness.`);
   }
   void h; void them;
+  return out;
+}
+
+/** Plain-words points for the full-time report, over the whole match. */
+export function fullTimePoints(r: Report, own: number): string[] {
+  const w = r.whole;
+  if (!w) return [];
+  const them = 1 - own, out: string[] = [];
+  const g = w.goals;
+  if (g[own] + g[them] > 0) out.push(g[own] > g[them] ? `We scored ${g[own]} to their ${g[them]} (found from the video, so check each goal).` : g[own] < g[them] ? `They scored ${g[them]} to our ${g[own]} (found from the video, so check each goal).` : `Goals level at ${g[own]} each (found from the video, so check each goal).`);
+  if (w.shots[own] + w.shots[them] > 0) out.push(`Shots: ${w.shots[own]} for us, ${w.shots[them]} for them.`);
+  if (w.keyPasses[own] + w.keyPasses[them] > 0) out.push(w.keyPasses[own] >= w.keyPasses[them] ? `${w.keyPasses[own]} of our passes set up a shot, against their ${w.keyPasses[them]}.` : `Only ${w.keyPasses[own]} of our passes set up a shot, against their ${w.keyPasses[them]}. Work on the final pass.`);
+  if (w.possession) { const m = pc(w.possession[own]); out.push(`We had the ball ${m}% of the match.`); }
+  if (w.won[own] + w.won[them] > 0) out.push(`Balls won back: ${w.won[own]} for us, ${w.won[them]} for them.`);
   return out;
 }
