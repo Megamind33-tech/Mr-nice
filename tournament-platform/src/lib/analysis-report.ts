@@ -24,6 +24,8 @@ export type Report = {
   /** The whole match in one set of numbers. Only when both halves are marked. */
   whole: HalfStats | null;
   players: { id: number; team: number; a: PlayerHalf; b: PlayerHalf | null }[];
+  /** Shots, goals and key passes by player over the whole video, most involved first. */
+  credits: { id: number; team: number; shots: number; goals: number; keyPasses: number }[];
 };
 
 const MAX_MS = 12; // faster than this between samples is a tracking jump, not running
@@ -69,16 +71,18 @@ export function buildReport(doc: AnalysisDoc, split: number | null, dismissed: r
   if (!doc.pitch) return null;
   // Shots, goals and key passes are extras: if the game read cannot be made from this analysis, the rest of the report still works.
   const m: Moments = { key: [], shots: [], goals: [] };
+  const credits = new Map<number, { id: number; team: number; shots: number; goals: number; keyPasses: number }>();
   try {
     const passes = readGame(doc)?.passes ?? [];
     const evs = detectEvents(doc).filter((e) => !dismissed.includes(e.id));
+    const credit = (id: number | null | undefined, team: number, k: "shots" | "goals" | "keyPasses") => { if (id == null) return; const c = credits.get(id) ?? { id, team, shots: 0, goals: 0, keyPasses: 0 }; c[k]++; credits.set(id, c); };
     for (const e of evs) {
       if (e.team === null) continue;
-      if (e.kind === "goal") m.goals.push({ t: e.t, team: e.team });
+      if (e.kind === "goal") { m.goals.push({ t: e.t, team: e.team }); credit(e.by, e.team, "goals"); }
       if (e.kind !== "shot") continue;
-      m.shots.push({ t: e.t, team: e.team });
+      m.shots.push({ t: e.t, team: e.team }); credit(e.by, e.team, "shots");
       const p = setUpPass(e, passes);
-      if (p) m.key.push({ t: p.t, team: p.team });
+      if (p) { m.key.push({ t: p.t, team: p.team }); credit(p.by, p.team, "keyPasses"); }
     }
   } catch { /* leave them empty */ }
   const end = (doc.frames.at(-1)?.t ?? 0) + 1;
@@ -90,7 +94,7 @@ export function buildReport(doc: AnalysisDoc, split: number | null, dismissed: r
     const a = A.per.get(id) ?? { id, team: B!.per.get(id)!.team, distance: 0, top: 0, seconds: 0 };
     return { id, team: a.team, a, b: B?.per.get(id) ?? null };
   }).sort((x, y) => y.a.distance + (y.b?.distance ?? 0) - x.a.distance - (x.b?.distance ?? 0));
-  return { split: cut, first: A.st, second: B?.st ?? null, whole, players };
+  return { split: cut, first: A.st, second: B?.st ?? null, whole, players, credits: [...credits.values()].sort((x, y) => y.goals - x.goals || y.keyPasses + y.shots - x.keyPasses - x.shots) };
 }
 
 const pc = (x: number) => Math.round(x * 100);
@@ -108,6 +112,10 @@ export function talkingPoints(r: Report, own: number, name: (id: number) => stri
   if (a.won[own] + a.won[them] > 0) out.push(a.won[own] >= a.won[them] ? `We won the ball back ${a.won[own]} times against their ${a.won[them]}. The pressing is working.` : `They won it back ${a.won[them]} times and we only ${a.won[own]}. Close the ball carrier down faster.`);
   if (a.space !== null) { const s = pc(own === 0 ? a.space : 1 - a.space); out.push(s >= 52 ? `We controlled ${s}% of the pitch. Use the space we own.` : s <= 48 ? `They controlled more of the pitch (we had ${s}%). Stay compact and tighten the gaps between lines.` : "Space on the pitch was even."); }
   if (a.keyPasses[own] + a.keyPasses[them] > 0) out.push(a.keyPasses[own] >= a.keyPasses[them] ? `We set up ${a.keyPasses[own]} shot${a.keyPasses[own] === 1 ? "" : "s"} with a pass ${label} against their ${a.keyPasses[them]}. Keep finding the player in the box.` : `They set up ${a.keyPasses[them]} shots with a pass ${label} and we only ${a.keyPasses[own]}. Cut out the pass before the shot.`);
+  const ours = r.credits.filter((c) => c.team === own);
+  const scorer = [...ours].sort((x, y) => y.goals - x.goals)[0], creator = [...ours].sort((x, y) => y.keyPasses - x.keyPasses)[0];
+  if (scorer && scorer.goals > 0) out.push(`${name(scorer.id)} scored ${scorer.goals === 1 ? "once" : `${scorer.goals} times`} (found from the video, so check it).`);
+  if (creator && creator.keyPasses >= 2) out.push(`${name(creator.id)} set up ${creator.keyPasses} shots with a pass. Keep finding them.`);
   const mine = r.players.filter((p) => p.team === own);
   const top = [...mine].sort((x, y) => y.a.top - x.a.top)[0];
   if (top && top.a.top > 0) out.push(`Quickest of ours: ${name(top.id)} at ${Math.round(top.a.top)} km/h.`);

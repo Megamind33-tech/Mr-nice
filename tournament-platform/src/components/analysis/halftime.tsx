@@ -42,6 +42,7 @@ export function HalftimeReport({ dismissed, jobId, doc, own, name, split: initia
   async function copy() { try { await navigator.clipboard.writeText(script); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ } }
   async function mark(sec: number | null) { setSplit(sec); onSplit(sec); await setHalftime(jobId, sec); }
   const mine = report.players.filter((p) => p.team === own);
+  const credit = (id: number) => report.credits.find((c) => c.id === id);
   return (
     <div className="fixed inset-0 z-50 overflow-auto bg-[#04060a] p-3 sm:p-6" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px)", backgroundSize: "48px 48px" }} role="dialog" aria-modal="true" aria-label="Halftime report">
       <div className="mx-auto w-full max-w-[1200px] space-y-4 text-white">
@@ -76,6 +77,7 @@ export function HalftimeReport({ dismissed, jobId, doc, own, name, split: initia
             <div key={p.id} className="flex items-center gap-3 border-t border-white/[.07] py-2"><span className="size-2.5 " style={{ background: col(p.team) }} />
               <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{name(p.id)}</span>
               <span className={`${num} text-base font-bold`}>{(p.a.distance / 1000).toFixed(2)}{p.b && <span className="text-white/40"> → {(p.b.distance / 1000).toFixed(2)}</span>}<span className="ml-1 text-xs font-medium text-white/40">km</span></span>
+              {(() => { const c = credit(p.id); return c && (c.shots || c.goals || c.keyPasses) ? <span className="hidden text-xs text-[#c9f53b] sm:inline">{[c.goals && `${c.goals} goal${c.goals === 1 ? "" : "s"}`, c.shots && `${c.shots} shot${c.shots === 1 ? "" : "s"}`, c.keyPasses && `${c.keyPasses} key pass${c.keyPasses === 1 ? "" : "es"}`].filter(Boolean).join(" · ")}</span> : null; })()}
               <span className="w-16 text-right text-xs text-white/45">top {Math.round(Math.max(p.a.top, p.b?.top ?? 0))} km/h</span></div>))}
             {mine.length === 0 && <p className="text-sm text-white/50">No players measured yet.</p>}</div>
         </div>

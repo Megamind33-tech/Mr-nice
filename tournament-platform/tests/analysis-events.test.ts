@@ -115,3 +115,14 @@ test("the full-time report adds up both halves and says so in plain words", asyn
   assert.ok(pts.some((p) => /We scored 3 to their 0/.test(p)) && pts.some((p) => /3 of our passes set up a shot/.test(p)));
   assert.equal(buildReport(doc, null)!.whole, null);
 });
+
+test("the report names who scored and who set shots up", async () => {
+  const { buildReport, talkingPoints } = await import("../src/lib/analysis-report.ts");
+  const r = buildReport(threeShots(true) as never, null)!;
+  const c4 = r.credits.find((c) => c.id === 4), c3 = r.credits.find((c) => c.id === 3);
+  assert.equal(c4?.goals, 3);
+  assert.equal(c4?.shots, 3);
+  assert.equal(c3?.keyPasses, 3);
+  const pts = talkingPoints(r, 0, (id) => `Player ${id}`);
+  assert.ok(pts.some((p) => /Player 4 scored 3 times/.test(p)) && pts.some((p) => /Player 3 set up 3 shots/.test(p)));
+});
