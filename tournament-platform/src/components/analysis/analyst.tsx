@@ -121,8 +121,8 @@ function PlayerHeat({ heat, colour }: { heat: number[][]; colour: string }) {
 }
 
 type Tab = "dashboard" | "insights" | "moments" | "players" | "board";
-export function AnalystPanel({ dismissed, onDismiss, doc, own, period, name, mapped, nameOf, onSeek, onClip, onTag, tagCounts, lead, setLead }: {
-  dismissed: string[]; onDismiss: (id: string) => void; doc: AnalysisDoc; own: number; period: [number, number]; name: (id: number) => string; mapped: (id: number) => boolean; nameOf: (id: number) => string;
+export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period, name, mapped, nameOf, onSeek, onClip, onTag, tagCounts, lead, setLead }: {
+  dismissed: string[]; onDismiss: (id: string) => void; onRestore: (id: string) => void; doc: AnalysisDoc; own: number; period: [number, number]; name: (id: number) => string; mapped: (id: number) => boolean; nameOf: (id: number) => string;
   onSeek: (a: number, b: number) => void; onClip: (label: string, at: number[], note: string) => void; onTag: (item: TagBoardItem) => void; tagCounts: Record<string, number>; lead: number; setLead: (n: number) => void;
 }) {
   const [tab, setTab] = useState<Tab>("dashboard");
@@ -223,6 +223,15 @@ export function AnalystPanel({ dismissed, onDismiss, doc, own, period, name, map
               <button type="button" className={ghost} onClick={() => onSeek(e.t - 4, e.t + 8)}>Watch</button>
               <button type="button" className={`${ghost} text-[#c9f53b]`} onClick={() => onClip(EVENT_LABEL[e.kind], [e.t], e.note)}><Scissors className="size-3.5" />Save clip</button>
               <button type="button" className={ghost} onClick={() => onDismiss(e.id)} aria-label={`Remove ${EVENT_LABEL[e.kind]} at ${fmtClock(e.t)}`}>Not right</button></li>))}</ul>
+          {events.some((e) => dismissed.includes(e.id)) && (
+            <details className="mt-3">
+              <summary className="cursor-pointer select-none text-[13px] font-semibold text-white/60 hover:text-white">Removed ({events.filter((e) => dismissed.includes(e.id)).length})</summary>
+              <ul className="mt-1 divide-y divide-white/10">{events.filter((e) => dismissed.includes(e.id)).map((e) => (
+                <li key={e.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="w-14 text-sm font-bold tabular-nums text-white/50">{fmtClock(e.t)}</span>
+                  <span className="min-w-0 flex-1 text-sm text-white/50">{EVENT_LABEL[e.kind]}. {e.note}</span>
+                  <button type="button" className={ghost} onClick={() => onRestore(e.id)} aria-label={`Put back ${EVENT_LABEL[e.kind]} at ${fmtClock(e.t)}`}>Put back</button></li>))}</ul>
+            </details>)}
           {!events.filter((e) => !dismissed.includes(e.id)).length && <p className="mt-3 text-sm text-white/55">Nothing found in this part of the video. The ball needs to be visible for shots and set pieces to be found.</p>}
         </div>
       )}

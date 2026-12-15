@@ -77,6 +77,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
   const [calibrating, setCalibrating] = useState(false);
   const [drawings, setDrawings] = useState<Draw[]>(job.drawings ?? []);
   const [dismissed, setDismissed] = useState<string[]>(job.dismissedEvents ?? []);
+  const restore = useCallback((id: string) => { const n = dismissed.filter((x) => x !== id); setDismissed(n); void saveDismissedEvents(job.id, n); }, [dismissed, job.id]);
   const dismiss = useCallback((id: string) => { if (dismissed.includes(id)) return; const n = [...dismissed, id]; setDismissed(n); void saveDismissedEvents(job.id, n); }, [dismissed, job.id]);
   const [drawMode, setDrawMode] = useState(false);
   const [tool, setTool] = useState<Tool>("arrow");
@@ -624,7 +625,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
             {([["all", "Whole match"], ["first", "1st half"], ["second", "2nd half"]] as const).map(([k, text]) => <button key={k} type="button" aria-pressed={period === k} disabled={k !== "all" && !half} onClick={() => setPeriod(k)} className={`h-8 rounded-[2px] px-3 text-[12px] font-bold uppercase tracking-wider transition disabled:opacity-35 ${period === k ? "bg-[#c9f53b] text-black" : "border border-white/15 bg-white/[.06] text-white/85 hover:bg-white/15"}`}>{text}</button>)}
             {!half && <span className="text-[12px] text-white/40">Mark where the second half starts (Halftime button) to compare halves.</span>}
           </div>
-          <AnalystPanel dismissed={dismissed} onDismiss={dismiss} doc={doc} own={ownTeam} period={range} name={nameOf} mapped={mapped} nameOf={nameOf} onSeek={seekLoop} onClip={clipsFrom} onTag={quickTag} tagCounts={tagCounts} lead={lead} setLead={setLead} />
+          <AnalystPanel dismissed={dismissed} onDismiss={dismiss} onRestore={restore} doc={doc} own={ownTeam} period={range} name={nameOf} mapped={mapped} nameOf={nameOf} onSeek={seekLoop} onClip={clipsFrom} onTag={quickTag} tagCounts={tagCounts} lead={lead} setLead={setLead} />
         </>
       )}
       {toast && <div role="status" className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 bg-[#c9f53b] px-4 py-2 text-sm font-bold text-black shadow-xl">{toast}</div>}
