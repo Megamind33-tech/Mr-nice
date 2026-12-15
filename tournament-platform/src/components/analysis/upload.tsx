@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Film, UploadCloud } from "lucide-react";
 
-const field = "h-11 w-full rounded-lg border !bg-[#10141b] !text-white !border-white/15 px-3 text-sm text-white placeholder:text-white/35 [color-scheme:dark] focus-visible:outline-2 focus-visible:outline-[#c9f53b]";
+const field = "normal-case tracking-normal font-normal h-11 w-full rounded-[2px] border !bg-[#10141b] !text-white !border-white/15 px-3 text-sm text-white placeholder:text-white/35 [color-scheme:dark] focus-visible:outline-2 focus-visible:outline-[#c9f53b]";
 
 /** Drop a video, name it, send it. The raw file streams straight to storage with a live progress bar. */
 export function AnalysisUpload({ matches }: { matches: { id: string; label: string }[] }) {
@@ -37,7 +37,7 @@ export function AnalysisUpload({ matches }: { matches: { id: string; label: stri
   return (
     <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
       <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) setPicked(f); }}
-        className={`relative grid min-h-[190px] place-items-center rounded-2xl border-2 border-dashed p-6 text-center transition ${over ? "border-[#c9f53b] bg-[#c9f53b]/10" : "border-white/20 bg-white/[.03] hover:border-white/40"}`}>
+        className={`relative grid min-h-[190px] place-items-center rounded-none border-2 border-dashed p-6 [clip-path:polygon(0_0,calc(100%-18px)_0,100%_18px,100%_100%,0_100%)] text-center transition ${over ? "border-[#c9f53b] bg-[#c9f53b]/10" : "border-white/20 bg-white/[.03] hover:border-white/40"}`}>
         <input ref={file} type="file" accept="video/mp4,video/quicktime,video/webm" aria-label="Video file" className="absolute inset-0 cursor-pointer opacity-0" onChange={(e) => setPicked(e.target.files?.[0] ?? null)} />
         {picked ? (
           <div className="pointer-events-none"><Film className="mx-auto size-10 text-[#c9f53b]" /><p className="mt-3 max-w-[280px] truncate font-semibold">{picked.name}</p><p className="text-sm text-white/50">{size}. Click to choose a different file.</p></div>
@@ -46,16 +46,16 @@ export function AnalysisUpload({ matches }: { matches: { id: string; label: stri
         )}
       </div>
       <div className="flex flex-col gap-3">
-        <label className="text-[13px] font-semibold text-white/70">Name<input className={`${field} mt-1.5`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Lions v Rovers, second half" maxLength={120} /></label>
-        <label className="text-[13px] font-semibold text-white/70">Match (optional)
+        <label className="text-[11px] font-bold uppercase tracking-[.14em] text-white/60">Name<input className={`${field} mt-1.5`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Lions v Rovers, second half" maxLength={120} /></label>
+        <label className="text-[11px] font-bold uppercase tracking-[.14em] text-white/60">Match (optional)
           <select className={`${field} mt-1.5`} value={matchId} onChange={(e) => setMatchId(e.target.value)}>
             <option value="">Not linked to a match</option>
             {matches.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
         </label>
         <div className="mt-auto flex items-center gap-3">
-          <button type="button" onClick={send} disabled={pct !== null} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#c9f53b] px-5 text-sm font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-60">{pct === null ? "Upload and analyse" : `Uploading ${pct}%`}</button>
-          {pct !== null && <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-[#c9f53b] transition-[width]" style={{ width: `${pct}%` }} /></div>}
+          <button type="button" onClick={send} disabled={pct !== null} className="inline-flex h-11 items-center justify-center gap-2 rounded-[2px] bg-[#c9f53b] px-5 text-sm font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-60">{pct === null ? "Upload and analyse" : `Uploading ${pct}%`}</button>
+          {pct !== null && <div className="h-2 flex-1 overflow-hidden rounded-none bg-white/10" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-none bg-[#c9f53b] transition-[width]" style={{ width: `${pct}%` }} /></div>}
         </div>
         {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
       </div>
