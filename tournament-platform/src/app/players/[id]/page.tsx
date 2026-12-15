@@ -16,7 +16,7 @@ import { initials } from "@/components/player-tile";
 import { ReportButton } from "@/components/report-button";
 import { getUser } from "@/lib/auth";
 import { getClubByOwner, getPlayerById, getPlayerClips } from "@/lib/data";
-import { clubSeat } from "@/lib/club-studio";
+import { mayViewTraining } from "@/lib/club-studio";
 import { connection } from "next/server";
 import { FollowPlayerButton } from "@/components/follow-player";
 import { getChannelExtras } from "@/lib/player-channel";
@@ -54,9 +54,8 @@ async function Profile({ params }: Props) {
   const user = await getUser();
   const [clips, me, x, shorts] = await Promise.all([getPlayerClips(p.id), user ? getClubByOwner(user.id) : null, getChannelExtras(p.id, p.clubId, user?.id ?? null), getPlayerFeedClips(p.id, user?.id ?? null, 24)]);
   const agency = await playerAgency(p.id);
-  // Training is for the club's own people: the owner, or staff whose role opens the squad area (coaches, team managers, admins).
-  const seat = user ? await clubSeat(user.id) : null;
-  const inClub = (!!me && me.id === p.clubId) || (!!seat && seat.club.id === p.clubId && seat.areas.includes("squad"));
+  // Training is for the club's own people: the owner and club-wide staff see every player, a one-team coach only their team's players.
+  const inClub = user && p.clubId ? await mayViewTraining(user.id, p.clubId, p.id) : false;
   const measured = await getPlayerAnalysis(p.id, inClub);
   const myClub = p.freeAgent && user ? await clubForUser(user.id) : null;
   const sent = myClub ? await approachesFromClubTo(myClub.club.id, p.id) : [];

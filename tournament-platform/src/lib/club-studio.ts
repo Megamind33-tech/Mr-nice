@@ -131,3 +131,22 @@ export async function clubVideos(clubId: string, limit = 50) {
     clips: sql<number>`(select count(*)::int from clips c where c.video_id = ${S.matchVideos.id})` })
     .from(S.matchVideos).innerJoin(S.matches, eq(S.matches.id, S.matchVideos.matchId)).where(eq(S.matches.clubId, clubId)).orderBy(desc(S.matchVideos.createdAt)).limit(limit);
 }
+
+/**
+ * Whether this user may see the club's private training numbers for one player: the owner and club-wide staff in the
+ * squad area see every player; a coach or team manager tied to one team sees only players registered to that team.
+ */
+export async function mayViewTraining(userId: string, clubId: string, playerId: string): Promise<boolean> {
+  const db = await getDb();
+  const club = await db.select({ owner: S.clubs.ownerId }).from(S.clubs).where(eq(S.clubs.id, clubId)).limit(1);
+  if (club[0]?.owner === userId) return true;
+  const rows = await db.select({ role: S.clubStaff.role, teamId: S.clubStaff.teamId }).from(S.clubStaff)
+    .where(and(eq(S.clubStaff.userId, userId), eq(S.clubStaff.clubId, clubId)));
+  const squad = rows.filter((r) => areasFor([r.role]).includes("squad"));
+  if (squad.some((r) => r.teamId === null)) return true;
+  const teamIds = squad.map((r) => r.teamId!).filter(Boolean);
+  if (!teamIds.length) return false;
+  const reg = await db.select({ id: S.playerRegistrations.id }).from(S.playerRegistrations)
+    .where(and(eq(S.playerRegistrations.playerId, playerId), inArray(S.playerRegistrations.teamId, teamIds), inArray(S.playerRegistrations.status, ["pending", "approved"]))).limit(1);
+  return reg.length > 0;
+}
