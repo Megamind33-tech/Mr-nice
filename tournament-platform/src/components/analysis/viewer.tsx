@@ -9,6 +9,7 @@ import { Calibrate } from "./calibrate";
 import { HalftimeReport } from "./halftime";
 import { AnalystPanel, colourOfTag, type TagBoardItem } from "./analyst";
 import { readGame } from "@/lib/analysis-insights";
+import { detectEvents } from "@/lib/analysis-events";
 import { COLORS, autoMoment, drawAll, playerAt, suggest, type Draw, type Suggestion } from "@/lib/analysis-draw";
 import { DrawBar, type Tool } from "./draw-bar";
 import { drawPitch } from "./pitch-draw";
@@ -363,6 +364,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
   }
   const range: [number, number] = period === "first" && half ? [0, half] : period === "second" && half ? [half, Infinity] : [0, Infinity];
   const all = useMemo(() => (doc ? readGame(doc) : null), [doc]);
+  const moments = useMemo(() => (doc ? detectEvents(doc).filter((e) => e.kind === "shot" || e.kind === "goal") : []), [doc]);
   const tagCounts = useMemo(() => tags.reduce<Record<string, number>>((m, g) => { m[g.label] = (m[g.label] ?? 0) + 1; return m; }, {}), [tags]);
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 2500); };
   const addClip = useCallback(async (label: string, a: number, b: number, note: string) => {
@@ -464,14 +466,15 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
           <div className={`${card} p-3`}>
             <div className="flex items-center gap-3">
               <button type="button" onClick={toggleBtn} aria-label={playing ? "Pause" : "Play"} className="grid size-11 shrink-0 place-items-center rounded-full bg-[#c9f53b] text-black transition hover:bg-[#d8ff55] focus-visible:outline-2 focus-visible:outline-white">{playing ? <Pause className="size-5 fill-black" /> : <Play className="size-5 translate-x-px fill-black" />}</button>
-              <div ref={lane} onPointerDown={scrub} role="slider" aria-label="Timeline" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(t)} tabIndex={0} className="relative h-[116px] flex-1 cursor-pointer touch-none select-none">
-                {[["Clips", 4], ["Won", 26], ["Lost", 48], ["Counter", 70], ["Press", 92]].map(([n, top]) => (
+              <div ref={lane} onPointerDown={scrub} role="slider" aria-label="Timeline" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(t)} tabIndex={0} className="relative h-[138px] flex-1 cursor-pointer touch-none select-none">
+                {[["Clips", 4], ["Won", 26], ["Lost", 48], ["Counter", 70], ["Press", 92], ["Shots", 114]].map(([n, top]) => (
                   <div key={n as string} className="absolute inset-x-0 h-4 rounded bg-white/[.05]" style={{ top: top as number }}><span className="absolute -top-px left-1.5 text-[9px] font-semibold uppercase tracking-widest text-white/30">{n as string}</span></div>))}
                 {tags.map((g) => <span key={g.id} title={g.label} className="absolute top-1 h-4 rounded" style={{ background: colourOfTag(g.label), left: pct(g.startSec), width: `max(6px, ${pct(g.endSec - g.startSec)})` }} />)}
                 {events.filter((e) => e.kind === "recovery").map((e, i) => <span key={i} className="absolute top-[26px] h-4 w-1.5 -translate-x-1/2 rounded bg-emerald-400" style={{ left: pct(e.t) }} />)}
                 {all?.turnovers.map((o, i) => <span key={`l${i}`} className="absolute top-[48px] h-4 w-1.5 -translate-x-1/2 rounded bg-red-500/90" style={{ left: pct(o.t) }} />)}
                 {all?.counters.map((c, i) => <span key={`c${i}`} className="absolute top-[70px] h-4 w-2 -translate-x-1/2 rounded bg-amber-400" style={{ left: pct(c.t) }} />)}
                 {events.filter((e) => e.kind === "press").map((e, i) => <span key={i} className="absolute top-[92px] h-4 w-1.5 -translate-x-1/2 rounded bg-rose-400" style={{ left: pct(e.t) }} />)}
+                {moments.map((m) => <span key={m.id} title={`${m.kind === "goal" ? "Goal" : "Shot"} ${fmtClock(m.t)}`} className={`absolute top-[114px] -translate-x-1/2 rounded ${m.kind === "goal" ? "h-4 w-2.5 ring-2 ring-white" : "h-4 w-1.5"}`} style={{ left: pct(m.t), background: m.team === null ? "#94a3b8" : TEAM_COLOR[m.team] }} />)}
                 <span className="absolute inset-y-0 w-px bg-white" style={{ left: pct(t) }}><span className="absolute -top-1 left-1/2 size-2.5 -translate-x-1/2 rounded-full bg-white" /></span>
               </div>
               <button type="button" onClick={toggleDraw} aria-pressed={drawMode} className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] px-3 text-[13px] font-bold transition focus-visible:outline-2 focus-visible:outline-[#c9f53b] ${drawMode ? "bg-white text-black" : "bg-white/10 text-white hover:bg-white/20"}`}><PenTool className="size-4" />Draw</button>
