@@ -369,7 +369,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
   const all = useMemo(() => (doc ? readGame(doc, 0, Infinity, dismissed) : null), [doc, dismissed]);
   const found = useMemo(() => (doc ? detectEvents(doc).filter((e) => !dismissed.includes(e.id)) : []), [doc, dismissed]);
   const moments = useMemo(() => found.filter((e) => e.kind === "shot" || e.kind === "goal"), [found]);
-  const setPieces = useMemo(() => found.filter((e) => e.kind !== "shot" && e.kind !== "goal" && e.kind !== "kick_off"), [found]);
+  const setPieces = useMemo(() => found.filter((e) => e.kind !== "shot" && e.kind !== "goal"), [found]);
   const tagCounts = useMemo(() => tags.reduce<Record<string, number>>((m, g) => { m[g.label] = (m[g.label] ?? 0) + 1; return m; }, {}), [tags]);
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 2500); };
   const addClip = useCallback(async (label: string, a: number, b: number, note: string) => {
