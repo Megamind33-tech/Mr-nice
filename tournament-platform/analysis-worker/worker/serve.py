@@ -1,7 +1,7 @@
 """Polling worker: claims jobs from the platform, runs them, posts results back.
 
     ANALYSIS_API=https://app.example.com ANALYSIS_WORKER_TOKEN=... \
-      python -m worker.serve --weights weights.pt [--device cuda] [--stride 2]
+      python -m worker.serve --weights weights.pt [--device cuda] [--model small] [--threads 4]
 
 Two kinds of job, both claimed from POST /api/analysis/worker/claim:
   track    download the video, detect + track + split teams, post tracking JSON
@@ -60,8 +60,8 @@ def run_track(api: Api, job: dict, a: argparse.Namespace) -> None:
         video = os.path.join(tmp, "video")
         api.post(f"/api/analysis/worker/{job['id']}/progress", {"progress": 0, "message": "Downloading video"})
         api.download(job["videoUrl"], video)
-        ns = argparse.Namespace(video=video, weights=a.weights, out="", stride=a.stride, max_frames=0, conf=a.conf,
-                                resolution=a.resolution, device=a.device, crops_per_track=6, lost_seconds=1.5, ball_fill_seconds=0.6)
+        ns = argparse.Namespace(video=video, weights=a.weights, out="", stride=int(job.get("stride") or a.stride), max_frames=0, conf=a.conf,
+                                resolution=a.resolution, model=a.model, device=a.device, crops_per_track=6, lost_seconds=1.5, ball_fill_seconds=0.6)
         last = [0.0]
 
         def progress(kind, **d):  # replaces run.emit so progress reaches the platform
@@ -84,11 +84,16 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--weights", required=True)
     p.add_argument("--device", default="cpu")
-    p.add_argument("--stride", type=int, default=5)
+    p.add_argument("--stride", type=int, default=5, help="fallback only: the platform sends the stride the club chose")
     p.add_argument("--conf", type=float, default=0.35)
     p.add_argument("--resolution", type=int, default=None)
+    p.add_argument("--model", choices=["nano", "small", "medium"], default="medium", help="detector size the weights were trained for")
+    p.add_argument("--threads", type=int, default=0, help="CPU threads (0 = all). Run several workers with threads = cores / workers.")
     p.add_argument("--poll", type=float, default=10.0)
     a = p.parse_args()
+    if a.threads:
+        import torch
+        torch.set_num_threads(a.threads)
     api = Api(os.environ.get("ANALYSIS_API", "http://localhost:3000"), os.environ["ANALYSIS_WORKER_TOKEN"])
     print(json.dumps({"event": "worker_started", "api": api.base}), flush=True)
     while True:

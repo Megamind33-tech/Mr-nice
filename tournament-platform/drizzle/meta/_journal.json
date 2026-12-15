@@ -610,6 +610,13 @@
       "when": 1797600000060,
       "tag": "0086_acquisition",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1797600000070,
+      "tag": "0087_analysis_speed",
+      "breakpoints": true
     }
   ]
 }

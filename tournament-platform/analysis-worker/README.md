@@ -1,7 +1,7 @@
 # Analysis worker
 
 Turns an uploaded match video into a tracking file the interactive viewer reads.
-It is a separate Python process (needs a GPU for real match lengths); the Next.js app never imports it.
+It is a separate Python process (runs on an ordinary CPU; a GPU only makes it faster); the Next.js app never imports it.
 
 ```
 video -> RF-DETR detector (our fine-tune) -> ByteTrack -> team split -> tracking.json
@@ -25,7 +25,18 @@ pip install -e /path/to/roboflow/sports        # not on PyPI
 python -m worker.run --video match.mp4 --weights weights.pt --out tracking.json --stride 5
 ```
 
-`--stride` analyses every Nth frame: use 5 or more on CPU (about 1 s per analysed frame), 1 or 2 on a GPU.
+`--stride` analyses every Nth frame. In the app the club picks Quick look (every 10th), Standard (5th) or Detailed (2nd) at upload and the platform sends that stride with the job.
+
+### Running on CPU only
+
+Measured on a 4-core CPU with no GPU, detector only, 1080p frame, pretrained COCO weights, before tracking and team split:
+RF-DETR nano 0.13 s, small 0.18 s, base 0.29 s per analysed frame. A 90-minute match at standard (every 5th frame) is about 27,000 frames,
+so roughly one to two hours of one 4-core machine depending on model size. The platform shows the club an estimate using a cautious 0.4 s per frame.
+These are not yet measured on real match footage with our own checkpoint, and speed says nothing about accuracy; check the ball especially.
+
+- `--model nano|small|medium` must match the size the weights were trained for. The checkpoint in use today is medium; nano or small weights need their own fine-tune.
+- `--threads N` limits CPU threads. To use one big machine, start several workers with `threads = cores / workers`.
+- Any number of workers can serve one queue: a job is claimed with a status guard, so two workers should never take the same video (built that way, not yet load-tested).
 Progress is printed as JSON lines (`progress`, `teams`, `done`).
 
 Weights are not in the repo. Our current checkpoint is the Roboflow-trained RF-DETR medium
