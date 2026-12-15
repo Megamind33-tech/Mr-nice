@@ -254,7 +254,7 @@ if(window.ALL&&!new URLSearchParams(location.search).get('noinflate')){ // jerse
 g.traverse(o=>{if(o.isMesh){
   o.geometry.deleteAttribute('normal');o.geometry=mergeVertices(o.geometry,1e-5);orientOutward(o);o.castShadow=o.receiveShadow=true;
   const isSh=(o.name||o.parent.name).startsWith('shorts:')||new URLSearchParams(location.search).get('kind')==='shorts';
-  const mat=isSh?new T.MeshPhysicalMaterial({map:design(o.name||o.parent.name,o.geometry),normalMap:knitN,normalScale:new T.Vector2(.45,.45),roughness:.82,sheen:.6,sheenRoughness:.55,sheenColor:new T.Color(0x9a9aa6),side:T.FrontSide}):new T.MeshPhysicalMaterial({map:design(o.name||o.parent.name,o.geometry),normalMap:knitN,normalScale:new T.Vector2(1.1,1.1),roughness:.78,sheen:1,sheenRoughness:.38,sheenColor:new T.Color(0xb0a8a8),side:T.FrontSide});
+  const mat=isSh?new T.MeshPhysicalMaterial({map:design(o.name||o.parent.name,o.geometry),normalMap:knitN,normalScale:new T.Vector2(.45,.45),roughness:.82,sheen:.6,sheenRoughness:.55,sheenColor:new T.Color(0x9a9aa6),side:T.FrontSide}):new T.MeshPhysicalMaterial({map:design(o.name||o.parent.name,o.geometry),normalMap:knitN,normalScale:(/flat-/.test(F)?new T.Vector2(.55,.55):new T.Vector2(1.1,1.1)),roughness:.78,sheen:1,sheenRoughness:.38,sheenColor:new T.Color(0xb0a8a8),side:T.FrontSide});
   if(alphaT){mat.alphaMap=alphaT;mat.alphaTest=.5;mat.side=T.DoubleSide;
    const nm_=o.name||o.parent.name;const kind=nm_==='front'?1:nm_==='back'?2:/-side-/.test(nm_)?3:0;
    mat.onBeforeCompile=sh=>{sh.uniforms.zoneKind={value:kind};sh.uniforms.window_hasStrips={value:window.HAS_STRIPS?1:0};sh.uniforms.knitN2={value:KN2};sh.uniforms.knitRatio={value:new T.Vector2(FAB.tw/KF.tw,FAB.th/KF.th)};
@@ -262,7 +262,7 @@ g.traverse(o=>{if(o.isMesh){
      .replace('#include <normal_fragment_maps>','vec3 mapN=texture2D(normalMap,vNormalMapUv).xyz*2.0-1.0;if(zoneMask(vMapUv)<.5||zoneKind<.5){mapN=texture2D(knitN2,vNormalMapUv*knitRatio).xyz*2.0-1.0;}mapN.xy*=normalScale;normal=normalize(tbn*mapN);')
      .replace('#include <alphamap_fragment>','diffuseColor.a*=mix(1.0,texture2D(alphaMap,vAlphaMapUv).g,step(.5,zoneMask(vMapUv)));')};
    mat.customProgramCacheKey=()=>'zone'+kind}
-  o.castShadow=o.receiveShadow=true;o.material=mat;o.userData.shell=true;o.userData.dn=o.name||o.parent.name}});
+  if(/flat-/.test(F)&&(o.name||o.parent.name).startsWith('sleeve'))mat.normalScale.set(.22,.22);o.castShadow=o.receiveShadow=true;o.material=mat;o.userData.shell=true;o.userData.dn=o.name||o.parent.name}});
 s.add(g);
 {const sf=[];g.traverse(o=>{if(o.isMesh&&(o.name||o.parent.name).includes('front')&&((o.name||o.parent.name).startsWith('shorts:')||new URLSearchParams(location.search).get('kind')==='shorts'))sf.push(o)});
  if(sf.length&&Q.get('cord')!=='0'){let top=-1e9;const pts=[];for(const o of sf){const P=o.geometry.attributes.position;for(let i=0;i<P.count;i++){top=Math.max(top,P.getY(i));pts.push([P.getX(i),P.getY(i),P.getZ(i)])}}
@@ -400,12 +400,13 @@ function buildFlatCollar(g){const fr=g.children.find(o=>o.name==='front'),bk=g.c
   const ae=(a,b)=>{const k=a<b?a+'_'+b:b+'_'+a;cnt.set(k,(cnt.get(k)||0)+1)};for(let i=0;i<I.count;i+=3){ae(I.getX(i),I.getX(i+1));ae(I.getX(i+1),I.getX(i+2));ae(I.getX(i+2),I.getX(i))}
   const seen=new Set(),pts=[];for(const [k,c] of cnt){if(c!==1)continue;for(const v of k.split('_').map(Number)){if(seen.has(v))continue;seen.add(v);const x=P.getX(v),y=P.getY(v);if(y>ymax-.14&&Math.abs(x)<.125)pts.push({x,y,z:P.getZ(v)})}}
   if(pts.length<6)continue;pts.sort((a,b)=>a.x-b.x);
+  {let li=0,ri=pts.length-1;pts.forEach((q,i)=>{if(q.x<0&&q.y>pts[li].y)li=i;if(q.x>0&&q.y>=pts[ri].y)ri=i});if(ri-li>6){pts.splice(ri+1);pts.splice(0,li)}}
   const n=pts.length,sy=pts.map((p,i)=>{let a=0,c=0;for(let d=-2;d<=2;d++){const q=pts[i+d];if(q){a+=q.y;c++}}return a/c});
-  const rows=[],W=.034;let len=0;const pos=[],uv=[],idx=[];
+  const rows=[],W=.028;let len=0;const pos=[],uv=[],idx=[];
   for(let i=0;i<n;i++){const a=pts[Math.max(0,i-3)],b=pts[Math.min(n-1,i+3)];let tx=b.x-a.x,ty=sy[Math.min(n-1,i+3)]-sy[Math.max(0,i-3)];const l=Math.hypot(tx,ty)||1;tx/=l;ty/=l;let nx=ty,ny=-tx;if(ny>0){nx=-nx;ny=-ny}
    const px=pts[i].x,py=sy[i];if(i)len+=Math.hypot(px-pts[i-1].x,py-sy[i-1]);
    const ix=px+nx*W,iy=py+ny*W;rc.set(new T.Vector3(ix,iy,sg*1.2),new T.Vector3(0,0,-sg));const h=rc.intersectObject(o,false)[0];const zi=h?h.point.z:pts[i].z;
-   const off=sg*.0045;pos.push(px,py+.002,pts[i].z+off,ix,iy,zi+off);uv.push(len*60,0,len*60,1)}
+   const off=sg*.0045;pos.push(px-nx*.008,py-ny*.008,pts[i].z+off,ix,iy,zi+off);uv.push(len*60,0,len*60,1)}
   for(let i=0;i<n-1;i++){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
   const m=new T.Mesh(geo,mat);m.castShadow=m.receiveShadow=true;grp.add(m)}
