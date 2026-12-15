@@ -359,7 +359,7 @@ function buildCollar(g, style){
     for(let i=0;i<N;i++){const p=ring[i],tan=ring[(i+1)%N].clone().sub(ring[(i+N-1)%N]).normalize(),rh=new T.Vector3(p.x-C.x,0,p.z-C.z).normalize();let n=new T.Vector3().crossVectors(tan,TO[i]).normalize();if(n.dot(rh.addScaledVector(up,.8))<0)n.negate();NN.push(n)}}
   const at=(i,o,h)=>ring[i%N].clone().addScaledVector(TO[i%N],o).addScaledVector(NN[i%N],h);
   for(let i=0;i<=N;i++){
-    const rows=[[at(i,-0.005,0.0065),1],[at(i,0.030,0.0028),0],[at(i,0.030,0.0),0],[at(i,-0.005,0.0030),1]];
+    const rows=[[at(i,-0.006,0.0085),1],[at(i,0.034,0.0034),0],[at(i,0.034,0.0),0],[at(i,-0.006,0.0034),1]];
     rows.forEach(([v,t])=>{pos.push(v.x,v.y,v.z);uv.push(L[i]*22,t)});}
   const groups=[[],[],[],[]];
   for(let i=0;i<N;i++){const a=i*4,b=(i+1)*4;for(let k=0;k<4;k++){const k2=(k+1)%4;groups[k].push(a+k,b+k,b+k2, a+k,b+k2,a+k2)}}
@@ -368,7 +368,7 @@ function buildCollar(g, style){
   const cv=document.createElement('canvas');cv.width=256;cv.height=64;const x=cv.getContext('2d');x.fillStyle=new URLSearchParams(location.search).get('trim')||KIT.trim;x.fillRect(0,0,256,64);
   for(let i=0;i<256;i+=8){const j=Math.random();x.fillStyle='rgba(0,0,0,'+(.28+.25*j)+')';x.fillRect(i+(Math.random()-.5),0,2.6+Math.random()*1.2,64);x.fillStyle='rgba(255,255,255,'+(.05+.07*Math.random())+')';x.fillRect(i+4,0,2,64)}
   for(let k=0;k<90;k++){x.fillStyle='rgba(255,255,255,'+(.03+.06*Math.random())+')';x.fillRect(Math.random()*256,Math.random()*64,1.5,4+Math.random()*10)}
-  {const st=new URLSearchParams(location.search).get('stripe')||KIT.accent;x.fillStyle=st;x.fillRect(0,4,256,7);x.fillStyle='rgba(0,0,0,.18)';for(let i=0;i<256;i+=8){x.fillRect(i,4,3,7)}}
+  {const st=new URLSearchParams(location.search).get('stripe')||KIT.accent;x.fillStyle='rgba(255,255,255,.07)';for(let i=0;i<256;i+=8){x.fillRect(i,0,3,16)}}
   const t=new T.CanvasTexture(cv);t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;
   const trimM=new T.MeshPhysicalMaterial({map:t,roughness:.9,sheen:.6,sheenColor:new T.Color(0x442222),side:T.DoubleSide});
   const tc=document.createElement('canvas');tc.width=2048;tc.height=64;{const q=tc.getContext('2d');q.fillStyle='#ece9e1';q.fillRect(0,0,2048,64);q.fillStyle='#9a9690';q.font='bold 26px Arial';q.textAlign='center';q.textBaseline='middle';
@@ -383,7 +383,7 @@ function buildCollar(g, style){
     const dc=document.createElement('canvas');dc.width=64;dc.height=8;const dx=dc.getContext('2d');dx.fillStyle='rgba(0,0,0,0)';dx.clearRect(0,0,64,8);dx.fillStyle='#d8d4c8';dx.fillRect(0,0,40,8);
     const dt=new T.CanvasTexture(dc);dt.wrapS=dt.wrapT=T.RepeatWrapping;dt.colorSpace=T.SRGBColorSpace;
     return new T.Mesh(g2,new T.MeshStandardMaterial({map:dt,transparent:true,alphaTest:.3,roughness:.9,side:T.DoubleSide}))};
-  m.add(stitch(0.0262,0.0036));
+  m.add(stitch(0.0300,0.0042));
   m.castShadow=m.receiveShadow=true;return m}
 
 const col=buildCollar(g,new URLSearchParams(location.search).get('collar')||'rib');if(col)s.add(col);
