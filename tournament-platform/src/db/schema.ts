@@ -2805,6 +2805,8 @@ export const analysisJobs = pgTable("analysis_jobs", {
   ownTeam: integer("own_team"),
   /** Video second where the second half starts, set by the coach. Null means not split. */
   halftimeSec: real("halftime_sec"),
+  /** Drawings on the video (arrows, rings, zones...): a JSON list, see lib/analysis-draw.ts. */
+  drawings: jsonb("drawings"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [index("analysis_jobs_club_idx").on(t.clubId, t.createdAt)]);

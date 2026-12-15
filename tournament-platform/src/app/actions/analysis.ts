@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { requireSeat } from "@/lib/guard";
 import { checkCalibration, tagSchema } from "@/lib/analysis";
+import { drawingsSchema } from "@/lib/analysis-draw";
 import { getJob, removeJobFiles } from "@/lib/analysis-data";
 
 const J = schema.analysisJobs;
@@ -118,5 +119,14 @@ export async function setHalftime(jobId: string, sec: number | null): Promise<Re
   if (sec !== null && (!Number.isFinite(sec) || sec < 0 || sec > 36000)) return fail("That time is not valid.");
   await (await getDb()).update(J).set({ halftimeSec: sec, updatedAt: new Date() }).where(eq(J.id, jobId));
   revalidatePath(`/dashboard/analysis/${jobId}`);
+  return { ok: true };
+}
+
+/** Saves the drawings for a video. The whole list is replaced, so undo and delete are just saves. */
+export async function saveDrawings(jobId: string, drawings: unknown): Promise<Result> {
+  if (!(await mine(jobId))) return fail("Video not found.");
+  const d = drawingsSchema.safeParse(drawings);
+  if (!d.success) return fail("Those drawings could not be saved.");
+  await (await getDb()).update(J).set({ drawings: d.data, updatedAt: new Date() }).where(eq(J.id, jobId));
   return { ok: true };
 }

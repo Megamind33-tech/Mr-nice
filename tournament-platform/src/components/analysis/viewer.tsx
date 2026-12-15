@@ -1,19 +1,21 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ClipboardList, Download, Share2, Flame, Gauge, Hexagon, LayoutGrid, Lock, Pause, Play, Repeat2, Route, Scan, Tag, Target, Users, Zap, type LucideIcon } from "lucide-react";
-import { addTag, deleteTag, mapTrack, setOwnTeam, shareTag, unshareTag } from "@/app/actions/analysis";
+import { ArrowLeft, ClipboardList, PenTool, Download, Share2, Flame, Gauge, Hexagon, LayoutGrid, Lock, Pause, Play, Repeat2, Route, Scan, Tag, Target, Users, Zap, type LucideIcon } from "lucide-react";
+import { addTag, deleteTag, mapTrack, saveDrawings, setOwnTeam, shareTag, unshareTag } from "@/app/actions/analysis";
 import { TAG_PRESETS, frameAt, fmtClock } from "@/lib/analysis";
 import { NEUTRAL, TEAM_COLOR, attackDirection, controlGrid, pressers, speedColor, teamShape, trail, type AnalysisDoc } from "@/lib/analysis-lenses";
 import { Calibrate } from "./calibrate";
 import { HalftimeReport } from "./halftime";
-import { AnalystPanel, BOARD, colourOfTag, type TagBoardItem } from "./analyst";
+import { AnalystPanel, colourOfTag, type TagBoardItem } from "./analyst";
 import { readGame } from "@/lib/analysis-insights";
+import { COLORS, autoMoment, drawAll, playerAt, suggest, type Draw, type Suggestion } from "@/lib/analysis-draw";
+import { DrawBar, type Tool } from "./draw-bar";
 import { drawPitch } from "./pitch-draw";
 
 type Tag = { id: string; startSec: number; endSec: number; label: string; note: string; trackId: number | null; shareToken: string | null };
 type Squad = { id: string; name: string; shirt: number | null };
-type Job = { id: string; title: string; ownTeam: number | null; halftimeSec: number | null; mapping: Record<string, string>; calibration: { keyframes: { frame: number; points: { v: number; x: number; y: number }[] }[] } | null; status: string };
+type Job = { id: string; title: string; ownTeam: number | null; halftimeSec: number | null; drawings: Draw[]; mapping: Record<string, string>; calibration: { keyframes: { frame: number; points: { v: number; x: number; y: number }[] }[] } | null; status: string };
 
 const LENSES: { id: string; label: string; icon: LucideIcon; metres: boolean; hint: string }[] = [
   { id: "players", label: "Players", icon: Users, metres: false, hint: "A ring under every player, in team colours" },
@@ -72,6 +74,20 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
   const [tab, setTab] = useState<"moments" | "players" | "clips">("moments");
   const [tags, setTags] = useState(initialTags);
   const [calibrating, setCalibrating] = useState(false);
+  const [drawings, setDrawings] = useState<Draw[]>(job.drawings ?? []);
+  const [drawMode, setDrawMode] = useState(false);
+  const [tool, setTool] = useState<Tool>("arrow");
+  const [color, setColor] = useState<string>(COLORS[0]);
+  const [dur, setDur] = useState(5);
+  const [textBox, setTextBox] = useState<{ x: number; y: number; px: number; py: number } | null>(null);
+  const draft = useRef<{ kind: Draw["kind"]; pts: [number, number][]; ids?: number[] } | null>(null);
+  const dirty = useRef(false);
+  const keyApi = useRef<{ on: boolean; toggle: () => void; finish: () => void }>({ on: false, toggle: () => {}, finish: () => {} });
+  const colorRef = useRef<string>(COLORS[0]);
+  const drawingsRef = useRef<Draw[]>(job.drawings ?? []);
+  useEffect(() => { colorRef.current = color; }, [color]);
+  useEffect(() => { drawingsRef.current = drawings; }, [drawings]);
+  useEffect(() => { if (!dirty.current) return; const h = setTimeout(() => { void saveDrawings(job.id, drawings); }, 700); return () => clearTimeout(h); }, [drawings, job.id]);
   const [report, setReport] = useState(false);
   const [half, setHalf] = useState<number | null>(job.halftimeSec);
   const [period, setPeriod] = useState<"all" | "first" | "second">("all");
@@ -190,6 +206,10 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
         if (ev) { const a = Math.min(1, (2.2 - (time - ev.t)) * 2); g.save(); g.globalAlpha = a; g.fillStyle = "rgba(16,185,129,.95)"; g.beginPath(); g.roundRect(14 * dpr, 14 * dpr, 230 * dpr, 34 * dpr, 17 * dpr); g.fill(); g.fillStyle = "#fff"; g.font = `800 ${16 * dpr}px ${family}, system-ui`; g.textBaseline = "middle"; g.fillText(`BALL WON  ${nameOf(ev.track)}`, 30 * dpr, 31 * dpr); g.restore(); }
       }
 
+      {
+        const live = draft.current ? [{ id: "draft", kind: draft.current.kind === "zone" && draft.current.pts.length < 3 ? "free" : draft.current.kind, t: time - 1, dur: 60, color: colorRef.current, pts: draft.current.pts, ids: draft.current.ids } as Draw] : [];
+        drawAll(g, { k, dpr, time, doc, idx, drawings: [...drawingsRef.current, ...live], font: family });
+      }
       // ---- broadcast chrome (drawn into the canvas so exported video carries it) ----
       {
         const u = cw / 1000, f = (px: number, w = 700) => `${w} ${px * u}px ${family}, system-ui`;
@@ -247,6 +267,8 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     const on = (e: KeyboardEvent) => {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) || calibrating) return;
       const v = videoRef.current; if (!v) return;
+      if (e.code === "Escape" && keyApi.current.on) { keyApi.current.toggle(); return; }
+      if (e.code === "Enter" && keyApi.current.on) { keyApi.current.finish(); return; }
       if (e.code === "Space") { e.preventDefault(); toggleBtn(); }
       if (e.code === "ArrowRight") seek(v.currentTime + (e.shiftKey ? 0.2 : 5));
       if (e.code === "ArrowLeft") seek(v.currentTime - (e.shiftKey ? 0.2 : 5));
@@ -357,6 +379,49 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     let n = 0; for (const t of at) if (await addClip(label, t - 3, t + 7, note)) n++;
     say(n ? `${n} clip${n === 1 ? "" : "s"} saved to Clips` : "Could not save the clips");
   }, [addClip]);
+  const mutate = (fn: (l: Draw[]) => Draw[]) => { dirty.current = true; setDrawings(fn); };
+  const idxNow = doc ? Math.max(0, frameAt(times, t)) : 0;
+  const suggestions = useMemo(() => (doc ? suggest(doc, idxNow, ownTeam) : []), [doc, idxNow, ownTeam]);
+  const liveCount = drawings.filter((d) => t >= d.t && t <= d.t + d.dur).length;
+  const newId = () => `d${Math.random().toString(36).slice(2, 10)}`;
+  const addDraw = (d: Omit<Draw, "id" | "t" | "dur" | "color"> & Partial<Pick<Draw, "color" | "dur">>) => mutate((l) => [...l, { id: newId(), t: videoRef.current?.currentTime ?? 0, dur, color, ...d } as Draw]);
+  const applySuggestion = (sg: Suggestion) => { const at = videoRef.current?.currentTime ?? 0; mutate((l) => [...l, ...sg.make(at)]); };
+  const applyAuto = () => { if (!doc) return; const at = videoRef.current?.currentTime ?? 0; mutate((l) => [...l, ...autoMoment(doc, idxNow, ownTeam, at)]); };
+  const toVid = (e: React.PointerEvent | React.MouseEvent): [number, number] => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width) * doc!.video.width, ((e.clientY - r.top) / r.height) * doc!.video.height];
+  };
+  const finishZone = () => { const d = draft.current; if (d?.kind === "zone" && d.pts.length >= 3) addDraw({ kind: "zone", pts: d.pts }); draft.current = null; };
+  function drawDown(e: React.PointerEvent) {
+    if (!doc) return;
+    const p = toVid(e), i = Math.max(0, frameAt(times, videoRef.current?.currentTime ?? 0));
+    if (tool === "ring") { const id = playerAt(doc, i, p[0], p[1]); if (id !== null) addDraw({ kind: "ring", pts: [], ids: [id] }); return; }
+    if (tool === "link") {
+      const id = playerAt(doc, i, p[0], p[1]); if (id === null) return;
+      const d = draft.current;
+      if (d?.kind === "link" && d.ids?.[0] !== undefined && d.ids[0] !== id) { addDraw({ kind: "link", pts: [], ids: [d.ids[0], id] }); draft.current = null; } else draft.current = { kind: "link", pts: [], ids: [id] };
+      return;
+    }
+    if (tool === "spot") { addDraw({ kind: "spot", pts: [p] }); return; }
+    if (tool === "text") { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setTextBox({ x: p[0], y: p[1], px: e.clientX - r.left, py: e.clientY - r.top }); return; }
+    if (tool === "zone") { const d = draft.current; if (d?.kind === "zone") d.pts.push(p); else draft.current = { kind: "zone", pts: [p] }; return; }
+    draft.current = { kind: tool, pts: tool === "free" ? [p] : [p, p] };
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* the surface still gets moves while the button is down */ }
+  }
+  function drawMove(e: React.PointerEvent) {
+    const d = draft.current; if (!d || !doc || d.kind === "link" || d.kind === "zone") return;
+    if (!(e.buttons & 1)) return;
+    const p = toVid(e);
+    if (d.kind === "free") d.pts.push(p); else d.pts[1] = p;
+  }
+  function drawUp() {
+    const d = draft.current; if (!d || d.kind === "link" || d.kind === "zone") return;
+    const long = d.pts.length >= 2 && Math.hypot(d.pts[d.pts.length - 1][0] - d.pts[0][0], d.pts[d.pts.length - 1][1] - d.pts[0][1]) > 10;
+    if (long) addDraw({ kind: d.kind, pts: d.kind === "free" ? d.pts.filter((_, i) => i % 2 === 0 || i === d.pts.length - 1) : d.pts });
+    draft.current = null;
+  }
+  const toggleDraw = () => { setDrawMode((m) => { const next = !m; if (next) videoRef.current?.pause(); else draft.current = null; return next; }); };
+  useEffect(() => { keyApi.current = { on: drawMode, toggle: toggleDraw, finish: finishZone }; });
   const pct = (s: number) => `${(s / (duration || 1)) * 100}%`;
   return (
     <div className="fixed inset-0 z-40 overflow-auto bg-[#04060a] text-white" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px), radial-gradient(1400px 600px at 15% -15%, rgba(201,245,59,.10), transparent 60%)", backgroundSize: "48px 48px, 48px 48px, auto" }}>
@@ -380,15 +445,22 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
               <button type="button" className={lime} onClick={() => setCalibrating(true)}>Show the pitch</button>
             </div>
           )}
-          <div ref={wrap} onClick={pickOnVideo} className="group relative w-full cursor-pointer overflow-hidden rounded-none bg-black shadow-[0_20px_60px_-20px_rgba(0,0,0,.9)] ring-1 ring-white/10" style={{ aspectRatio: doc ? `${doc.video.width} / ${doc.video.height}` : "16 / 9" }}>
+          <div ref={wrap} onClick={drawMode ? undefined : pickOnVideo} className="group relative w-full cursor-pointer overflow-hidden rounded-none bg-black shadow-[0_20px_60px_-20px_rgba(0,0,0,.9)] ring-1 ring-white/10" style={{ aspectRatio: doc ? `${doc.video.width} / ${doc.video.height}` : "16 / 9" }}>
             <video ref={videoRef} src={`/api/analysis/${job.id}/video`} preload="auto" playsInline className="absolute inset-0 size-full"
               onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)} onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)} />
             <canvas ref={overlay} className="pointer-events-none absolute inset-0 size-full" />
+            {drawMode && (
+              <div className="absolute inset-0 z-10 cursor-crosshair touch-none" onPointerDown={drawDown} onPointerMove={drawMove} onPointerUp={drawUp} onDoubleClick={finishZone} role="application" aria-label="Drawing surface">
+                {textBox && <input autoFocus aria-label="Text to write on the video" maxLength={60} placeholder="Type, then press Enter" className="absolute w-60 rounded-[2px] border !border-[#c9f53b] !bg-[#0a0e14] px-2 py-1.5 text-sm font-semibold !text-white [color-scheme:dark]" style={{ left: textBox.px, top: textBox.py }}
+                  onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && e.currentTarget.value.trim()) { addDraw({ kind: "text", pts: [[textBox.x, textBox.y]], text: e.currentTarget.value.trim() }); setTextBox(null); } if (e.key === "Escape") setTextBox(null); }} />}
+              </div>
+            )}
             {!playing && doc && <span className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid size-20 place-items-center rounded-full bg-black/55 ring-1 ring-white/25 backdrop-blur-sm"><Play className="size-8 translate-x-0.5 fill-white text-white" /></span></span>}
             {sel !== null && <span className="pointer-events-none absolute right-3 top-3 rounded-[2px] bg-[#c9f53b] px-3 py-1 text-xs font-bold text-black">Following {nameOf(sel)}</span>}
             {!doc && <p className="absolute inset-0 grid place-items-center text-sm text-white/70">{loadError || "Loading analysis…"}</p>}
           </div>
 
+          {drawMode && <DrawBar tool={tool} setTool={(t2) => { draft.current = null; setTool(t2); }} color={color} setColor={setColor} dur={dur} setDur={setDur} onUndo={() => mutate((l) => l.slice(0, -1))} onClear={() => mutate(() => [])} count={drawings.length} live={liveCount} suggestions={suggestions} onSuggest={applySuggestion} onAuto={applyAuto} onClose={toggleDraw} />}
           <div className={`${card} p-3`}>
             <div className="flex items-center gap-3">
               <button type="button" onClick={toggleBtn} aria-label={playing ? "Pause" : "Play"} className="grid size-11 shrink-0 place-items-center rounded-full bg-[#c9f53b] text-black transition hover:bg-[#d8ff55] focus-visible:outline-2 focus-visible:outline-white">{playing ? <Pause className="size-5 fill-black" /> : <Play className="size-5 translate-x-px fill-black" />}</button>
@@ -402,6 +474,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
                 {events.filter((e) => e.kind === "press").map((e, i) => <span key={i} className="absolute top-[92px] h-4 w-1.5 -translate-x-1/2 rounded bg-rose-400" style={{ left: pct(e.t) }} />)}
                 <span className="absolute inset-y-0 w-px bg-white" style={{ left: pct(t) }}><span className="absolute -top-1 left-1/2 size-2.5 -translate-x-1/2 rounded-full bg-white" /></span>
               </div>
+              <button type="button" onClick={toggleDraw} aria-pressed={drawMode} className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] px-3 text-[13px] font-bold transition focus-visible:outline-2 focus-visible:outline-[#c9f53b] ${drawMode ? "bg-white text-black" : "bg-white/10 text-white hover:bg-white/20"}`}><PenTool className="size-4" />Draw</button>
               <button type="button" onClick={() => setReport(true)} disabled={!metres} title={metres ? "Halftime report" : "Set up the pitch first"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] bg-[#c9f53b] px-3 text-[13px] font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white"><ClipboardList className="size-4" />Halftime</button>
               <button type="button" onClick={exportVideo} disabled={!doc || !!exp} title={loop ? "Export the looped clip with the overlays" : "Export the whole video with the overlays"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] bg-white/10 px-3 text-[13px] font-semibold text-white transition hover:bg-white/20 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#c9f53b]"><Download className="size-4" />{exp ? `${Math.round(exp.pct * 100)}%` : "Export"}</button>
               <select aria-label="Playback speed" className="h-9 rounded-[2px] border !bg-[#10141b] !text-white !border-white/15 px-2 text-sm font-semibold text-white [color-scheme:dark]" defaultValue="1" onChange={(e) => { if (videoRef.current) videoRef.current.playbackRate = Number(e.target.value); }}>{[0.25, 0.5, 1, 2].map((s) => <option key={s} value={s} className="text-black">{s}x</option>)}</select>

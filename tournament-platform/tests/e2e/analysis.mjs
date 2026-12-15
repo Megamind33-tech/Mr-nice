@@ -109,6 +109,25 @@ if (!ANALYSIS_PY || !ANALYSIS_WEIGHTS || !ANALYSIS_CLIP) {
       await page.getByRole("button", { name: /Stop sharing/ }).click(); await page.waitForTimeout(800);
       const gone = await (await browser.newContext()).newPage();
       check("stopped link no longer works", (await gone.goto(url))?.status() === 404); await gone.close();
+      await page.getByRole("button", { name: "Draw", exact: true }).click();
+      const surf = page.getByLabel("Drawing surface"); await surf.waitFor();
+      // The video can be taller than the window: aim only at the part that is on screen.
+      const at = async (fx, fy) => { const b = await surf.boundingBox(), vh = page.viewportSize().height; const top = Math.max(b.y, 70), bot = Math.min(b.y + b.height, vh - 10); return { x: b.x + b.width * fx, y: top + (bot - top) * fy }; };
+      const drag = async (a2, b2) => { const p1 = await at(...a2), p2 = await at(...b2); await page.mouse.move(p1.x, p1.y); await page.mouse.down(); await page.mouse.move(p2.x, p2.y, { steps: 6 }); await page.mouse.up(); };
+      await page.getByRole("button", { name: "Arrow", exact: true }).click(); await drag([0.2, 0.3], [0.5, 0.4]);
+      await page.getByRole("button", { name: "Circle", exact: true }).click(); await drag([0.7, 0.3], [0.75, 0.36]);
+      await page.getByRole("button", { name: "Text", exact: true }).click();
+      { const p3 = await at(0.3, 0.6); await page.mouse.click(p3.x, p3.y); }
+      await page.getByLabel("Text to write on the video").fill("Space here"); await page.keyboard.press("Enter");
+      await page.getByRole("button", { name: /Show their back line/ }).click();
+      await page.getByRole("button", { name: /Draw this moment for me/ }).click();
+      await page.waitForFunction(() => /(\d+) in total/.test(document.body.innerText) && Number(/(\d+) in total/.exec(document.body.innerText)[1]) >= 5);
+      await page.getByLabel("Drawing surface").scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollTo?.(0, 0)); await page.locator("[aria-label=\"Drawing surface\"]").evaluate((el) => el.scrollIntoView({ block: "start" })); await shot(page, "analysis-draw");
+      await page.waitForTimeout(1500);
+      await page.reload();
+      await page.getByRole("button", { name: "Draw", exact: true }).click();
+      check("drawings are saved and come back after reload", Number(/(\d+) in total/.exec(await page.locator("body").innerText())?.[1] ?? 0) >= 5);
+      await page.getByRole("button", { name: /Done drawing/ }).click();
       const panel = page.getByLabel("Analyst");
       check("analyst dashboard shows team bars", await panel.getByText("Possession %").first().isVisible() && await panel.getByText("Game momentum").isVisible());
       await shot(page, "analysis-dashboard");
