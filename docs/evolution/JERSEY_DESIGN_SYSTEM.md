@@ -81,4 +81,4 @@ The studio now opens on a **flat-laid shirt** (Shirt view) instead of a mannequi
 
 ## Stage 8: fabric library
 - Mockup tab gains Fabric: Performance knit, Mesh, Piqué, Satin, Woven (bomber). Each swaps the surface relief and the cloth response (roughness, sheen, relief strength). Finish (matte/satin/brushed) still stacks on top.
-- **Limits:** relief only. Mesh shows dimples, not real see-through holes; colours and prints are unchanged. Differences between knit, mesh, piqué and woven are subtle except in close shots; satin is the clearest. Not yet saved in the design document, so a fabric choice is a preview and does not change what is printed.
+- **Limits:** relief only. Mesh shows dimples, not real see-through holes; colours and prints are unchanged. Differences between knit, mesh, piqué and woven are subtle except in close shots; satin is the clearest. The fabric is saved in the design document (`fabric`, additive, defaults to knit for older designs), restored on open and shown on the order sheet. It does not change the printed colours or files.

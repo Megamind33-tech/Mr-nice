@@ -14,8 +14,10 @@ const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 
 export const JERSEY_LIMITS = { image: 700_000, images: 6, decals: 120, layers: 12, total: 3_000_000, preview: 120_000 } as const;
 
+export const JERSEY_FABRICS = ["knit", "mesh", "pique", "satin", "woven"] as const;
+
 export type JerseyDoc = {
-  v: 1; cloth: "tucked" | "untucked"; neck: "v" | "crew"; sleeves: "short" | "long"; whole: boolean;
+  v: 1; cloth: "tucked" | "untucked"; neck: "v" | "crew"; sleeves: "short" | "long"; whole: boolean; fabric: (typeof JERSEY_FABRICS)[number];
   KIT: { primary: string; trim: string; accent: string; panel: string; bottom: string; sock: string; stripes: number };
   DS: {
     layers: Record<(typeof PARTS)[number], Layer[]>; decals: Decal[]; sleeve: string | null; hideCrest: boolean; hideNum: boolean;
@@ -82,6 +84,7 @@ export function cleanJersey(raw: unknown): { ok: true; value: JerseyDoc } | { ok
   void used;
   const value: JerseyDoc = {
     v: 1, cloth: raw.cloth === "untucked" ? "untucked" : "tucked", neck: raw.neck === "crew" ? "crew" : "v", sleeves: raw.sleeves === "long" ? "long" : "short", whole: raw.whole !== false,
+    fabric: (JERSEY_FABRICS as readonly string[]).includes(raw.fabric as string) ? (raw.fabric as JerseyDoc["fabric"]) : "knit",
     KIT: { primary: colour(K.primary, "#b3202a"), trim: colour(K.trim, "#ffffff"), accent: colour(K.accent, "#ffffff"), panel: colour(K.panel, "#8f1a22"), bottom: colour(K.bottom, "#b3202a"), sock: colour(K.sock, "#b3202a"), stripes: Math.round(num(K.stripes, 0, 9, 0)) },
     DS: { layers, decals, sleeve: roleOrHex(D.sleeve, undefined) ?? null, hideCrest: D.hideCrest === true, hideNum: D.hideNum === true, c2: colour(D.c2, "#ffffff"), guides: false, size: SIZES.includes(D.size as string) ? (D.size as string) : "M" },
     images,
