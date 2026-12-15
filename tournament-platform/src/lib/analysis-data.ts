@@ -242,3 +242,39 @@ export async function getSquadRatings(clubId: string, teamIds: string[] | null):
   }
   return out.sort((a, b) => (b.matchRating ?? b.trainingRating ?? 0) - (a.matchRating ?? a.trainingRating ?? 0));
 }
+
+export type PlayerMoment = { id: string; label: string; note: string; startSec: number; endSec: number; jobTitle: string; training: boolean; playedOn: string; opponent: string | null };
+
+/**
+ * The moments a coach marked in a video that are about this player (the figure the moment follows is linked to them),
+ * newest video first. Private to the player: they are played through the player's own signed-in pages, never through a
+ * public link, so training moments stay inside the club and the player. Videos whose numbers are held back for a check
+ * are left out, because the link between figure and player is in doubt.
+ */
+export async function getPlayerMoments(playerId: string, limit = 80): Promise<PlayerMoment[]> {
+  const db = await getDb(), P = schema.analysisPlayerStats, T = schema.analysisTags, M = schema.matches;
+  const rows = await db.select({ job: J, stat: P, matchDate: M.playedOn, opponent: M.opponentName }).from(P)
+    .innerJoin(J, eq(J.id, P.jobId)).leftJoin(M, eq(M.id, J.matchId)).where(and(eq(P.playerId, playerId), eq(P.needsReview, false)));
+  const mine = new Map(rows.map((r) => [r.job.id, r]));
+  if (!mine.size) return [];
+  const tags = await db.select().from(T).where(and(inArray(T.jobId, [...mine.keys()]), sql`${T.trackId} is not null`)).orderBy(asc(T.startSec));
+  const out: PlayerMoment[] = [];
+  for (const t of tags) {
+    const r = mine.get(t.jobId)!;
+    if (((r.job.mapping as Record<string, string> | null) ?? {})[String(t.trackId)] !== playerId) continue;
+    out.push({ id: t.id, label: t.label, note: t.note, startSec: t.startSec, endSec: t.endSec, jobTitle: r.job.title, training: !r.job.matchId, playedOn: r.matchDate ?? r.job.createdAt.toISOString().slice(0, 10), opponent: r.opponent });
+  }
+  return out.sort((a, b) => b.playedOn.localeCompare(a.playedOn) || a.startSec - b.startSec).slice(0, limit);
+}
+
+/** One moment, only if it is about this player (see getPlayerMoments). */
+export async function getPlayerMoment(tagId: string, playerId: string) {
+  if (!/^[0-9a-f-]{36}$/.test(tagId)) return null;
+  const db = await getDb();
+  const [row] = await db.select({ tag: schema.analysisTags, job: J }).from(schema.analysisTags).innerJoin(J, eq(J.id, schema.analysisTags.jobId)).where(eq(schema.analysisTags.id, tagId));
+  if (!row || row.tag.trackId === null) return null;
+  if (((row.job.mapping as Record<string, string> | null) ?? {})[String(row.tag.trackId)] !== playerId) return null;
+  const [stat] = await db.select({ bad: schema.analysisPlayerStats.needsReview }).from(schema.analysisPlayerStats).where(and(eq(schema.analysisPlayerStats.jobId, row.job.id), eq(schema.analysisPlayerStats.playerId, playerId)));
+  if (!stat || stat.bad) return null;
+  return row;
+}

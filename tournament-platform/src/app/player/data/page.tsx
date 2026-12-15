@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { Empty, PageHead } from "@/components/workspace/ui";
+import Link from "next/link";
+import { Empty, PageHead, Panel } from "@/components/workspace/ui";
 import { PlayerDataProfile } from "@/components/analysis/player-data-profile";
 import { getUser } from "@/lib/auth";
 import { myPlayer } from "@/lib/player-studio";
-import { getPlayerAnalysis } from "@/lib/analysis-data";
+import { getPlayerAnalysis, getPlayerMoments } from "@/lib/analysis-data";
 import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = { title: `My game data | ${BRAND.name}` };
@@ -20,7 +21,7 @@ export default async function PlayerData() {
   const user = await getUser();
   const me = user && await myPlayer(user.id);
   if (!me) redirect("/me");
-  const measured = await getPlayerAnalysis(me.p.id, { all: true });
+  const [measured, moments] = await Promise.all([getPlayerAnalysis(me.p.id, { all: true }), getPlayerMoments(me.p.id)]);
   const usable = measured?.lines.some((l) => l.metrics.seconds >= 300) ?? false;
   return (
     <>
@@ -29,6 +30,16 @@ export default async function PlayerData() {
         <PlayerDataProfile lines={measured.lines} squadMPerMin={measured.squadMPerMin} firstName={me.p.name.split(" ")[0]} clubView own />
       ) : (
         <Empty title="No numbers yet" body="Your numbers appear after your club uploads a match or training video, finishes the analysis and links you to your figure in the video. You need at least five minutes on the pitch in a video for a rating. Ask your coach if a video you played in has not shown up." />
+      )}
+      {moments.length > 0 && (
+        <div className="mt-8"><Panel title={`Moments from your games (${moments.length})`} pad={false}>
+          <ul className="divide-y divide-black/5">{moments.map((m) => (
+            <li key={m.id}><Link href={`/player/moments/${m.id}`} className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-black/[0.02]">
+              <span className="w-20 shrink-0 text-xs text-black/50">{m.playedOn}</span>
+              <span className="min-w-0 flex-1 truncate"><b>{m.label}</b> <span className="text-black/60">{m.training ? m.jobTitle : `v ${m.opponent ?? m.jobTitle}`}</span></span>
+              {m.training && <span className="text-xs text-black/50">training</span>}
+              <span className="font-semibold">Watch</span></Link></li>))}</ul>
+        </Panel></div>
       )}
     </>
   );

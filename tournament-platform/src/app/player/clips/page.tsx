@@ -19,7 +19,7 @@ export default async function ClipsPage() {
   const clips = await myClips(me.p.id);
   return (
     <>
-      <PageHead title="My clips" sub="Every clip your club has tagged you in, and how each one is doing." />
+      <PageHead title="My clips" sub="Every clip your club has tagged you in, and how each one is doing. Moments your coach marked from match and training video are private to you and are in My game data." />
       <Panel pad={false}>
         {clips.length ? <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
           <thead className="border-b border-black/10 text-left text-xs text-black/50"><tr>
