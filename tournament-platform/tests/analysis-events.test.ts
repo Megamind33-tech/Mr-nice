@@ -77,3 +77,17 @@ test("the pass before a shot is found in the passes list", async () => {
   assert.ok(r && shot && shot.by === 4);
   assert.equal(setUpPass(shot, r.passes)?.by, 3);
 });
+
+function threeShots(withPass: boolean) {
+  const block: B[] = [[60, 35], [80, 35], [105, 35], [119.5, 35], [60, 35], [60, 35]];
+  const doc = build([...block, ...block, ...block]) as { pitch: { frames: { c: number | null }[] } };
+  doc.pitch.frames.forEach((f, i) => { const k = i % 6; f.c = k === 0 ? (withPass ? 3 : 4) : k <= 3 ? 4 : null; });
+  return doc;
+}
+test("three shots that each follow a pass are a strength, and shots with no pass before them are a weakness", async () => {
+  const { readGame } = await import("../src/lib/analysis-insights.ts");
+  const good = readGame(threeShots(true) as never);
+  assert.ok(good?.findings.some((f) => f.team === 0 && /Creates chances with its passing/.test(f.title)));
+  const bad = readGame(threeShots(false) as never);
+  assert.ok(bad?.findings.some((f) => f.team === 0 && /without a build-up pass/.test(f.title)));
+});

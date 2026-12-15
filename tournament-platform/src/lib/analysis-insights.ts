@@ -4,7 +4,7 @@
  * Everything is an estimate from video tracking; the UI says so. Coordinates are metres, x along the pitch.
  */
 import { attackDirection, type AnalysisDoc } from "./analysis-lenses.ts";
-import { countEvents, detectEvents } from "./analysis-events.ts";
+import { countEvents, detectEvents, setUpPass } from "./analysis-events.ts";
 
 export type Pass = { t: number; team: number; by: number; rcv: number; from: [number, number]; to: [number, number]; len: number; kind: "forward" | "back" | "side" };
 export type Turnover = { t: number; loser: number; by: number; won: number; x: number; y: number; third: 0 | 1 | 2 };
@@ -214,6 +214,9 @@ export function findingsFor(r: Insights, tm: number, doc: AnalysisDoc, dismissed
   else if (theirShots >= 3 && theirShots >= myShots * 2) add("weakness", "Gives up too many shots", `The opponent had ${theirShots} shots against ${myShots}.`, times(1 - tm, ["shot", "goal"]));
   if (myShots >= 4 && mine.goals === 0) add("weakness", "Shots are not turning into goals", `${myShots} shots and no goal found. Look at where they were taken from.`, times(tm, ["shot"]));
   if (theirs.goals >= 1) add("weakness", theirs.goals === 1 ? "Conceded" : `Conceded ${theirs.goals} goals`, `The opponent scored from ${theirShots} shot${theirShots === 1 ? "" : "s"}. Watch how each one was created.`, times(1 - tm, ["goal"]));
+  const keyPasses = evs.map((e) => (e.team === tm ? setUpPass(e, r.passes) : null)).filter((p): p is Pass => p !== null);
+  if (keyPasses.length >= 3) add("strength", "Creates chances with its passing", `${keyPasses.length} passes led straight to a shot within 8 seconds.`, keyPasses.map((p) => p.t));
+  else if (myShots >= 3 && keyPasses.length === 0) add("weakness", "Shots come without a build-up pass", `${myShots} shots and none followed a pass to the shooter. The chances are coming from loose balls or long efforts.`, times(tm, ["shot"]));
   if (mine.corners >= 4) add("strength", "Wins plenty of corners", `${mine.corners} corners found. Worth a planned routine.`, times(tm, ["corner"]));
   return out;
 }
