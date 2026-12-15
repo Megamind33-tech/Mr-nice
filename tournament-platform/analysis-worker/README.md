@@ -31,6 +31,22 @@ Progress is printed as JSON lines (`progress`, `teams`, `done`).
 Weights are not in the repo. Our current checkpoint is the Roboflow-trained RF-DETR medium
 (test mAP@50: player 97, goalkeeper 96, referee 93, **ball 56**). Class ids: 1 ball, 2 goalkeeper, 3 player, 4 referee.
 
+## Two stages, one queue
+
+`python -m worker.serve --weights weights.pt` polls the platform (`ANALYSIS_API`, `ANALYSIS_WORKER_TOKEN`) and handles both:
+
+1. **track**: the pipeline above. Result is the tracking JSON; the viewer already works in pixels.
+2. **project**: after a coach marks pitch landmarks in the app, `worker/project.py` fits a homography per keyframe
+   (`roboflow/sports` `ViewTransformer`), puts every player on the pitch in metres, then computes speed, distance,
+   sprints, possession, pressing, space control and recoveries. `python -m worker.project --tracking t.json --calibration c.json --out a.json` runs it by hand.
+
+Set `ANALYSIS_WORKER_TOKEN` (16+ characters) on the platform too; without it the worker API stays closed.
+Tests: `python -m unittest tests.test_project`.
+
+Calibration notes: a fixed camera needs one keyframe. A panning camera needs one every few seconds; homographies
+are blended between keyframes. The pitch is the nominal 120 x 70 m of `sports`, so distances are accurate to the
+real pitch only within a few percent.
+
 ## Output (`schema` 1)
 
 - `video`: fps, size, frame count, stride.

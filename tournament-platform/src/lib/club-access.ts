@@ -47,7 +47,7 @@ export function areaForPath(path: string): ClubArea | "overview" {
   const p = path.replace(/\/+$/, "") || "/";
   const under = (base: string) => p === base || p.startsWith(base + "/");
   if (p === "/dashboard") return "overview";
-  if (under("/dashboard/squad") || under("/dashboard/development")) return "squad";
+  if (under("/dashboard/squad") || under("/dashboard/development") || under("/dashboard/analysis")) return "squad";
   if (under("/dashboard/results") || under("/dashboard/site/live")) return "matches";
   if (under("/dashboard/competitions")) return "competitions";
   if (under("/dashboard/videos") || under("/dashboard/site/news") || under("/dashboard/site/events") || under("/dashboard/site/builder") || under("/dashboard/graphics")) return "media";

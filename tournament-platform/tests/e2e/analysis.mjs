@@ -1,0 +1,105 @@
+/**
+ * Match analysis journey: upload a video, a real worker tracks it, mark the pitch, the worker measures it, the viewer
+ * opens lenses and saves a clip. Needs the dev server started with ANALYSIS_WORKER_TOKEN, and for the worker steps:
+ *   ANALYSIS_PY=/path/to/venv/bin/python ANALYSIS_WEIGHTS=weights.pt ANALYSIS_CLIP=clip.mp4
+ */
+import { createRequire } from "node:module";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+const require = createRequire(import.meta.url);
+let pw; try { pw = require("playwright"); } catch { pw = require(process.env.PLAYWRIGHT_PATH ?? "/opt/node-tools/node_modules/playwright"); }
+const B = process.env.BASE_URL ?? "http://localhost:3311", SHOTS = process.env.SHOTS, tag = Date.now().toString(36);
+const TOKEN = process.env.ANALYSIS_WORKER_TOKEN ?? "e2e-worker-token-0123456789";
+const { ANALYSIS_PY, ANALYSIS_WEIGHTS, ANALYSIS_CLIP } = process.env;
+const browser = await pw.chromium.launch();
+let failures = 0;
+const check = (n, ok, x = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${n}${x ? `  (${x})` : ""}`); if (!ok) failures++; };
+const step = async (n, fn) => { try { await fn(); } catch (e) { check(n, false, String(e.message).split("\n")[0]); } };
+const shot = (p, n) => (SHOTS ? p.screenshot({ path: `${SHOTS}/${n}.png` }) : null);
+const ip = `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+const page = await (await browser.newContext({ viewport: { width: 1440, height: 1000 }, extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
+const errs = []; page.on("pageerror", (e) => errs.push(String(e.message)));
+await page.goto(`${B}/register`);
+await page.fill("[name=clubName]", `Analysis FC ${tag}`); await page.fill("[name=email]", `analysis-${tag}@example.test`); await page.fill("[name=password]", "password123");
+await page.locator("form").filter({ has: page.locator("[name=clubName]") }).locator("button[type=submit]").click(); await page.waitForURL(/\/dashboard/, { timeout: 20000 });
+
+await step("the worker API is closed without the secret", async () => {
+  const r = await fetch(`${B}/api/analysis/worker/claim`, { method: "POST" });
+  const r2 = await fetch(`${B}/api/analysis/worker/claim`, { method: "POST", headers: { Authorization: "Bearer wrong-wrong-wrong-wrong" } });
+  check("claim without or with a wrong token is refused", r.status === 401 && r2.status === 401, `${r.status}/${r2.status}`);
+});
+await step("a non-video is refused", async () => {
+  const r = await page.request.post(`${B}/api/analysis?title=x`, { data: Buffer.from("not a video at all, just text") });
+  check("text file rejected", r.status() === 415, String(r.status()));
+});
+let id = "";
+await step("upload a video", async () => {
+  const clip = ANALYSIS_CLIP && fs.existsSync(ANALYSIS_CLIP) ? fs.readFileSync(ANALYSIS_CLIP) : Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom"), Buffer.alloc(40)]);
+  const r = await page.request.post(`${B}/api/analysis?title=${encodeURIComponent("Test match " + tag)}`, { data: clip, headers: { "content-type": "application/octet-stream" } });
+  const j = await r.json(); id = j.id;
+  check("upload accepted and a job created", r.status() === 200 && !!id, JSON.stringify(j));
+  await page.goto(`${B}/dashboard/analysis`);
+  await page.getByText("Test match " + tag).waitFor({ timeout: 15000 });
+  check("job listed as waiting", await page.getByText(/Waiting for the analysis worker/).first().isVisible());
+});
+await step("another club cannot open the video or data", async () => {
+  const other = await (await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": ip } })).newPage();
+  const v = await other.request.get(`${B}/api/analysis/${id}/video`), d = await other.request.get(`${B}/api/analysis/${id}/data`);
+  check("anonymous visitors get 404", v.status() === 404 && d.status() === 404, `${v.status()}/${d.status()}`);
+});
+
+if (!ANALYSIS_PY || !ANALYSIS_WEIGHTS || !ANALYSIS_CLIP) {
+  console.log("SKIP  worker steps (set ANALYSIS_PY, ANALYSIS_WEIGHTS, ANALYSIS_CLIP)");
+} else {
+  const worker = spawn(ANALYSIS_PY, ["-m", "worker.serve", "--weights", ANALYSIS_WEIGHTS, "--stride", "5", "--poll", "2"], { cwd: "analysis-worker", env: { ...process.env, ANALYSIS_API: B, ANALYSIS_WORKER_TOKEN: TOKEN } });
+  let log = ""; worker.stdout.on("data", (d) => (log += d)); worker.stderr.on("data", (d) => (log += d));
+  const waitFor = async (re, ms) => { const end = Date.now() + ms; while (Date.now() < end) { await page.goto(`${B}/dashboard/analysis/${id}`); if (await page.getByText(re).first().isVisible().catch(() => false)) return true; await page.waitForTimeout(3000); } return false; };
+  try {
+    await step("the worker tracks the video", async () => check("job reaches tracked", await waitFor(/Mark the pitch to measure|Tracked\./, 240000), log.split("\n").slice(-3).join(" | ")));
+    await step("viewer shows video, boxes and lenses", async () => {
+      await page.goto(`${B}/dashboard/analysis/${id}`);
+      await page.locator("video").waitFor();
+      await page.waitForFunction(() => { const v = document.querySelector("video"); return v && v.readyState >= 2; }, null, { timeout: 30000 });
+      await page.evaluate(() => { const v = document.querySelector("video"); v.currentTime = 1; });
+      await page.waitForTimeout(800);
+      const painted = await page.evaluate(() => { const c = document.querySelector("canvas"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
+      check("overlay draws player boxes", painted > 500, String(painted));
+      check("metre lenses are locked before calibration", await page.getByRole("button", { name: "Speed" }).isDisabled());
+      await shot(page, "analysis-viewer-tracked");
+    });
+    await step("mark the pitch and measure", async () => {
+      await page.getByRole("button", { name: "Mark the pitch" }).first().click();
+      const frame = page.getByLabel(/Video frame/);
+      await frame.waitFor();
+      const box = await frame.boundingBox();
+      for (const [fx, fy] of [[0.08, 0.35], [0.1, 0.9], [0.9, 0.35], [0.88, 0.9], [0.5, 0.6]]) await frame.click({ position: { x: box.width * fx, y: box.height * fy } });
+      await shot(page, "analysis-calibrate");
+      await page.getByRole("button", { name: "Save and measure" }).click();
+      check("job reaches ready", await waitFor(/^Ready$|Pitch radar/, 120000) || (await page.getByLabel("Pitch radar").isVisible().catch(() => false)), log.split("\n").slice(-3).join(" | "));
+    });
+    await step("lenses unlock and draw on the radar", async () => {
+      await page.goto(`${B}/dashboard/analysis/${id}`);
+      await page.getByLabel("Pitch radar").waitFor({ timeout: 30000 });
+      for (const n of ["Speed", "Pressing", "Spaces", "Shape", "Possession"]) await page.getByRole("button", { name: n, exact: true }).click();
+      await page.evaluate(() => { document.querySelector("video").currentTime = 2; });
+      await page.waitForTimeout(1000);
+      check("radar painted", await page.getByLabel("Pitch radar").evaluate((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n > 1000; }));
+      await page.getByRole("button", { name: /^Players$/ }).first().click();
+      check("per-player table has distances", (await page.locator("tbody tr").count()) > 3);
+      await shot(page, "analysis-viewer-measured");
+    });
+    await step("save a clip and see it again after reload", async () => {
+      await page.getByRole("button", { name: /^Clips/ }).click();
+      await page.getByRole("button", { name: "Press won" }).click();
+      await page.getByPlaceholder("Coaching note (optional)").fill("Forward closed the keeper early");
+      await page.getByRole("button", { name: "Save clip" }).click();
+      await page.getByText("Forward closed the keeper early").waitFor();
+      await page.reload(); await page.getByRole("button", { name: /^Clips/ }).click();
+      check("clip persisted", await page.getByText("Forward closed the keeper early").isVisible());
+    });
+  } finally { worker.kill(); }
+}
+check("no page errors", errs.length === 0, errs.slice(0, 2).join(" | "));
+await browser.close();
+console.log(failures ? `\n${failures} FAILED` : "\nAll passed");
+process.exit(failures ? 1 : 0);

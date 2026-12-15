@@ -107,6 +107,8 @@ def analyse(args) -> dict:
         rows = []
         for i in range(len(tracked)):
             tid = int(tracked.tracker_id[i])
+            if tid < 0:  # ByteTrack has not confirmed this one yet; keeping it would give every unconfirmed box the id -1
+                continue
             cid = int(tracked.class_id[i])
             cls_votes[tid][cid] += 1
             box = tracked.xyxy[i]

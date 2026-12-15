@@ -2777,3 +2777,45 @@ export const awardVotes = pgTable("award_votes", {
   finalistId: uuid("finalist_id").notNull().references(() => awardFinalists.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [primaryKey({ name: "award_votes_pk", columns: [t.categoryId, t.userId] })]);
+
+/**
+ * A match video sent for analysis (see analysis-worker/). The worker tracks it, then, once the coach has marked pitch
+ * landmarks (calibration), projects it to metres. Status: queued > tracking > tracked > project_queued > projecting > ready, or failed.
+ */
+export const analysisJobs = pgTable("analysis_jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  matchId: uuid("match_id").references(() => matches.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  videoKey: text("video_key").notNull(),
+  videoMime: text("video_mime").notNull(),
+  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+  status: text("status").notNull().default("queued"),
+  progress: real("progress").notNull().default(0),
+  message: text("message"),
+  error: text("error"),
+  /** Worker output: tracking only, then with pitch metres once calibrated. */
+  trackingKey: text("tracking_key"),
+  analysisKey: text("analysis_key"),
+  /** { keyframes: [{ frame, points: [{ v, x, y }] }] } see lib/analysis.ts */
+  calibration: jsonb("calibration"),
+  /** Track id (string) to squad player id, set by the coach. */
+  mapping: jsonb("mapping"),
+  /** Which side of the split is the club's own: 0 or 1. */
+  ownTeam: integer("own_team"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [index("analysis_jobs_club_idx").on(t.clubId, t.createdAt)]);
+
+/** A moment the coach marked on the video, shown on the timeline and shareable as a clip. */
+export const analysisTags = pgTable("analysis_tags", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  jobId: uuid("job_id").notNull().references(() => analysisJobs.id, { onDelete: "cascade" }),
+  startSec: real("start_sec").notNull(),
+  endSec: real("end_sec").notNull(),
+  label: text("label").notNull(),
+  note: text("note").notNull().default(""),
+  /** The track the moment is about, if any. */
+  trackId: integer("track_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("analysis_tags_job_idx").on(t.jobId, t.startSec)]);
