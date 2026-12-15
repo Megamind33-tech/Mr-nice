@@ -37,13 +37,17 @@ def emit(kind: str, **data) -> None:
     print(json.dumps({"event": kind, **data}), flush=True)
 
 
-def load_detector(weights: str, resolution: int | None):
-    from rfdetr import RFDETRMedium
+MODELS = {"nano": "RFDETRNano", "small": "RFDETRSmall", "medium": "RFDETRMedium"}
+
+
+def load_detector(weights: str, resolution: int | None, model: str = "medium"):
+    """The weights must have been trained for the same size. Nano and small are the CPU-friendly ones."""
+    import rfdetr
 
     kw = {"pretrain_weights": weights, "num_classes": 4}
     if resolution:
         kw["resolution"] = resolution
-    return RFDETRMedium(**kw)
+    return getattr(rfdetr, MODELS[model])(**kw)
 
 
 def torso_crop(frame: np.ndarray, box: np.ndarray) -> np.ndarray:
@@ -68,7 +72,7 @@ def analyse(args) -> dict:
     stride = max(1, args.stride)
     limit = args.max_frames or total or 10**9
 
-    model = load_detector(args.weights, args.resolution)
+    model = load_detector(args.weights, args.resolution, getattr(args, "model", "medium"))
     tracker = ByteTrackTracker(
         lost_track_buffer=max(1, int(args.lost_seconds * fps / stride)),
         frame_rate=max(1.0, fps / stride),
@@ -183,10 +187,15 @@ def main() -> None:
     p.add_argument("--conf", type=float, default=0.35)
     p.add_argument("--resolution", type=int, default=None, help="inference size; must be a multiple of 32")
     p.add_argument("--device", default="cpu")
+    p.add_argument("--model", choices=sorted(MODELS), default="medium", help="detector size the weights were trained for")
+    p.add_argument("--threads", type=int, default=0, help="CPU threads to use (0 = all); lower it to run several workers on one machine")
     p.add_argument("--crops-per-track", type=int, default=6)
     p.add_argument("--lost-seconds", type=float, default=1.5)
     p.add_argument("--ball-fill-seconds", type=float, default=0.6)
     args = p.parse_args()
+    if args.threads:
+        import torch
+        torch.set_num_threads(args.threads)
     result = analyse(args)
     with open(args.out, "w") as f:
         json.dump(result, f, separators=(",", ":"))

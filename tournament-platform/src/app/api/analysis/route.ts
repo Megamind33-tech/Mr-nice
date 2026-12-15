@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { normaliseSpeed } from "@/lib/analysis-speed";
 import { getDb, schema } from "@/db";
 import { getUser } from "@/lib/auth";
 import { clubForArea } from "@/lib/club-studio";
@@ -94,7 +95,7 @@ export async function POST(request: Request) {
     return e instanceof Error && e.message === "TOO_LARGE" ? json({ error: "Video is too large. The limit is 2 GB." }, 413) : json({ error: "Upload failed. Please try again." }, 500);
   }
 
-  const [row] = await db.insert(schema.analysisJobs).values({ clubId: club?.id ?? null, ownerPlayerId: own?.id ?? null, matchId: match?.id ?? null, title, videoKey: key, videoMime: kind.mime, sizeBytes: total, rightsConfirmedAt: new Date() }).returning({ id: schema.analysisJobs.id });
+  const [row] = await db.insert(schema.analysisJobs).values({ clubId: club?.id ?? null, ownerPlayerId: own?.id ?? null, matchId: match?.id ?? null, title, videoKey: key, videoMime: kind.mime, sizeBytes: total, rightsConfirmedAt: new Date(), speed: normaliseSpeed(url.searchParams.get("speed")) }).returning({ id: schema.analysisJobs.id });
   return json({ ok: true, id: row.id });
 }
 import { eq } from "drizzle-orm";

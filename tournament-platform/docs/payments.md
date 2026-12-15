@@ -14,7 +14,7 @@ See `docs/evolution/PAYMENTS_AUDIT.md` (repository root) for the full audit and 
 | Split of each confirmed payment (gross, provider fee, GSN commission, beneficiary share, net settlement); balanced ledger; payout status | Working |
 | Reconciliation sweep (lost webhooks, timeouts, late confirmations, abandoned after 24 hours) and the admin reconciliation table | Working |
 | **Test provider** (`test`) | Working. **No real money moves.** |
-| **Flutterwave** adapter | Built. **Not verified**: it needs a merchant account and sandbox keys. Hosted checkout and the webhook header are unconfirmed, so live mode stays locked until a sandbox payment succeeds end to end. |
+| **Flutterwave** adapter | Built. Go-live steps are in `docs/payments-go-live.md`. **Not verified**: it needs a merchant account and sandbox keys. Hosted checkout and the webhook header are unconfirmed, so live mode stays locked until a sandbox payment succeeds end to end. |
 | **Lenco** adapter | Holds the API token and checks Lenco's webhook signature. It **cannot take payments** until Lenco's collection API documentation is provided. |
 | Pesapal, GatePay, ZynlePay | Investigated only (see the audit). No code. |
 

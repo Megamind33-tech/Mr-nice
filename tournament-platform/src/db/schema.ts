@@ -2840,6 +2840,8 @@ export const analysisJobs = pgTable("analysis_jobs", {
   videoMime: text("video_mime").notNull(),
   sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
   status: text("status").notNull().default("queued"),
+  /** How closely to analyse: draft, standard or detailed (see lib/analysis-speed.ts). */
+  speed: text("speed").notNull().default("standard"),
   progress: real("progress").notNull().default(0),
   message: text("message"),
   error: text("error"),

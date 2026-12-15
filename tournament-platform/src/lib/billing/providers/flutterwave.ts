@@ -16,6 +16,15 @@ import type { AdapterDef, PaymentProvider } from "./types";
  * `unconfirmed` and the provider cannot be switched on until a sandbox payment has gone through end to end:
  *  - hosted checkout ("Flutterwave Standard"): POST v3/payments returning data.link;
  *  - webhook authentication: the "verif-hash" header equal to the secret hash set in the Flutterwave dashboard.
+ * Checked 2026-12-15 against search results quoting Flutterwave's v3 webhook and Zambia payout pages (the docs site itself
+ * returned 404 to our fetch, so this is second-hand and still needs the sandbox run):
+ *  - v3 webhooks send the secret hash you set, as is, in the "verif-hash" header (v4 uses a different HMAC "flutterwave-signature"; not used here);
+ *  - a failed payment is also delivered as "charge.completed", so only the verify call decides success (this adapter already does that);
+ *  - Zambia mobile-money payouts put the operator in account_bank (MTN, AIRTEL or ZAMTEL), the phone number with country code in
+ *    account_number, and need merchant KYC, an approved account, whitelisted server IPs and enough ZMW balance.
+ * Still NOT confirmed anywhere we could read: the POST v3/payments body and its data.link response. Run
+ * scripts/flutterwave-sandbox-check.mjs with a sandbox key to settle it before relying on checkout.
+ *
  * A webhook is only ever a prompt: the payment's state always comes from the verify call, never from the webhook body.
  */
 const BASE = "https://api.flutterwave.com/";
