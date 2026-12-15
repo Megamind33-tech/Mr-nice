@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, Lightbulb, Scissors, Tag, UserRound } from "lucide-react";
+import { BarChart3, Flag, Lightbulb, Scissors, Tag, UserRound } from "lucide-react";
 import { fmtClock } from "@/lib/analysis";
 import { TEAM_COLOR, type AnalysisDoc } from "@/lib/analysis-lenses";
 import { approachOf, readGame, type Finding, type Insights, type TeamRead } from "@/lib/analysis-insights";
+import { countEvents, detectEvents, EVENT_LABEL } from "@/lib/analysis-events";
 import { drawPitch } from "./pitch-draw";
 
 const num = "font-[family-name:var(--font-display)] tabular-nums";
@@ -119,7 +120,7 @@ function PlayerHeat({ heat, colour }: { heat: number[][]; colour: string }) {
   return <canvas ref={ref} width={480} height={290} className="w-full ring-1 ring-white/15" aria-label="Heatmap" />;
 }
 
-type Tab = "dashboard" | "insights" | "players" | "board";
+type Tab = "dashboard" | "insights" | "moments" | "players" | "board";
 export function AnalystPanel({ doc, own, period, name, mapped, nameOf, onSeek, onClip, onTag, tagCounts, lead, setLead }: {
   doc: AnalysisDoc; own: number; period: [number, number]; name: (id: number) => string; mapped: (id: number) => boolean; nameOf: (id: number) => string;
   onSeek: (a: number, b: number) => void; onClip: (label: string, at: number[], note: string) => void; onTag: (item: TagBoardItem) => void; tagCounts: Record<string, number>; lead: number; setLead: (n: number) => void;
@@ -127,6 +128,8 @@ export function AnalystPanel({ doc, own, period, name, mapped, nameOf, onSeek, o
   const [tab, setTab] = useState<Tab>("dashboard");
   const [mode, setMode] = useState<"passes" | "forward" | "balls">("passes");
   const [pid, setPid] = useState<number | null>(null);
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const events = useMemo(() => detectEvents(doc, period[0], period[1]), [doc, period]);
   const ins = useMemo(() => readGame(doc, period[0], period[1]), [doc, period]);
   const total = (doc.frames.at(-1)?.t ?? 0) + 1;
   useEffect(() => {
@@ -141,7 +144,7 @@ export function AnalystPanel({ doc, own, period, name, mapped, nameOf, onSeek, o
   void name; void mapped;
   if (!ins) return null;
   const me = ins.teams[own], op = ins.teams[1 - own];
-  const tabs: [Tab, string, typeof BarChart3][] = [["dashboard", "Dashboard", BarChart3], ["insights", "Read of the game", Lightbulb], ["players", "Player reports", UserRound], ["board", "Tag board", Tag]];
+  const tabs: [Tab, string, typeof BarChart3][] = [["dashboard", "Dashboard", BarChart3], ["insights", "Read of the game", Lightbulb], ["moments", "Goals & set pieces", Flag], ["players", "Player reports", UserRound], ["board", "Tag board", Tag]];
   const pct = (a: TeamRead, v: number) => (a.passes ? (v / a.passes) * 100 : null);
   const roster = Object.entries(doc.pitch!.stats).filter(([id]) => doc.tracks[id]?.role === "player").map(([id, s]) => ({ id: Number(id), s, team: doc.pitch!.teams[id] })).filter((r) => r.team === own).sort((a, b) => b.s.distance_m - a.s.distance_m);
   const sel = roster.find((r) => r.id === pid) ?? roster[0];
@@ -200,6 +203,25 @@ export function AnalystPanel({ doc, own, period, name, mapped, nameOf, onSeek, o
         </div>
       )}
 
+      {tab === "moments" && (
+        <div className="mt-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[own, 1 - own].map((tm) => { const c = countEvents(events.filter((e) => !dismissed.includes(e.id)), tm); return (
+            <div key={tm} className="border-l-[3px] bg-white/[.04] p-3" style={{ borderColor: TEAM_COLOR[tm] }}>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-white/55">{tm === own ? "Our team" : "Opponent"}</p>
+              <p className={`${num} mt-1 text-2xl font-bold text-white`}>{c.goals} <span className="text-sm font-semibold text-white/55">goals</span> · {c.shots + c.goals} <span className="text-sm font-semibold text-white/55">shots</span></p>
+              <p className="mt-1 text-xs text-white/60">{c.corners} corners · {c.throwIns} throw-ins · {c.goalKicks} goal kicks · {c.freeKicks} free kicks · {c.penalties} penalties</p></div>); })}</div>
+          <p className="mt-3 text-sm text-white/65">Found from where the ball and players were. Watch each one, then keep it or remove it. Kept moments can be saved as clips.</p>
+          <ul className="mt-2 divide-y divide-white/10">{events.filter((e) => !dismissed.includes(e.id)).map((e) => (
+            <li key={e.id} className="flex flex-wrap items-center gap-2 py-2">
+              <span className="w-14 text-sm font-bold tabular-nums text-white/70">{fmtClock(e.t)}</span>
+              <span className="px-2 py-0.5 text-[12px] font-extrabold uppercase text-black" style={{ background: e.team === null ? "#94a3b8" : TEAM_COLOR[e.team] }}>{EVENT_LABEL[e.kind]}</span>
+              <span className="min-w-0 flex-1 text-sm text-white/70">{e.note}<span className="ml-2 text-[11px] text-white/40">{Math.round(e.confidence * 100)}% sure</span></span>
+              <button type="button" className={ghost} onClick={() => onSeek(e.t - 4, e.t + 8)}>Watch</button>
+              <button type="button" className={`${ghost} text-[#c9f53b]`} onClick={() => onClip(EVENT_LABEL[e.kind], [e.t], e.note)}><Scissors className="size-3.5" />Save clip</button>
+              <button type="button" className={ghost} onClick={() => setDismissed((d) => [...d, e.id])} aria-label={`Remove ${EVENT_LABEL[e.kind]} at ${fmtClock(e.t)}`}>Not right</button></li>))}</ul>
+          {!events.filter((e) => !dismissed.includes(e.id)).length && <p className="mt-3 text-sm text-white/55">Nothing found in this part of the video. The ball needs to be visible for shots and set pieces to be found.</p>}
+        </div>
+      )}
       {tab === "players" && (
         <div className="mt-4 grid gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
           <ul className="max-h-[520px] space-y-1 overflow-auto pr-1">{roster.map((r) => <li key={r.id}><button type="button" aria-pressed={sel?.id === r.id} onClick={() => setPid(r.id)} className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[14px] font-semibold transition ${sel?.id === r.id ? "bg-[#c9f53b] text-black" : "bg-white/[.05] text-white/85 hover:bg-white/10"}`}><span className="truncate">{nameOf(r.id)}</span><span className={`${num} text-sm`}>{(r.s.distance_m / 1000).toFixed(1)}</span></button></li>)}</ul>

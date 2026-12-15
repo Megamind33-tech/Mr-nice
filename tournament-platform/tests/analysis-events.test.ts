@@ -1,0 +1,43 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { countEvents, detectEvents } from "../src/lib/analysis-events.ts";
+
+// Team 0 attacks towards +x (its players average further left). Builds a match from ball samples and a player layout.
+type B = [number, number] | null;
+function build(ball: B[], layout: (i: number) => [number, number][] = () => []) {
+  const frames = ball.map((_, i) => ({ f: i, t: i, tracks: [], ball: null }));
+  const teams: Record<string, number> = {}, tracks: Record<string, unknown> = {}, stats: Record<string, unknown> = {};
+  for (let k = 1; k <= 20; k++) { teams[k] = k <= 10 ? 0 : 1; tracks[k] = { role: "player", team: k <= 10 ? 0 : 1, frames: 1 }; stats[k] = { avg: [k <= 10 ? 40 : 80, 35], seconds: 100, distance_m: 0, top_speed_kmh: 0, sprints: 0, heat: [] }; }
+  const pf = ball.map((b, i) => {
+    const extra = layout(i);
+    const p = Array.from({ length: 20 }, (_, k) => (extra[k] ? [k + 1, extra[k][0], extra[k][1], 0] : [k + 1, k < 10 ? 30 + k * 2 : 70 + (k - 10) * 2, 10 + k * 2.5, 0]));
+    return { p, b, c: null, pr: 0, sp: null };
+  });
+  return { schema: 1, video: { fps: 25, width: 1, height: 1, frames: 1, stride: 25 }, tracks, frames, pitch: { length: 120, width: 70, grid: [24, 14], teams, frames: pf, stats, events: [], possession: [0.5, 0.5], keyframes: 1 } } as never;
+}
+const still = (x: number, y: number, n = 4): B[] => Array.from({ length: n }, () => [x, y] as B);
+const kinds = (b: B[], layout?: (i: number) => [number, number][]) => detectEvents(build(b, layout)).map((e) => e.kind);
+
+test("a corner is a ball held in the corner with players in the box", () => {
+  const box = () => Array.from({ length: 20 }, (_, k) => (k < 10 ? [112 + (k % 4), 28 + k] : [110, 30 + (k - 10)])) as [number, number][];
+  const ev = detectEvents(build([...still(60, 35, 2), ...still(119.2, 0.8, 4)], box)).find((e) => e.kind === "corner");
+  assert.ok(ev && ev.team === 0, "the team attacking +x takes it");
+});
+test("a throw-in is the ball on the touchline", () => assert.ok(kinds([[60, 35], ...still(50, 0.4, 3)]).includes("throw_in")));
+test("a penalty is the ball on the spot with few players near", () => {
+  const far = () => Array.from({ length: 20 }, (_, k) => [70 + (k % 5) * 3, 20 + k]) as [number, number][];
+  assert.ok(kinds(still(109, 35, 4), far).includes("penalty"));
+});
+test("a kick-off is the ball at the centre with teams in their own halves", () => {
+  const own = () => Array.from({ length: 20 }, (_, k) => (k < 10 ? [20 + k * 3, 10 + k * 5] : [70 + (k - 10) * 4, 10 + (k - 10) * 5])) as [number, number][];
+  assert.ok(kinds(still(60, 35, 4), own).includes("kick_off"));
+});
+test("a hard strike at goal is a shot and the ball reaching the goal makes it a goal", () => {
+  const ball: B[] = [[60, 35], [80, 35], [105, 35], [119.5, 35], [119.5, 35], [119.5, 35]];
+  const ev = detectEvents(build(ball));
+  assert.ok(ev.some((e) => e.kind === "shot" && e.team === 0));
+  assert.ok(ev.some((e) => e.kind === "goal" && e.team === 0));
+  assert.equal(countEvents(ev, 0).shots >= 1, true);
+});
+test("a slow pass towards goal is not a shot", () => assert.ok(!kinds([[60, 35], [66, 35], [72, 35], [78, 35]]).includes("shot")));
+test("no ball, no events", () => assert.deepEqual(detectEvents(build([null, null, null])), []));
