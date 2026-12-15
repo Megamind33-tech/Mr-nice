@@ -94,14 +94,15 @@ export async function deleteJob(jobId: string): Promise<Result> {
 }
 
 /** Makes (or returns) the public player link for one clip. The link shows that clip only. */
-export async function shareTag(jobId: string, tagId: string): Promise<Result & { token?: string }> {
+export async function shareTag(jobId: string, tagId: string, forPlayer?: string): Promise<Result & { token?: string }> {
   if (!(await mine(jobId))) return fail("Video not found.");
   const db = await getDb(), T = schema.analysisTags;
   const [tag] = await db.select().from(T).where(and(eq(T.id, tagId), eq(T.jobId, jobId)));
   if (!tag) return fail("Clip not found.");
-  if (tag.shareToken) return { ok: true, token: tag.shareToken };
+  const name = cleanName(forPlayer);
+  if (tag.shareToken) { if (name) await db.update(T).set({ forPlayer: name }).where(eq(T.id, tagId)); return { ok: true, token: tag.shareToken }; }
   const token = randomBytes(18).toString("base64url");
-  await db.update(T).set({ shareToken: token }).where(eq(T.id, tagId));
+  await db.update(T).set({ shareToken: token, forPlayer: name }).where(eq(T.id, tagId));
   revalidatePath(`/dashboard/analysis/${jobId}`);
   return { ok: true, token };
 }
@@ -115,7 +116,7 @@ export async function unshareTag(jobId: string, tagId: string): Promise<Result> 
 }
 
 /** Makes one player link that plays several of a video's clips in a row. Returns the token. */
-export async function sharePlaylist(jobId: string, tagIds: unknown): Promise<Result & { token?: string }> {
+export async function sharePlaylist(jobId: string, tagIds: unknown, forPlayer?: string): Promise<Result & { token?: string }> {
   if (!(await mine(jobId))) return fail("Video not found.");
   const ids = z.array(z.string().uuid()).min(1).max(50).safeParse(tagIds);
   if (!ids.success) return fail("Pick between 1 and 50 clips.");
@@ -123,7 +124,7 @@ export async function sharePlaylist(jobId: string, tagIds: unknown): Promise<Res
   const own = await db.select({ id: T.id }).from(T).where(and(eq(T.jobId, jobId), inArray(T.id, ids.data)));
   if (own.length !== new Set(ids.data).size) return fail("Some clips were not found.");
   const token = randomBytes(18).toString("base64url");
-  await db.update(T).set({ playlistToken: token }).where(and(eq(T.jobId, jobId), inArray(T.id, ids.data)));
+  await db.update(T).set({ playlistToken: token, forPlayer: cleanName(forPlayer) }).where(and(eq(T.jobId, jobId), inArray(T.id, ids.data)));
   revalidatePath(`/dashboard/analysis/${jobId}`);
   return { ok: true, token };
 }
@@ -146,6 +147,8 @@ export async function setHalftime(jobId: string, sec: number | null): Promise<Re
   return { ok: true };
 }
 
+/** A player name for a link page: trimmed and short, or null. */
+const cleanName = (n?: string) => (n?.replace(/\s+/g, " ").trim().slice(0, 80) || null);
 const idsSchema = z.array(z.string().max(40)).max(500);
 
 /** Saves which detected moments the coach removed with "Not right". The whole list is replaced. */

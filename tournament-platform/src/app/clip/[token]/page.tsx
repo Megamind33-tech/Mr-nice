@@ -18,7 +18,7 @@ export default async function SharedClip({ params }: PageProps<"/clip/[token]">)
   return (
     <main className="min-h-screen bg-[#07090d] px-4 py-8 text-white">
       <div className="mx-auto max-w-3xl">
-        <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#c9f53b]">A clip from your coach</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#c9f53b]">{tag.forPlayer ? `A clip for ${tag.forPlayer}` : "A clip from your coach"}</p>
         <h1 className="mt-1 font-[family-name:var(--font-display)] text-4xl font-bold uppercase leading-none tracking-wide">{tag.label}</h1>
         <p className="mt-1 text-sm text-white/55">{job.title} · {fmtClock(tag.startSec)} to {fmtClock(tag.endSec)}</p>
         {KIND[tag.label] && <p className="mt-3 inline-block border-l-[3px] border-[#c9f53b] bg-white/[.05] px-3 py-1.5 text-sm text-white/80">{KIND[tag.label]}</p>}

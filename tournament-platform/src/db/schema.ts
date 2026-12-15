@@ -2826,5 +2826,7 @@ export const analysisTags = pgTable("analysis_tags", {
   shareToken: text("share_token").unique(),
   /** Unguessable token for a player link that plays several clips in a row. Clips with the same token form one playlist. */
   playlistToken: text("playlist_token"),
+  /** The player the coach sent the link to, shown at the top of the link page. */
+  forPlayer: text("for_player"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("analysis_tags_job_idx").on(t.jobId, t.startSec), index("analysis_tags_playlist_idx").on(t.playlistToken)]);

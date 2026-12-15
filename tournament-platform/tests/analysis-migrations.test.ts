@@ -16,5 +16,5 @@ test("analysis jobs keep drawings, halftime and removed moments", async () => {
 });
 test("analysis clips keep a single-clip token and a playlist token", async () => {
   const c = await cols("analysis_tags");
-  assert.ok(c.includes("share_token") && c.includes("playlist_token"));
+  assert.ok(c.includes("share_token") && c.includes("playlist_token") && c.includes("for_player"));
 });

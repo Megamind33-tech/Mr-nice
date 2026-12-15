@@ -383,11 +383,11 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     if (await addClip(item.label, at - lead, at + lead, "")) say(`${item.label} saved at ${fmtClock(at)}`);
   }, [addClip, lead]);
   /** Saves a clip and makes its player link in one go, then copies the link. */
-  const shareClip = useCallback(async (label: string, a: number, b: number, note: string) => {
+  const shareClip = useCallback(async (label: string, a: number, b: number, note: string, forPlayer?: string) => {
     const start = Math.max(0, a);
     const res = await addTag(job.id, { startSec: start, endSec: b, label: label.slice(0, 60), note, trackId: null });
     if (!res.ok || !res.id) { say("Could not save the clip"); return; }
-    const sh = await shareTag(job.id, res.id);
+    const sh = await shareTag(job.id, res.id, forPlayer);
     if (!sh.ok || !sh.token) { say("Could not make the link"); return; }
     setTags((l) => [...l, { id: res.id!, startSec: start, endSec: b, label: label.slice(0, 60), note, trackId: null, shareToken: sh.token! }].sort((x, y) => x.startSec - y.startSec));
     const url = `${location.origin}/clip/${sh.token}`;
@@ -405,7 +405,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     say(n ? `${n} clip${n === 1 ? "" : "s"} added to Clips` : "They are all in Clips already");
   }, [addClip, tags]);
   /** Saves a player's clips (reusing any already saved) and makes one link that plays them in a row. */
-  const sharePlayerClips = useCallback(async (items: { label: string; a: number; b: number; note: string }[]) => {
+  const sharePlayerClips = useCallback(async (items: { label: string; a: number; b: number; note: string }[], forPlayer?: string) => {
     const ids: string[] = [], made: Tag[] = [];
     for (const it of items) {
       const start = Math.max(0, it.a), have = tags.find((g) => g.label === it.label && Math.abs(g.startSec - start) < 0.5);
@@ -414,7 +414,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
       if (!res.ok || !res.id) { say("Could not save the clips"); return; }
       ids.push(res.id); made.push({ id: res.id, startSec: start, endSec: it.b, label: it.label, note: it.note, trackId: null, shareToken: null });
     }
-    const pl = await sharePlaylist(job.id, ids);
+    const pl = await sharePlaylist(job.id, ids, forPlayer);
     if (!pl.ok || !pl.token) { say("Could not make the link"); return; }
     const token = pl.token;
     setTags((l) => [...l, ...made].map((g) => (ids.includes(g.id) ? { ...g, playlistToken: token } : g)).sort((x, y) => x.startSec - y.startSec));

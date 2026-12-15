@@ -498,6 +498,13 @@
       "when": 1797600000008,
       "tag": "0070_analysis_playlist",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797600000009,
+      "tag": "0071_analysis_for_player",
+      "breakpoints": true
     }
   ]
 }
