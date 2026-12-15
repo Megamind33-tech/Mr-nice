@@ -22,7 +22,7 @@ export function HalftimeReport({ dismissed, jobId, doc, own, name, split: initia
   const [view, setView] = useState<"half" | "full">("half");
   const report = useMemo(() => buildReport(doc, split, dismissed), [doc, split, dismissed]);
   const full = view === "full" && !!report?.whole;
-  const points = useMemo(() => (report ? (full ? [...fullTimePoints(report, own), ...talkingPoints(report, own, name)] : talkingPoints(report, own, name)) : []), [report, own, name, full]);
+  const points = useMemo(() => (report ? (full ? [...new Set([...fullTimePoints(report, own, name), ...talkingPoints(report, own, name)])] : talkingPoints(report, own, name)) : []), [report, own, name, full]);
   const them = 1 - own;
   if (!report) return null;
   const col = (t: number) => TEAM_COLOR[t];

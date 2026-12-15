@@ -99,6 +99,16 @@ export function buildReport(doc: AnalysisDoc, split: number | null, dismissed: r
 
 const pc = (x: number) => Math.round(x * 100);
 
+/** Names the top scorer and the player who set up the most shots. Used by both the halftime and full-time points. */
+export function creditPoints(r: Report, own: number, name: (id: number) => string): string[] {
+  const out: string[] = [];
+  const ours = r.credits.filter((c) => c.team === own);
+  const scorer = [...ours].sort((x, y) => y.goals - x.goals)[0], creator = [...ours].sort((x, y) => y.keyPasses - x.keyPasses)[0];
+  if (scorer && scorer.goals > 0) out.push(`${name(scorer.id)} scored ${scorer.goals === 1 ? "once" : `${scorer.goals} times`} (found from the video, so check it).`);
+  if (creator && creator.keyPasses >= 2) out.push(`${name(creator.id)} set up ${creator.keyPasses} shots with a pass. Keep finding them.`);
+  return out;
+}
+
 /** Plain-words points a coach can say in the dressing room. `own` is our team (0 or 1); `name` turns a figure number into a name. */
 export function talkingPoints(r: Report, own: number, name: (id: number) => string): string[] {
   const them = 1 - own, out: string[] = [];
@@ -112,10 +122,7 @@ export function talkingPoints(r: Report, own: number, name: (id: number) => stri
   if (a.won[own] + a.won[them] > 0) out.push(a.won[own] >= a.won[them] ? `We won the ball back ${a.won[own]} times against their ${a.won[them]}. The pressing is working.` : `They won it back ${a.won[them]} times and we only ${a.won[own]}. Close the ball carrier down faster.`);
   if (a.space !== null) { const s = pc(own === 0 ? a.space : 1 - a.space); out.push(s >= 52 ? `We controlled ${s}% of the pitch. Use the space we own.` : s <= 48 ? `They controlled more of the pitch (we had ${s}%). Stay compact and tighten the gaps between lines.` : "Space on the pitch was even."); }
   if (a.keyPasses[own] + a.keyPasses[them] > 0) out.push(a.keyPasses[own] >= a.keyPasses[them] ? `We set up ${a.keyPasses[own]} shot${a.keyPasses[own] === 1 ? "" : "s"} with a pass ${label} against their ${a.keyPasses[them]}. Keep finding the player in the box.` : `They set up ${a.keyPasses[them]} shots with a pass ${label} and we only ${a.keyPasses[own]}. Cut out the pass before the shot.`);
-  const ours = r.credits.filter((c) => c.team === own);
-  const scorer = [...ours].sort((x, y) => y.goals - x.goals)[0], creator = [...ours].sort((x, y) => y.keyPasses - x.keyPasses)[0];
-  if (scorer && scorer.goals > 0) out.push(`${name(scorer.id)} scored ${scorer.goals === 1 ? "once" : `${scorer.goals} times`} (found from the video, so check it).`);
-  if (creator && creator.keyPasses >= 2) out.push(`${name(creator.id)} set up ${creator.keyPasses} shots with a pass. Keep finding them.`);
+  out.push(...creditPoints(r, own, name));
   const mine = r.players.filter((p) => p.team === own);
   const top = [...mine].sort((x, y) => y.a.top - x.a.top)[0];
   if (top && top.a.top > 0) out.push(`Quickest of ours: ${name(top.id)} at ${Math.round(top.a.top)} km/h.`);
@@ -133,7 +140,7 @@ export function talkingPoints(r: Report, own: number, name: (id: number) => stri
 }
 
 /** Plain-words points for the full-time report, over the whole match. */
-export function fullTimePoints(r: Report, own: number): string[] {
+export function fullTimePoints(r: Report, own: number, name: (id: number) => string): string[] {
   const w = r.whole;
   if (!w) return [];
   const them = 1 - own, out: string[] = [];
@@ -141,6 +148,7 @@ export function fullTimePoints(r: Report, own: number): string[] {
   if (g[own] + g[them] > 0) out.push(g[own] > g[them] ? `We scored ${g[own]} to their ${g[them]} (found from the video, so check each goal).` : g[own] < g[them] ? `They scored ${g[them]} to our ${g[own]} (found from the video, so check each goal).` : `Goals level at ${g[own]} each (found from the video, so check each goal).`);
   if (w.shots[own] + w.shots[them] > 0) out.push(`Shots: ${w.shots[own]} for us, ${w.shots[them]} for them.`);
   if (w.keyPasses[own] + w.keyPasses[them] > 0) out.push(w.keyPasses[own] >= w.keyPasses[them] ? `${w.keyPasses[own]} of our passes set up a shot, against their ${w.keyPasses[them]}.` : `Only ${w.keyPasses[own]} of our passes set up a shot, against their ${w.keyPasses[them]}. Work on the final pass.`);
+  out.push(...creditPoints(r, own, name));
   if (w.possession) { const m = pc(w.possession[own]); out.push(`We had the ball ${m}% of the match.`); }
   if (w.won[own] + w.won[them] > 0) out.push(`Balls won back: ${w.won[own]} for us, ${w.won[them]} for them.`);
   return out;
