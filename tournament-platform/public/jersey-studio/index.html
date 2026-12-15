@@ -1,8 +1,8 @@
 <!doctype html><meta charset="utf-8"><link rel="stylesheet" href="fonts.css"><title>Jersey Studio</title><body style="margin:0;background:#cfd2d6"><script type="module">
 import * as T from './three.module.js'; import {OBJLoader} from './OBJLoader.js'; import {RoomEnvironment} from './RoomEnvironment.js'; import {mergeVertices} from './BufferGeometryUtils.js';
-const Q=new URLSearchParams(location.search);for(const [k,v] of [['ui','1'],['kind','all'],['kit','gsn'],['noinflate','1'],['cuff','trim'],['cloth','kits/kit-tucked.obj']])if(!Q.get(k))Q.set(k,v);if(/untucked/.test(Q.get('cloth')))Q.set('cord','0');else Q.delete('cord');history.replaceState(null,'','?'+Q.toString());
+const Q=new URLSearchParams(location.search);for(const [k,v] of [['ui','1'],['kind','all'],['kit','gsn'],['noinflate','1'],['cuff','trim'],['cloth','kits/kit-untucked.obj']])if(!Q.get(k))Q.set(k,v);if(/untucked/.test(Q.get('cloth')))Q.set('cord','0');else Q.delete('cord');history.replaceState(null,'','?'+Q.toString());
 // One kit palette for jersey, shorts and socks: ?kit=<preset> or ?primary=&trim=&stripe=&panel=
-const KITS={gsn:{primary:'#b3202a',trim:'#1a1a1f',accent:'#f4f1e8',panel:'#8f1820',bottom:'#b3202a',sock:'#b3202a'},argentina:{primary:'#75aadb',trim:'#111114',accent:'#ffffff',panel:'#5d93c7',bottom:'#1a1a1f',sock:'#ffffff'},forest:{primary:'#1f6f43',trim:'#f1c40f',accent:'#ffffff',panel:'#175733',bottom:'#175733',sock:'#1f6f43'},navy:{primary:'#14284b',trim:'#e8c34a',accent:'#ffffff',panel:'#0f1f3a',bottom:'#0f1f3a',sock:'#14284b'}};
+const KITS={gsn:{primary:'#9b1b28',trim:'#16161a',accent:'#f4f1e8',panel:'#7a1420',bottom:'#9b1b28',sock:'#9b1b28'},argentina:{primary:'#75aadb',trim:'#111114',accent:'#ffffff',panel:'#5d93c7',bottom:'#1a1a1f',sock:'#ffffff'},forest:{primary:'#1f6f43',trim:'#f1c40f',accent:'#ffffff',panel:'#175733',bottom:'#175733',sock:'#1f6f43'},navy:{primary:'#14284b',trim:'#e8c34a',accent:'#ffffff',panel:'#0f1f3a',bottom:'#0f1f3a',sock:'#14284b'}};
 const K0=KITS[Q.get('kit')]||KITS.gsn;
 const KIT={primary:Q.get('primary')||K0.primary,trim:Q.get('trim')||K0.trim,accent:Q.get('stripe')||K0.accent,panel:Q.get('panel')||K0.panel,bottom:Q.get('bottom')||K0.bottom,sock:Q.get('sock')||K0.sock,stripes:parseInt(Q.get('stripes')||'0')};
 window.KIT=KIT;
@@ -156,7 +156,7 @@ function design(side,geo){const FULLNAME=side;let KIND=new URLSearchParams(locat
   if(isStrip){x.fillStyle='rgba(0,0,0,.10)';x.fillRect(0,0,c.width,c.height)}
   x.save();x.strokeStyle='rgba(255,255,255,.10)';x.lineWidth=0.004*PPM;for(let d=-H;d<W;d+=0.014){x.beginPath();x.moveTo(d*PPM,c.height);x.lineTo((d+H*0.75)*PPM,0);x.stroke()}x.restore()
  }
- if(!(KIT.stripes>0&&(side==='front'||side==='back'||isStrip))){x.fillStyle='rgba(255,255,255,.16)';for(let m=0;m<W;m+=0.022){x.fillRect(m*PPM,0,0.002*PPM,c.height)}}
+ if(!(KIT.stripes>0&&(side==='front'||side==='back'||isStrip))){x.fillStyle='rgba(255,255,255,.055)';for(let m=0;m<W;m+=0.022){x.fillRect(m*PPM,0,0.002*PPM,c.height)}}
  const body=side==='front'||side==='back';const trim=KIT.accent;x.fillStyle=trim;
  // (strip-edge piping removed: it produced a stair-stepped accent sliver beside the seam)
  if(body||isStrip){if(!/kit-tucked/.test(Q.get('cloth')||'')){x.fillRect(0,H*PPM-0.115*PPM,c.width,0.012*PPM);x.fillRect(0,H*PPM-0.092*PPM,c.width,0.006*PPM)}}else{const y0=H*PPM-0.05*PPM;const SL=SLV();const cuffC=Q.get('cuff')==='trim'?KIT.trim:(SL?new T.Color(SL).multiplyScalar(.9).getStyle():KIT.panel);x.fillStyle=cuffC;x.fillRect(0,y0,c.width,0.05*PPM);x.fillStyle='rgba(0,0,0,.28)';for(let m=0;m<W;m+=0.0035){const j=R();x.fillStyle='rgba(0,0,0,'+(.14+.3*j)+')';x.fillRect((m+(R()-.5)*0.0004)*PPM,y0,(0.0008+0.0008*R())*PPM,0.05*PPM)}for(let k=0;k<260;k++){x.fillStyle='rgba(255,255,255,'+(.04+.08*R())+')';x.fillRect(R()*W*PPM,y0+R()*0.05*PPM,0.0012*PPM,(0.004+0.012*R())*PPM)}x.fillStyle=SL?KIT.primary:trim;x.fillRect(0,y0-0.016*PPM,c.width,0.012*PPM)}
@@ -253,7 +253,7 @@ if(window.ALL&&!new URLSearchParams(location.search).get('noinflate')){ // jerse
 g.traverse(o=>{if(o.isMesh){
   o.geometry.deleteAttribute('normal');o.geometry=mergeVertices(o.geometry,1e-5);orientOutward(o);o.castShadow=o.receiveShadow=true;
   const isSh=(o.name||o.parent.name).startsWith('shorts:')||new URLSearchParams(location.search).get('kind')==='shorts';
-  const mat=isSh?new T.MeshPhysicalMaterial({map:design(o.name||o.parent.name,o.geometry),normalMap:knitN,normalScale:new T.Vector2(.45,.45),roughness:.82,sheen:.6,sheenRoughness:.55,sheenColor:new T.Color(0x9a9aa6),side:T.FrontSide}):new T.MeshPhysicalMaterial({map:design(o.name||o.parent.name,o.geometry),normalMap:knitN,normalScale:new T.Vector2(1.7,1.7),roughnessMap:mottleRough,roughness:.82,sheen:1,sheenRoughness:.38,sheenColor:new T.Color(0xb0a8a8),side:T.FrontSide});
+  const mat=isSh?new T.MeshPhysicalMaterial({map:design(o.name||o.parent.name,o.geometry),normalMap:knitN,normalScale:new T.Vector2(.45,.45),roughness:.82,sheen:.6,sheenRoughness:.55,sheenColor:new T.Color(0x9a9aa6),side:T.FrontSide}):new T.MeshPhysicalMaterial({map:design(o.name||o.parent.name,o.geometry),normalMap:knitN,normalScale:new T.Vector2(1.1,1.1),roughness:.78,sheen:1,sheenRoughness:.38,sheenColor:new T.Color(0xb0a8a8),side:T.FrontSide});
   if(alphaT){mat.alphaMap=alphaT;mat.alphaTest=.5;mat.side=T.DoubleSide;
    const nm_=o.name||o.parent.name;const kind=nm_==='front'?1:nm_==='back'?2:/-side-/.test(nm_)?3:0;
    mat.onBeforeCompile=sh=>{sh.uniforms.zoneKind={value:kind};sh.uniforms.window_hasStrips={value:window.HAS_STRIPS?1:0};sh.uniforms.knitN2={value:KN2};sh.uniforms.knitRatio={value:new T.Vector2(FAB.tw/KF.tw,FAB.th/KF.th)};
@@ -473,7 +473,7 @@ const cam0=new T.PerspectiveCamera(30,1,.05,50);let az=0,el=.06,dist=3.5,ty=.9;c
 const place=()=>{cam0.position.set(tx+Math.sin(az)*Math.cos(el)*dist,ty+Math.sin(el)*dist,tz+Math.cos(az)*Math.cos(el)*dist);cam0.lookAt(tx,ty,tz)};
 const resize=()=>{const w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight;if(!w||!h)return;r.setPixelRatio(Math.min(2,devicePixelRatio||1));r.setSize(w,h,false);cam0.aspect=w/h;cam0.updateProjectionMatrix();dirty=1};
 addEventListener('resize',resize);
-const MK={scene:'plain',shot:'front',ghost:false,hanger:false,fin:'matte'};
+const MK={scene:'studio',shot:'front',ghost:false,form:false,view:'shirt',hanger:false,fin:'matte'};
 let bgm='dark';const setBg=m=>{bgm=m;MK.scene='plain';g0.visible=!MK.ghost;s.background=new T.Color(m==='dark'?0x45484e:0xcfd2d6);g0.material.color.set(m==='dark'?0x3e4046:0xcfd2d6);dirty=1;vh()};
 (function loop(){if(dirty){place();r.render(s,cam0);dirty=0}requestAnimationFrame(loop)})();
 // ---- state, undo / redo ----
@@ -689,15 +689,16 @@ function inspector(){window.__itab=itab;const tb=document.getElementById('gs-ita
   q('k-whole').onchange=e=>{WHOLE=e.target.checked};q('k-crest').onchange=e=>{snap();DS.hideCrest=!e.target.checked;full()};q('k-num').onchange=e=>{snap();DS.hideNum=!e.target.checked;full()};q('k-guides').onchange=e=>{DS.guides=e.target.checked;full()}}}
 
 // ---- mockup: scenes, shots, shirt-only hanger view, fabric finish, 1600 x 2000 export ----
-const SCENES=[['plain','Studio grey'],['silk','Black silk'],['gold','Black and gold'],['cream','Cream drape'],['neon','Blue neon'],['club','Club colour']];
+const SCENES=[['studio','Studio dark'],['plain','Studio grey'],['silk','Black silk'],['gold','Black and gold'],['cream','Cream drape'],['neon','Blue neon'],['club','Club colour']];
 const SHOTS=[['front','Front'],['three','Three-quarter'],['crest','Crest'],['collar','Collar'],['cuff','Sleeve cuff'],['back','Back neck']];
 const FINS=[['matte','Matte knit'],['satin','Satin'],['brushed','Brushed']];
 const rndS=seed=>()=>(seed=(seed*16807)%2147483647)/2147483647;
 function sceneTex(kind,aspect){const H=1400,W=Math.max(400,Math.round(H*aspect)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),R=rndS(11);
- const cols={silk:['#05070e','#1c2335'],gold:['#050506','#1b1b20'],cream:['#f3eadb','#d6c4a2'],neon:['#060b1c','#0f2150'],club:[shade(KIT.primary,-.72),shade(KIT.primary,-.32)]}[kind];
+ const cols={studio:['#101216','#2b2f38'],silk:['#05070e','#1c2335'],gold:['#050506','#1b1b20'],cream:['#f3eadb','#d6c4a2'],neon:['#060b1c','#0f2150'],club:[shade(KIT.primary,-.72),shade(KIT.primary,-.32)]}[kind];
  const gr=x.createLinearGradient(0,0,0,H);gr.addColorStop(0,cols[0]);gr.addColorStop(1,cols[1]);x.fillStyle=gr;x.fillRect(0,0,W,H);
  const band=(w,a,col)=>{const g2=x.createLinearGradient(-w/2,0,w/2,0);g2.addColorStop(0,col+'0)');g2.addColorStop(.5,col+a+')');g2.addColorStop(1,col+'0)');x.fillStyle=g2;x.fillRect(-w/2,-H*2,w,H*4)};
- if(kind!=='neon'){x.save();x.translate(W/2,H/2);x.rotate(-.55);const lite=kind==='cream'?'rgba(255,255,255,':'rgba(255,255,255,',dk=kind==='cream'?'rgba(120,84,30,':'rgba(0,0,0,';
+ if(kind==='studio'){const rg=x.createRadialGradient(W/2,H*.42,H*.05,W/2,H*.5,H*.85);rg.addColorStop(0,'rgba(120,128,146,.55)');rg.addColorStop(.55,'rgba(60,66,80,.18)');rg.addColorStop(1,'rgba(0,0,0,.55)');x.fillStyle=rg;x.fillRect(0,0,W,H)}
+ if(kind!=='neon'&&kind!=='studio'){x.save();x.translate(W/2,H/2);x.rotate(-.55);const lite=kind==='cream'?'rgba(255,255,255,':'rgba(255,255,255,',dk=kind==='cream'?'rgba(120,84,30,':'rgba(0,0,0,';
   for(let i=0;i<54;i++){x.save();x.translate((R()-.5)*W*1.7,0);band(60+R()*240,(kind==='cream'?.1+R()*.22:.025+R()*.12).toFixed(3),R()<.5?lite:dk);x.restore()}x.restore()}
  if(kind==='gold'){x.save();x.translate(W*.55,H*.5);x.rotate(-.62);for(const [off,wd] of [[-.34*H,.11*H],[.1*H,.2*H]]){const g3=x.createLinearGradient(0,off,0,off+wd);g3.addColorStop(0,'#6b4a10');g3.addColorStop(.35,'#d9b44f');g3.addColorStop(.6,'#f0d07a');g3.addColorStop(1,'#7d5a16');x.fillStyle=g3;x.fillRect(-W,off,W*2,wd);
    for(let i=0;i<900;i++){x.fillStyle=`rgba(${190+R()*60|0},${150+R()*60|0},60,${R()*.7})`;const yy=off+(R()<.5?-1:1)*(R()*.08*H)+(R()<.5?0:wd);x.beginPath();x.arc((R()-.5)*W*1.6,yy,R()*3.2,0,7);x.fill()}}x.restore()}
@@ -719,7 +720,10 @@ function shotCam(id){const {b,sl}=bounds(),ct=b.getCenter(new T.Vector3()),sz=b.
   case 'back':return{az:Math.PI,el:.24,dist:.9,ty:top-.07,tx:ct.x};
   default:return{...full,az:0,el:MK.ghost?.04:.06}}}
 function goShot(id){MK.shot=id;const c=shotCam(id);az=c.az;el=c.el;dist=c.dist;ty=c.ty;tx=c.tx;dirty=1}
-function setGhost(on){MK.ghost=on;body.visible=!on;if(window.__footMesh)window.__footMesh.visible=!on;g.children.forEach(m=>{const dn=m.userData.dn;m.visible=dn?(!on||!/^(shorts|socks):/.test(dn)):!on});syncGround();dirty=1}
+function applyVis(){const on=MK.ghost;body.visible=MK.form&&!on;if(window.__footMesh)window.__footMesh.visible=MK.form&&!on;g.children.forEach(m=>{const dn=m.userData.dn;m.visible=dn?(!on||!/^(shorts|socks):/.test(dn)):!on});syncGround();dirty=1}
+function setGhost(on){MK.ghost=on;applyVis()}
+function setForm(on){MK.form=on;applyVis();vh()}
+function setView3(v){MK.view=v;MK.ghost=v==='shirt';MK.form=v==='mannequin';applyScene();applyVis();goShot(MK.shot);vh()}
 let hang=null;
 function setHanger(on){MK.hanger=on;if(hang){s.remove(hang);hang=null}if(on){const {b}=bounds(),ct=b.getCenter(new T.Vector3()),grp=new T.Group();
   const metal=new T.MeshStandardMaterial({color:0xcfd3d8,metalness:1,roughness:.22}),wood=new T.MeshStandardMaterial({color:0x17171a,roughness:.45});
@@ -747,12 +751,12 @@ function mockPanel(bd){bd.innerHTML='<div class="gs-h">Scene</div><div class="ch
  hg.onchange=()=>{if(hg.checked&&!gh.checked){gh.checked=true;setGhost(true)}setHanger(hg.checked);goShot(MK.shot)};
  document.getElementById('mk-one').onclick=()=>{dl('mockup-'+MK.shot+'.png',shotPNG(MK.shot));full();toast('Mockup saved')};
  document.getElementById('mk-all').onclick=async()=>{for(const [id] of SHOTS){dl('mockup-'+id+'.png',shotPNG(id));await new Promise(r2=>setTimeout(r2,350))}full();toast('6 mockup pictures saved')}}
-window.__mockup={MK,applyScene,goShot,setGhost,setHanger,setFinish,shotPNG};
+window.__mockup={setView3,setForm,MK,applyScene,goShot,setGhost,setHanger,setFinish,shotPNG};
 // ---- viewport header and top bar actions ----
-function vh(){const h=document.getElementById('gs-vh');h.innerHTML='<div class="gs-seg" id="v-seg"></div><span class="gs-sp"></span><span class="t">Kit on mannequin</span><span class="gs-sp"></span><div class="gs-seg" id="v-bg"></div><button class="gs-btn gs-ib" id="v-frame" title="Frame the kit" aria-label="Frame the kit">'+ic(ICONS.frame)+'</button>';
+function vh(){const h=document.getElementById('gs-vh');h.innerHTML='<div class="gs-seg" id="v-seg"></div><span class="gs-sp"></span><div class="gs-seg" id="v-form"></div><span class="gs-sp"></span><div class="gs-seg" id="v-bg"></div><button class="gs-btn gs-ib" id="v-frame" title="Frame the kit" aria-label="Frame the kit">'+ic(ICONS.frame)+'</button>';
  const vs=document.getElementById('v-seg');[['Front',0],['Left',Math.PI/2],['Back',Math.PI],['Right',-Math.PI/2]].forEach(([n,a])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',Math.abs(((az-a+Math.PI*3)%(Math.PI*2))-Math.PI)<.2);b.onclick=()=>{az=a;dirty=1;vh()};vs.append(b)});
  const vb=document.getElementById('v-bg');[['Studio','dark'],['Light','light']].forEach(([n,m])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',bgm===m);b.onclick=()=>setBg(m);vb.append(b)});
- document.getElementById('v-frame').onclick=()=>{goShot('front');vh()}}
+ [['Shirt','shirt'],['Full kit','kit'],['On mannequin','mannequin']].forEach(([n,v])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',MK.view===v);b.onclick=()=>setView3(v);document.getElementById('v-form').append(b)});document.getElementById('v-frame').onclick=()=>{goShot('front');vh()}}
 const dl=(name,href)=>{const a=document.createElement('a');a.download=name;a.href=href;document.body.appendChild(a);a.click();a.remove()};
 function mockup(){const sv=DS.sel;DS.sel=-1;window.SHOWSEL=false;window.PPMX=3000;doRedesign();place();r.render(s,cam0);dl('kit-mockup.png',cv.toDataURL('image/png'));DS.sel=sv;full()}
 async function printFiles(){const sv=DS.sel;DS.sel=-1;window.SHOWSEL=false;window.PRINTMODE=true;const kz=SIZEK[DS.size]||1;window.PPMX=6000*kz;const names=[];g.traverse(o=>{if(o.isMesh&&o.userData.dn&&!names.includes(o.userData.dn))names.push(o.userData.dn)});
@@ -802,7 +806,7 @@ async function loadClub(){if(!GSN)return;const keep=Q.get('keep')==='1';if(keep)
   if(DESIGN&&!keep){try{const r=await fetch('/api/kit/jersey/'+encodeURIComponent(DESIGN),{credentials:'same-origin'});if(r.ok){const j=await r.json();DNAME=j.name;if(kitPath(j.doc.cloth,j.doc.neck||'v',j.doc.sleeves||'short')!==kitPath(CLOTH,NECK,SLV)){localStorage.setItem(SKEY,JSON.stringify({KIT:j.doc.KIT,DS:{...j.doc.DS,sel:-1},WHOLE:j.doc.whole,images:j.doc.images}));goKit(j.doc.cloth,j.doc.neck||'v',j.doc.sleeves||'short');return}applyDoc(j.doc)}else toast('Could not open that design')}catch(_){}}
   const j=await orderSquad();if(!DESIGN&&j&&j.designId&&!keep){DESIGN=j.designId;return loadClub()}
   doRedesign();draw();inspector();btns();info()}
-restoreSaved();setBg('dark');draw();vh();inspector();btns();info();resize();window.onPrintReady=()=>{clearTimeout(window.__pr);window.__pr=setTimeout(()=>{doRedesign();draw()},200)};window.loadFonts().then(()=>{doRedesign();draw()});new ResizeObserver(resize).observe(document.getElementById('gs-cvw'));
+restoreSaved();bgm='dark';draw();vh();inspector();btns();info();resize();setView3(Q.get('mannequin')==='1'?'mannequin':Q.get('view')||'shirt');window.onPrintReady=()=>{clearTimeout(window.__pr);window.__pr=setTimeout(()=>{doRedesign();draw()},200)};window.loadFonts().then(()=>{doRedesign();draw()});new ResizeObserver(resize).observe(document.getElementById('gs-cvw'));
 {const sv=document.getElementById('gs-save');sv.onclick=saveClub;sv.style.display=GSN?'':'none';loadClub()}
 })()}
 
