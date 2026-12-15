@@ -64,11 +64,12 @@ if (!ANALYSIS_PY || !ANALYSIS_WEIGHTS || !ANALYSIS_CLIP) {
       await page.waitForTimeout(800);
       const painted = await page.evaluate(() => { const c = document.querySelector("canvas"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
       check("overlay draws player boxes", painted > 500, String(painted));
-      check("metre lenses are locked before calibration", await page.getByRole("button", { name: "Speed" }).isDisabled());
+      await page.getByText("Fine-tune what is drawn").click();
+      check("metre lenses are locked before calibration", await page.getByRole("button", { name: "Speed", exact: true }).isDisabled());
       await shot(page, "analysis-viewer-tracked");
     });
     await step("mark the pitch and measure", async () => {
-      await page.getByRole("button", { name: "Mark the pitch" }).first().click();
+      await page.getByRole("button", { name: "Show the pitch" }).first().click();
       const frame = page.getByLabel(/Video frame/);
       await frame.waitFor();
       const box = await frame.boundingBox();
@@ -80,6 +81,7 @@ if (!ANALYSIS_PY || !ANALYSIS_WEIGHTS || !ANALYSIS_CLIP) {
     await step("lenses unlock and draw on the radar", async () => {
       await page.goto(`${B}/dashboard/analysis/${id}`);
       await page.getByLabel("Pitch radar").waitFor({ timeout: 30000 });
+      if (!(await page.getByRole("button", { name: "Speed", exact: true }).isVisible())) await page.getByText("Fine-tune what is drawn").click();
       for (const n of ["Speed", "Pressing", "Spaces", "Shape", "Possession"]) await page.getByRole("button", { name: n, exact: true }).click();
       await page.evaluate(() => { document.querySelector("video").currentTime = 2; });
       await page.waitForTimeout(1000);

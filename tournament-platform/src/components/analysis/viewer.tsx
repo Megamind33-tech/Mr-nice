@@ -24,6 +24,13 @@ const LENSES: { id: string; label: string; icon: LucideIcon; metres: boolean; hi
   { id: "recoveries", label: "Recoveries", icon: Repeat2, metres: true, hint: "Where the ball was won back" },
   { id: "heat", label: "Heatmap", icon: Flame, metres: true, hint: "Where the selected player spent the game" },
 ];
+const SCENES: { id: string; q: string; sub: string; lenses: string[]; metres: boolean }[] = [
+  { id: "overview", q: "Show me the game", sub: "Players and who has the ball", lenses: ["players", "possession"], metres: false },
+  { id: "attack", q: "How are we attacking?", sub: "Our shape and the space we own", lenses: ["players", "shape", "spaces"], metres: true },
+  { id: "defend", q: "How are we defending?", sub: "Pressing and our back line", lenses: ["players", "pressing", "shape"], metres: true },
+  { id: "speed", q: "Who is working hardest?", sub: "Running speed and where they ran", lenses: ["players", "speed", "trails"], metres: true },
+  { id: "won", q: "Where do we win the ball?", sub: "Every recovery, marked", lenses: ["players", "recoveries", "possession"], metres: true },
+];
 const LIME = "#c9f53b";
 const num = "font-[family-name:var(--font-display)] tabular-nums";
 const card = "rounded-2xl border border-white/[.08] bg-white/[.04]";
@@ -260,6 +267,21 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     return Object.entries(doc.tracks).filter(([, v]) => v.role !== "referee").map(([id]) => ({ id: Number(id), team: doc.pitch?.teams[id] ?? doc.tracks[id].team, frames: doc.tracks[id].frames, st: doc.pitch?.stats[id] }))
       .sort((a, b) => (b.st?.distance_m ?? b.frames / 1000) - (a.st?.distance_m ?? a.frames / 1000));
   }, [doc]);
+  const summaryLines = useMemo(() => {
+    if (!doc?.pitch) return [] as string[];
+    const out: string[] = [];
+    const me = ownTeam, them = 1 - me, pp = doc.pitch.possession;
+    const mine = Math.round(pp[me] * 100);
+    out.push(mine >= 55 ? `Your team had most of the ball (${mine}%).` : mine <= 45 ? `The opponents had more of the ball; yours was ${mine}%.` : `The ball was shared fairly evenly (${mine}% yours).`);
+    const ev = doc.pitch.events;
+    const won = ev.filter((e) => e.kind === "recovery" && e.team === me).length, lost = ev.filter((e) => e.kind === "recovery" && e.team === them).length;
+    if (won + lost > 0) out.push(`You won the ball back ${won} time${won === 1 ? "" : "s"}; the opponents did ${lost}.`);
+    const rows = Object.entries(doc.pitch.stats).map(([id, st]) => ({ id: Number(id), st, team: doc.pitch!.teams[id] })).filter((r) => r.team === me);
+    const top = [...rows].sort((a, b) => b.st.top_speed_kmh - a.st.top_speed_kmh)[0], far = [...rows].sort((a, b) => b.st.distance_m - a.st.distance_m)[0];
+    if (top && top.st.top_speed_kmh > 0) out.push(`Fastest on your side: ${nameOf(top.id)} at ${Math.round(top.st.top_speed_kmh)} km/h.`);
+    if (far && far.st.distance_m > 0) out.push(`Covered the most ground: ${nameOf(far.id)}, ${(far.st.distance_m / 1000).toFixed(2)} km.`);
+    return out;
+  }, [doc, ownTeam, nameOf]);
   const maxDist = Math.max(1, ...roster.map((r) => r.st?.distance_m ?? 0));
   const events = doc?.pitch?.events ?? [];
   const dir = doc && metres ? attackDirection(doc, ownTeam) : 1;
@@ -312,15 +334,19 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     <div className="-mx-1 rounded-[22px] bg-[#07090d] p-3 text-white shadow-2xl ring-1 ring-white/10 sm:p-4 lg:p-5" style={{ backgroundImage: "radial-gradient(1200px 500px at 20% -10%, rgba(201,245,59,.07), transparent 60%), radial-gradient(900px 500px at 100% 0%, rgba(56,189,248,.07), transparent 55%)" }}>
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
         <div className="min-w-0 space-y-3">
+          {doc && !metres && (
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#c9f53b]/30 bg-[#c9f53b]/[.08] p-3.5">
+              <div className="min-w-0 flex-1"><p className="text-[15px] font-bold text-[#c9f53b]">One quick step to unlock speed, space and pressing</p>
+                <p className="text-[13px] text-white/70">Show the system where the pitch is by tapping a few known spots on the video. It takes about two minutes and you only do it once.</p></div>
+              <button type="button" className={lime} onClick={() => setCalibrating(true)}>Show the pitch</button>
+            </div>
+          )}
           <div ref={wrap} onClick={pickOnVideo} className="group relative w-full cursor-pointer overflow-hidden rounded-2xl bg-black shadow-[0_20px_60px_-20px_rgba(0,0,0,.9)] ring-1 ring-white/10" style={{ aspectRatio: doc ? `${doc.video.width} / ${doc.video.height}` : "16 / 9" }}>
             <video ref={videoRef} src={`/api/analysis/${job.id}/video`} preload="auto" playsInline className="absolute inset-0 size-full"
               onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)} onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)} />
             <canvas ref={overlay} className="pointer-events-none absolute inset-0 size-full" />
             {!playing && doc && <span className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid size-20 place-items-center rounded-full bg-black/55 ring-1 ring-white/25 backdrop-blur-sm"><Play className="size-8 translate-x-0.5 fill-white text-white" /></span></span>}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/80 to-transparent px-4 pb-3 pt-10 text-white">
-              <span className={`${num} text-2xl font-semibold`}>{fmtClock(t)}<span className="text-white/45"> / {fmtClock(duration)}</span></span>
-              {sel !== null && <span className="rounded-full bg-[#c9f53b] px-3 py-1 text-xs font-bold text-black">Following {nameOf(sel)}</span>}
-            </div>
+            {sel !== null && <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-[#c9f53b] px-3 py-1 text-xs font-bold text-black">Following {nameOf(sel)}</span>}
             {!doc && <p className="absolute inset-0 grid place-items-center text-sm text-white/70">{loadError || "Loading analysis…"}</p>}
           </div>
 
@@ -341,18 +367,36 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
           </div>
 
           <div className={`${card} p-3`}>
-            <div className="flex flex-wrap gap-2">{LENSES.map((l) => {
-              const off = l.metres && !metres, on = lenses.has(l.id); const Icon = l.icon;
-              return <button key={l.id} type="button" disabled={off} title={off ? "Mark the pitch first to unlock this" : l.hint} aria-pressed={on} onClick={() => toggle(l.id)}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition focus-visible:outline-2 focus-visible:outline-[#c9f53b] ${on ? "bg-[#c9f53b] text-black shadow-[0_0_20px_-4px_#c9f53b]" : "bg-white/[.07] text-white/80 ring-1 ring-white/10 hover:bg-white/15"} disabled:cursor-not-allowed disabled:opacity-40`}>
-                {off ? <Lock className="size-3.5" /> : <Icon className="size-4" />}{l.label}</button>;
+            <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-[.14em] text-white/50">What do you want to see?</p>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{SCENES.map((sc) => {
+              const off = sc.metres && !metres, on = sc.lenses.length === lenses.size && sc.lenses.every((x) => lenses.has(x));
+              return <button key={sc.id} type="button" aria-pressed={on} onClick={() => (off ? setCalibrating(true) : setLenses(new Set(sc.lenses)))}
+                className={`rounded-xl p-3 text-left transition focus-visible:outline-2 focus-visible:outline-[#c9f53b] ${on ? "bg-[#c9f53b] text-black shadow-[0_0_24px_-6px_#c9f53b]" : "bg-white/[.06] text-white hover:bg-white/[.11]"}`}>
+                <span className="flex items-center gap-1.5 text-[15px] font-bold">{off && <Lock className="size-3.5" />}{sc.q}</span>
+                <span className={`mt-0.5 block text-[12.5px] ${on ? "text-black/65" : "text-white/55"}`}>{off ? "Tap to set up the pitch first" : sc.sub}</span>
+              </button>;
             })}</div>
-            <p className="mt-2.5 min-h-5 text-[13px] text-white/55">{LENSES.filter((l) => lenses.has(l.id)).map((l) => l.hint).join("  ·  ") || "Switch a lens on to draw it over the video."}</p>
+            <details className="group mt-3">
+              <summary className="cursor-pointer select-none px-1 text-[13px] font-semibold text-white/60 hover:text-white">Fine-tune what is drawn</summary>
+              <div className="mt-2.5 flex flex-wrap gap-2">{LENSES.map((l) => {
+                const off = l.metres && !metres, on = lenses.has(l.id); const Icon = l.icon;
+                return <button key={l.id} type="button" disabled={off} title={off ? "Set up the pitch first to unlock this" : l.hint} aria-pressed={on} onClick={() => toggle(l.id)}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition focus-visible:outline-2 focus-visible:outline-[#c9f53b] ${on ? "bg-[#c9f53b] text-black" : "bg-white/[.07] text-white/85 hover:bg-white/[.12] disabled:opacity-40"}`}>
+                  {off ? <Lock className="size-3.5" /> : <Icon className="size-4" />}{l.label}</button>;
+              })}</div>
+              <p className="mt-2 min-h-5 px-1 text-[13px] text-white/55">{LENSES.filter((l) => lenses.has(l.id)).map((l) => l.hint).join("  ·  ")}</p>
+            </details>
           </div>
-          <p className="px-1 text-xs text-white/35">Space plays or pauses. Arrow keys jump 5 s, with Shift 0.2 s. Click a player on the video to follow them.</p>
+          <p className="px-1 text-xs text-white/35">Tip: click any player on the video to follow them. Space plays or pauses, arrow keys skip 5 seconds.</p>
         </div>
 
         <aside className="min-w-0 space-y-3">
+          {doc && metres && summaryLines.length > 0 && (
+            <div className={`${card} p-4`}>
+              <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-[#c9f53b]">The match in plain words</p>
+              <ul className="mt-2 space-y-1.5 text-[14px] leading-snug text-white/85">{summaryLines.map((l, i) => <li key={i} className="flex gap-2"><span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[#c9f53b]" /><span>{l}</span></li>)}</ul>
+            </div>
+          )}
           <div className={`${card} overflow-hidden`}>
             <div className="flex items-center justify-between px-4 pt-3">
               <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-white/50">Tactical view</p>
@@ -368,7 +412,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
             ) : (
               <div className="p-4 pt-3 text-center">
                 <div className="mx-auto grid aspect-[12/7] w-full place-items-center rounded-xl border border-dashed border-white/20 bg-white/[.03]"><div><p className="font-semibold">Measure in metres</p><p className="mx-auto mt-1 max-w-[260px] text-[13px] text-white/55">Click a few pitch landmarks on one frame. This unlocks speed, distance, space, pressing, shape and the radar.</p></div></div>
-                <button type="button" className={`${lime} mt-3 w-full`} onClick={() => setCalibrating(true)} disabled={!doc}>Mark the pitch</button>
+                <button type="button" className={`${lime} mt-3 w-full`} onClick={() => setCalibrating(true)} disabled={!doc}>Show the pitch</button>
               </div>
             )}
           </div>
@@ -395,7 +439,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
                         <span className={`grid size-8 place-items-center rounded-lg ${e.kind === "recovery" ? "bg-emerald-400/15 text-emerald-300" : "bg-rose-400/15 text-rose-300"}`}>{e.kind === "recovery" ? <Repeat2 className="size-4" /> : <Zap className="size-4" />}</span>
                         <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{e.kind === "recovery" ? "Ball won" : `Pressed by ${e.n}`}</span><span className="block truncate text-xs text-white/50">{nameOf(e.track)} · {e.team === ownTeam ? "us" : "them"}</span></span>
                         <span className={`${num} text-lg text-white/60`}>{fmtClock(e.t)}</span></button></li>))}</ul>)}
-                  {metres && <button type="button" className={ghost} onClick={() => setCalibrating(true)}>Adjust pitch marks</button>}
+                  {metres && <button type="button" className={ghost} onClick={() => setCalibrating(true)}>Redo the pitch marks</button>}
                 </div>
               )}
               {tab === "players" && (

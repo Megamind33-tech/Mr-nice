@@ -27,6 +27,9 @@ export default async function Analysis() {
     <>
       <AutoRefresh active={busy} />
       <PageHead title="Match analysis" sub="Upload a match video. The system tracks every player and the ball, then you explore attack, defence, speed, space and pressing on the video itself." />
+      <ol className="mb-5 grid gap-3 sm:grid-cols-3">{[["1", "Upload the match video", "Any phone or camera recording works."], ["2", "We watch it for you", "Every player and the ball are followed. You can leave this page."], ["3", "Ask it questions", "Pick what you want to see: attacking, defending, who is working hardest."]].map(([n, t, d]) => (
+        <li key={n} className="flex gap-3 rounded-2xl border border-black/10 bg-white p-4"><span className="grid size-8 shrink-0 place-items-center rounded-full bg-black text-sm font-bold text-[#c9f53b]">{n}</span><span><span className="block text-[15px] font-bold">{t}</span><span className="text-[13px] text-black/60">{d}</span></span></li>
+      ))}</ol>
       <section className="overflow-hidden rounded-[22px] bg-[#07090d] p-5 text-white ring-1 ring-white/10 sm:p-6" style={{ backgroundImage: "radial-gradient(900px 400px at 0% -20%, rgba(201,245,59,.10), transparent 60%), radial-gradient(700px 400px at 100% 0%, rgba(56,189,248,.09), transparent 55%)" }}>
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div><p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#c9f53b]">New analysis</p><h2 className={`${num} text-[34px] font-bold uppercase leading-none tracking-wide`}>Send a video to the analyst</h2></div>
