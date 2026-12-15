@@ -7,6 +7,7 @@ import { notifyUser } from "@/lib/notify";
 import { readAnalysisDoc } from "@/lib/analysis-data";
 import { buildPublication } from "@/lib/analysis-publish";
 import { buildMoments } from "@/lib/analysis-moments";
+import { figuresOf, readiness } from "@/lib/analysis-readiness";
 import type { AnalysisDoc } from "@/lib/analysis-lenses";
 
 const J = schema.analysisJobs, P = schema.analysisPlayerStats;
@@ -26,19 +27,23 @@ export async function syncAnalysis(jobId: string): Promise<void> {
     const db = await getDb();
     const [job] = await db.select().from(J).where(eq(J.id, jobId));
     if (!job || job.status !== "ready") return;
-    if (job.ownTeam !== 0 && job.ownTeam !== 1) { // no side chosen: nothing can be attributed, so clear anything sent earlier
-      await db.delete(P).where(eq(P.jobId, jobId));
-      await db.delete(schema.analysisMoments).where(eq(schema.analysisMoments.jobId, jobId));
-      await db.update(J).set({ publishedAt: null, summary: null }).where(eq(J.id, jobId));
-      if (job.matchId) revalidatePath(`/matches/${job.matchId}`);
-      return;
-    }
     const doc = (await readAnalysisDoc(job)) as AnalysisDoc | null;
     if (!doc?.pitch) return;
     const squad = await getSquad(job.clubId);
+    const mapping = (job.mapping as Record<string, string> | null) ?? {};
+    // Say, for the coach, whether these numbers will reach the players and who is left out (also when no team is chosen yet).
+    const ready = readiness(figuresOf(doc), job.ownTeam, mapping, new Set(squad.map((p) => p.id)));
+    if (job.ownTeam !== 0 && job.ownTeam !== 1) { // no side chosen: nothing can be attributed, so clear anything sent earlier
+      await db.delete(P).where(eq(P.jobId, jobId));
+      await db.delete(schema.analysisMoments).where(eq(schema.analysisMoments.jobId, jobId));
+      await db.update(J).set({ publishedAt: null, summary: null, readiness: ready }).where(eq(J.id, jobId));
+      if (job.matchId) revalidatePath(`/matches/${job.matchId}`);
+      revalidatePath("/dashboard/analysis");
+      return;
+    }
     const pub = buildPublication({
       doc, ownTeam: job.ownTeam, halftimeSec: job.halftimeSec, dismissed: (job.dismissedEvents as string[] | null) ?? [],
-      mapping: (job.mapping as Record<string, string> | null) ?? {}, squad: squad.map((p) => ({ id: p.id, position: p.position })),
+      mapping, squad: squad.map((p) => ({ id: p.id, position: p.position })),
     });
     if (!pub) return;
     const playedOn = job.createdAt.toISOString().slice(0, 10);
@@ -54,9 +59,10 @@ export async function syncAnalysis(jobId: string): Promise<void> {
     await db.delete(schema.analysisMoments).where(eq(schema.analysisMoments.jobId, jobId));
     if (moments.length) await db.insert(schema.analysisMoments).values(moments.map((m) => ({ jobId, ...m })));
     // Only a match shows on the match card. Training keeps no public summary.
-    await db.update(J).set(job.matchId ? { publishedAt: new Date(), summary: { clubId: job.clubId, us: pub.us, them: pub.them } } : { publishedAt: null, summary: null }).where(eq(J.id, jobId));
+    await db.update(J).set(job.matchId ? { publishedAt: new Date(), summary: { clubId: job.clubId, us: pub.us, them: pub.them }, readiness: ready } : { publishedAt: null, summary: null, readiness: ready }).where(eq(J.id, jobId));
     if (job.matchId) revalidatePath(`/matches/${job.matchId}`);
     revalidatePath(`/dashboard/analysis/${jobId}`);
+    revalidatePath("/dashboard/analysis");
     // Tell each player once, the first time good numbers exist for them in this video (not on every re-sync, and not for numbers held back for a check).
     const fresh = pub.rows.filter((r) => !r.needsReview && (!before.has(r.playerId) || before.get(r.playerId) === true)).map((r) => r.playerId);
     if (fresh.length) {

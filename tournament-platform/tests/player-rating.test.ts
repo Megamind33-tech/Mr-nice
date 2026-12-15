@@ -145,3 +145,27 @@ test("moments are found by the system, each on the figure that did it, and unlin
   const assist = m.find((x) => x.label === "Assist")!;
   assert.ok(assist.startSec === 94 && assist.endSec === 105, "from just before the pass to just after the finish");
 });
+
+import { figuresOf, readiness, readinessText } from "../src/lib/analysis-readiness.ts";
+test("the coach is told who will be left out: no team, unlinked players, and one player linked twice", () => {
+  const f = (track: number, team: number, seconds: number, goalkeeper = false) => ({ track, team, seconds, goalkeeper });
+  const figs = [f(1, 0, 3000), f(2, 0, 3000), f(3, 0, 3000, true), f(4, 0, 100), f(5, 1, 3000), f(6, 0, 2000)];
+  const squad = new Set(["p1", "p2", "gk"]);
+  const none = readiness(figs, null, {}, squad);
+  assert.equal(readinessText(none).level, "blocked");
+  assert.match(readinessText(none).lines[0], /which team/);
+  const some = readiness(figs, 0, { 1: "p1", 2: "p2" }, squad);
+  assert.equal(some.total, 4, "the 100 second figure and the other team do not count");
+  assert.equal(some.linked, 2);
+  assert.deepEqual(some.unlinked.map((u) => u.track), [3, 6], "longest first");
+  assert.equal(readinessText(some).short, "2 of 4 not linked");
+  assert.match(readinessText(some).lines[0], /2 of 4 players on your team are not linked/);
+  const dbl = readiness(figs, 0, { 1: "p1", 2: "p1", 3: "gk", 6: "p2" }, squad);
+  assert.equal(dbl.doubled, 1);
+  assert.match(readinessText(dbl).lines.join(" "), /linked to two figures/);
+  const all = readiness(figs, 0, { 1: "p1", 2: "p2", 3: "gk", 6: "p2" }, squad);
+  assert.equal(all.unlinked.length, 0);
+  const gone = readiness(figs, 0, { 1: "removed-player", 2: "p2", 3: "gk", 6: "p1" }, squad);
+  assert.equal(gone.unlinked.length, 1, "a link to a player no longer in the squad counts as not linked");
+  assert.equal(figuresOf(null).length, 0);
+});

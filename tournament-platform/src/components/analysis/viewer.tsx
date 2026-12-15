@@ -13,6 +13,7 @@ import { EVENT_LABEL, detectEvents, setUpPass } from "@/lib/analysis-events";
 import { COLORS, autoMoment, drawAll, playerAt, suggest, type Draw, type Suggestion } from "@/lib/analysis-draw";
 import { DrawBar, type Tool } from "./draw-bar";
 import { drawPitch } from "./pitch-draw";
+import { figuresOf, readiness, readinessText } from "@/lib/analysis-readiness";
 
 type Tag = { id: string; startSec: number; endSec: number; label: string; note: string; trackId: number | null; shareToken: string | null; playlistToken?: string | null };
 type Squad = { id: string; name: string; shirt: number | null };
@@ -100,6 +101,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
   const [shared, setShared] = useState<string | null>(null);
   const [own, setOwn] = useState<number | null>(job.ownTeam);
   const [mapping, setMapping] = useState(job.mapping);
+  const [showReady, setShowReady] = useState(false);
   const [loop, setLoop] = useState<{ a: number; b: number } | null>(null);
   const [form, setForm] = useState({ label: "", note: "", a: 0, b: 5 });
   const [formError, setFormError] = useState("");
@@ -113,6 +115,8 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
 
   const times = useMemo(() => Float64Array.from((doc?.frames ?? []).map((f) => f.t)), [doc]);
   const metres = !!doc?.pitch;
+  // Whether the numbers will reach the players, kept live as figures are linked and the team is picked.
+  const ready = useMemo(() => readinessText(readiness(figuresOf(doc), own, mapping, new Set(squad.map((p) => p.id)))), [doc, own, mapping, squad]);
   const nameOf = useCallback((id: number) => {
     const p = squad.find((s) => s.id === mapping[String(id)]);
     return p ? (p.shirt ? `${p.shirt} ${p.name.split(" ").slice(-1)[0]}` : p.name) : `#${id}`;
@@ -527,7 +531,18 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
               </div>
               <button type="button" onClick={toggleDraw} aria-pressed={drawMode} className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] px-3 text-[13px] font-bold transition focus-visible:outline-2 focus-visible:outline-[#c9f53b] ${drawMode ? "bg-white text-black" : "bg-white/10 text-white hover:bg-white/20"}`}><PenTool className="size-4" />Draw</button>
               <button type="button" onClick={() => setReport(true)} disabled={!metres} title={metres ? "Halftime report" : "Set up the pitch first"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] bg-[#c9f53b] px-3 text-[13px] font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white"><ClipboardList className="size-4" />Halftime</button>
-              <span className="hidden shrink-0 text-[12px] text-white/55 xl:inline" title={job.matchId ? "Numbers go to the match card and the linked players' profiles by themselves, and stay up to date as you change things here." : "Not tied to a match, so this is training. Its numbers stay inside your club and never appear on a public page."}>{!job.matchId ? "Training: club only" : own === null ? "Pick your team to share the numbers" : "Shared automatically"}</span>
+              {!job.matchId && <span className="hidden shrink-0 text-[12px] text-white/55 xl:inline" title="Not tied to a match, so this is training. Its numbers stay inside your club and never appear on a public page.">Training: club only</span>}
+              {doc && (
+                <span className="relative shrink-0">
+                  <button type="button" onClick={() => setShowReady((v) => !v)} aria-expanded={showReady} className={`inline-flex h-9 items-center gap-1.5 rounded-[2px] border px-3 text-[12px] font-bold focus-visible:outline-2 focus-visible:outline-[#c9f53b] ${ready.level === "ok" ? "border-white/15 text-white/70" : "border-amber-300/70 bg-amber-300/10 text-amber-200"}`}>{ready.level === "ok" ? "Shared automatically · " : ""}{ready.short}</button>
+                  {showReady && (
+                    <div role="dialog" aria-label="Who gets their numbers" className="absolute right-0 top-11 z-40 w-[22rem] max-w-[85vw] border border-white/15 bg-[#0b0e14] p-3 text-[13px] text-white shadow-2xl">
+                      <ul className="grid gap-1.5">{ready.lines.map((l, i) => <li key={i} className={i === 0 ? "font-semibold" : "text-white/70"}>{l}</li>)}</ul>
+                      <button type="button" onClick={() => setShowReady(false)} className="mt-3 text-[12px] font-bold uppercase tracking-wider text-[#c9f53b]">Close</button>
+                    </div>
+                  )}
+                </span>
+              )}
               <button type="button" onClick={exportVideo} disabled={!doc || !!exp} title={loop ? "Export the looped clip with the overlays" : "Export the whole video with the overlays"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] bg-white/10 px-3 text-[13px] font-semibold text-white transition hover:bg-white/20 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#c9f53b]"><Download className="size-4" />{exp ? `${Math.round(exp.pct * 100)}%` : "Export"}</button>
               <select aria-label="Playback speed" className="h-9 rounded-[2px] border !bg-[#10141b] !text-white !border-white/15 px-2 text-sm font-semibold text-white [color-scheme:dark]" defaultValue="1" onChange={(e) => { if (videoRef.current) videoRef.current.playbackRate = Number(e.target.value); }}>{[0.25, 0.5, 1, 2].map((s) => <option key={s} value={s} className="text-black">{s}x</option>)}</select>
             </div>

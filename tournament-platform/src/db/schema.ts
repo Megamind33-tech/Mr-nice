@@ -2814,6 +2814,8 @@ export const analysisJobs = pgTable("analysis_jobs", {
   publishedAt: timestamp("published_at"),
   /** The team numbers sent to the match card, from the club's side: { clubId, us, them }. */
   summary: jsonb("summary"),
+  /** Whether the numbers will reach the players, and who is left out (see lib/analysis-readiness.ts). Set by the sync. */
+  readiness: jsonb("readiness"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [index("analysis_jobs_club_idx").on(t.clubId, t.createdAt)]);

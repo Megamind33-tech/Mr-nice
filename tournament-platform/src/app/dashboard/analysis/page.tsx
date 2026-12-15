@@ -6,6 +6,7 @@ import { requireSeat } from "@/lib/guard";
 import { AnalysisUpload } from "@/components/analysis/upload";
 import { AutoRefresh } from "@/components/analysis/auto-refresh";
 import { listJobs } from "@/lib/analysis-data";
+import { readinessText, type Readiness } from "@/lib/analysis-readiness";
 import { STATUS_LABEL, isStatus } from "@/lib/analysis";
 import { getClubMatches } from "@/lib/data";
 import { BRAND } from "@/lib/brand";
@@ -66,6 +67,7 @@ export default async function Analysis() {
                   <p className={`${num} truncate text-2xl font-bold uppercase leading-tight tracking-wide`}>{j.title}</p>
                   <p className="mt-1 truncate text-sm text-white/55">{j.matchId ? matchName.get(j.matchId) ?? "Match" : "Not linked to a match"} · {j.createdAt.toLocaleDateString("en-GB")}</p>
                   <p className="mt-2 text-xs text-white/45">{s === "failed" && j.error ? j.error : STATUS_LABEL[s]}</p>
+                  {s === "ready" && j.readiness != null && (() => { const r = readinessText(j.readiness as Readiness); return r.level === "ok" ? null : <p className="mt-2 border-l-[3px] border-amber-300 bg-amber-300/10 px-2 py-1 text-xs font-semibold text-amber-200" title={r.lines.join(" ")}>{r.short}: players are missing out</p>; })()}
                 </div>
               </Link>
             </li>
