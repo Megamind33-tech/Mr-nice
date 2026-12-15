@@ -1,4 +1,5 @@
 "use server";
+import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
@@ -87,5 +88,35 @@ export async function deleteJob(jobId: string): Promise<Result> {
   await (await getDb()).delete(J).where(eq(J.id, jobId));
   await removeJobFiles(own.job);
   revalidatePath("/dashboard/analysis");
+  return { ok: true };
+}
+
+/** Makes (or returns) the public player link for one clip. The link shows that clip only. */
+export async function shareTag(jobId: string, tagId: string): Promise<Result & { token?: string }> {
+  if (!(await mine(jobId))) return fail("Video not found.");
+  const db = await getDb(), T = schema.analysisTags;
+  const [tag] = await db.select().from(T).where(and(eq(T.id, tagId), eq(T.jobId, jobId)));
+  if (!tag) return fail("Clip not found.");
+  if (tag.shareToken) return { ok: true, token: tag.shareToken };
+  const token = randomBytes(18).toString("base64url");
+  await db.update(T).set({ shareToken: token }).where(eq(T.id, tagId));
+  revalidatePath(`/dashboard/analysis/${jobId}`);
+  return { ok: true, token };
+}
+
+export async function unshareTag(jobId: string, tagId: string): Promise<Result> {
+  if (!(await mine(jobId))) return fail("Video not found.");
+  const T = schema.analysisTags;
+  await (await getDb()).update(T).set({ shareToken: null }).where(and(eq(T.id, tagId), eq(T.jobId, jobId)));
+  revalidatePath(`/dashboard/analysis/${jobId}`);
+  return { ok: true };
+}
+
+/** Marks where the second half starts, so the halftime report can compare the halves. Null clears it. */
+export async function setHalftime(jobId: string, sec: number | null): Promise<Result> {
+  if (!(await mine(jobId))) return fail("Video not found.");
+  if (sec !== null && (!Number.isFinite(sec) || sec < 0 || sec > 36000)) return fail("That time is not valid.");
+  await (await getDb()).update(J).set({ halftimeSec: sec, updatedAt: new Date() }).where(eq(J.id, jobId));
+  revalidatePath(`/dashboard/analysis/${jobId}`);
   return { ok: true };
 }

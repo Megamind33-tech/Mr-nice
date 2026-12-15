@@ -1,15 +1,16 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, Flame, Gauge, Hexagon, LayoutGrid, Lock, Pause, Play, Repeat2, Route, Scan, Tag, Target, Users, Zap, type LucideIcon } from "lucide-react";
-import { addTag, deleteTag, mapTrack, setOwnTeam } from "@/app/actions/analysis";
+import { ClipboardList, Download, Share2, Flame, Gauge, Hexagon, LayoutGrid, Lock, Pause, Play, Repeat2, Route, Scan, Tag, Target, Users, Zap, type LucideIcon } from "lucide-react";
+import { addTag, deleteTag, mapTrack, setOwnTeam, shareTag, unshareTag } from "@/app/actions/analysis";
 import { TAG_PRESETS, frameAt, fmtClock } from "@/lib/analysis";
 import { NEUTRAL, TEAM_COLOR, attackDirection, controlGrid, pressers, speedColor, teamShape, trail, type AnalysisDoc } from "@/lib/analysis-lenses";
 import { Calibrate } from "./calibrate";
+import { HalftimeReport } from "./halftime";
 import { drawPitch } from "./pitch-draw";
 
-type Tag = { id: string; startSec: number; endSec: number; label: string; note: string; trackId: number | null };
+type Tag = { id: string; startSec: number; endSec: number; label: string; note: string; trackId: number | null; shareToken: string | null };
 type Squad = { id: string; name: string; shirt: number | null };
-type Job = { id: string; title: string; ownTeam: number | null; mapping: Record<string, string>; calibration: { keyframes: { frame: number; points: { v: number; x: number; y: number }[] }[] } | null; status: string };
+type Job = { id: string; title: string; ownTeam: number | null; halftimeSec: number | null; mapping: Record<string, string>; calibration: { keyframes: { frame: number; points: { v: number; x: number; y: number }[] }[] } | null; status: string };
 
 const LENSES: { id: string; label: string; icon: LucideIcon; metres: boolean; hint: string }[] = [
   { id: "players", label: "Players", icon: Users, metres: false, hint: "A ring under every player, in team colours" },
@@ -68,6 +69,8 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
   const [tab, setTab] = useState<"moments" | "players" | "clips">("moments");
   const [tags, setTags] = useState(initialTags);
   const [calibrating, setCalibrating] = useState(false);
+  const [report, setReport] = useState(false);
+  const [shared, setShared] = useState<string | null>(null);
   const [own, setOwn] = useState<number | null>(job.ownTeam);
   const [mapping, setMapping] = useState(job.mapping);
   const [loop, setLoop] = useState<{ a: number; b: number } | null>(null);
@@ -296,7 +299,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     if (!label) { setFormError("Pick or type a label."); return; }
     const res = await addTag(job.id, { startSec: form.a, endSec: form.b, label, note: form.note, trackId: sel });
     if (!res.ok) { setFormError(res.error); return; }
-    setTags((l) => [...l, { id: res.id ?? crypto.randomUUID(), startSec: form.a, endSec: form.b, label, note: form.note, trackId: sel }].sort((x, y) => x.startSec - y.startSec));
+    setTags((l) => [...l, { id: res.id ?? crypto.randomUUID(), startSec: form.a, endSec: form.b, label, note: form.note, trackId: sel, shareToken: null }].sort((x, y) => x.startSec - y.startSec));
     setForm({ label: "", note: "", a: form.b, b: form.b + 5 });
   }
   const [exp, setExp] = useState<{ pct: number } | null>(null);
@@ -361,6 +364,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
                 {events.filter((e) => e.kind === "press").map((e, i) => <span key={i} className="absolute top-[48px] h-4 w-1.5 -translate-x-1/2 rounded bg-rose-400" style={{ left: pct(e.t) }} />)}
                 <span className="absolute inset-y-0 w-px bg-white" style={{ left: pct(t) }}><span className="absolute -top-1 left-1/2 size-2.5 -translate-x-1/2 rounded-full bg-white" /></span>
               </div>
+              <button type="button" onClick={() => setReport(true)} disabled={!metres} title={metres ? "Halftime report" : "Set up the pitch first"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#c9f53b] px-3 text-[13px] font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white"><ClipboardList className="size-4" />Halftime</button>
               <button type="button" onClick={exportVideo} disabled={!doc || !!exp} title={loop ? "Export the looped clip with the overlays" : "Export the whole video with the overlays"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-white/10 px-3 text-[13px] font-semibold text-white transition hover:bg-white/20 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#c9f53b]"><Download className="size-4" />{exp ? `${Math.round(exp.pct * 100)}%` : "Export"}</button>
               <select aria-label="Playback speed" className="h-9 rounded-lg border !bg-[#10141b] !text-white !border-white/15 px-2 text-sm font-semibold text-white [color-scheme:dark]" defaultValue="1" onChange={(e) => { if (videoRef.current) videoRef.current.playbackRate = Number(e.target.value); }}>{[0.25, 0.5, 1, 2].map((s) => <option key={s} value={s} className="text-black">{s}x</option>)}</select>
             </div>
@@ -483,7 +487,13 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
                         <span className={`${num} text-base text-white/55`}>{fmtClock(g.startSec)} – {fmtClock(g.endSec)}</span></div>
                       {g.note && <p className="mt-1.5 text-sm text-white/70">{g.note}</p>}
                       {g.trackId !== null && <p className="mt-0.5 text-xs text-white/45">About {nameOf(g.trackId)}</p>}
-                      <button type="button" className="mt-1.5 text-xs font-semibold text-rose-300 hover:underline" onClick={async () => { setTags((l) => l.filter((x) => x.id !== g.id)); await deleteTag(job.id, g.id); }}>Delete</button></li>))}</ul>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        {g.shareToken ? (<>
+                          <button type="button" className="text-xs font-semibold text-[#c9f53b] hover:underline" onClick={async () => { await navigator.clipboard.writeText(`${location.origin}/clip/${g.shareToken}`).catch(() => {}); setShared(g.id); setTimeout(() => setShared(null), 2000); }}>{shared === g.id ? "Link copied" : "Copy player link"}</button>
+                          <a className="text-xs font-semibold text-emerald-300 hover:underline" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${g.label}: ${typeof location === "undefined" ? "" : location.origin}/clip/${g.shareToken}`)}`}>Send on WhatsApp</a>
+                          <button type="button" className="text-xs font-semibold text-white/50 hover:underline" onClick={async () => { setTags((l) => l.map((x) => (x.id === g.id ? { ...x, shareToken: null } : x))); await unshareTag(job.id, g.id); }}>Stop sharing</button>
+                        </>) : <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-[#c9f53b] hover:underline" onClick={async () => { const r = await shareTag(job.id, g.id); if (r.ok && r.token) setTags((l) => l.map((x) => (x.id === g.id ? { ...x, shareToken: r.token! } : x))); }}><Share2 className="size-3" />Share with players</button>}
+                        <button type="button" className="text-xs font-semibold text-rose-300 hover:underline" onClick={async () => { setTags((l) => l.filter((x) => x.id !== g.id)); await deleteTag(job.id, g.id); }}>Delete</button></div></li>))}</ul>
                   {loop && <button type="button" className={ghost} onClick={() => setLoop(null)}>Stop looping the clip</button>}
                 </div>
               )}
@@ -491,6 +501,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
           </div>
         </aside>
       </div>
+      {report && doc && <HalftimeReport jobId={job.id} doc={doc} own={ownTeam} name={nameOf} split={job.halftimeSec} now={t} onClose={() => setReport(false)} />}
       {calibrating && doc && <Calibrate jobId={job.id} getVideo={getVideo} fps={doc.video.fps} size={{ width: doc.video.width, height: doc.video.height }} initial={job.calibration?.keyframes ?? []} onClose={() => setCalibrating(false)} />}
     </div>
   );

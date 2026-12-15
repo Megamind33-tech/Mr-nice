@@ -83,3 +83,11 @@ export async function removeJobFiles(job: typeof J.$inferSelect) {
 }
 
 export { inArray, sql };
+
+/** A clip reached through its public token. Returns only what a player link may show. */
+export async function getSharedClip(token: string) {
+  if (!/^[\w-]{20,40}$/.test(token)) return null;
+  const db = await getDb();
+  const [row] = await db.select({ tag: schema.analysisTags, job: J }).from(schema.analysisTags).innerJoin(J, eq(J.id, schema.analysisTags.jobId)).where(eq(schema.analysisTags.shareToken, token));
+  return row ?? null;
+}

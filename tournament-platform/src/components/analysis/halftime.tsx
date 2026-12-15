@@ -1,0 +1,78 @@
+"use client";
+import { useMemo, useState } from "react";
+import { Check, Copy, X } from "lucide-react";
+import { setHalftime } from "@/app/actions/analysis";
+import { fmtClock } from "@/lib/analysis";
+import { TEAM_COLOR, type AnalysisDoc } from "@/lib/analysis-lenses";
+import { buildReport, talkingPoints, type HalfStats } from "@/lib/analysis-report";
+
+const card = "rounded-2xl border border-white/[.08] bg-white/[.04]";
+const num = "font-[family-name:var(--font-display)] tabular-nums";
+const btn = "inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[.06] px-3.5 text-sm font-semibold text-white/90 transition hover:bg-white/15 disabled:opacity-50";
+
+function Row({ label, a, b, fmt = (x: number) => String(x) }: { label: string; a: number | null; b?: number | null; fmt?: (x: number) => string }) {
+  return <div className="flex items-baseline justify-between gap-3 border-t border-white/[.07] py-2 first:border-0"><span className="text-[13px] text-white/60">{label}</span>
+    <span className={`${num} text-lg font-bold`}>{a === null ? "–" : fmt(a)}{b !== undefined && <span className="text-white/35"> → </span>}{b !== undefined && (b === null ? "–" : fmt(b))}</span></div>;
+}
+
+/** The halftime report: what happened, in plain words, with a script a coach can read out or send. */
+export function HalftimeReport({ jobId, doc, own, name, split: initial, now, onClose }: { jobId: string; doc: AnalysisDoc; own: number; name: (id: number) => string; split: number | null; now: number; onClose: () => void }) {
+  const [split, setSplit] = useState<number | null>(initial);
+  const [copied, setCopied] = useState(false);
+  const report = useMemo(() => buildReport(doc, split), [doc, split]);
+  const points = useMemo(() => (report ? talkingPoints(report, own, name) : []), [report, own, name]);
+  const them = 1 - own;
+  if (!report) return null;
+  const col = (t: number) => TEAM_COLOR[t];
+  const half = (h: HalfStats, title: string) => (
+    <div className={`${card} p-4`}>
+      <p className="mb-1 text-[11px] font-semibold uppercase tracking-[.14em] text-[#c9f53b]">{title}</p>
+      <Row label="Our share of the ball" a={h.possession ? Math.round(h.possession[own] * 100) : null} fmt={(x) => `${x}%`} />
+      <Row label="Balls won back (us / them)" a={h.won[own]} b={h.won[them]} />
+      <Row label="Pressing moments (us / them)" a={h.presses[own]} b={h.presses[them]} />
+      <Row label="Pitch we controlled" a={h.space === null ? null : Math.round((own === 0 ? h.space : 1 - h.space) * 100)} fmt={(x) => `${x}%`} />
+    </div>
+  );
+  const script = `Halftime talk${split ? "" : " (so far)"}\n` + points.map((p) => `• ${p}`).join("\n");
+  async function copy() { try { await navigator.clipboard.writeText(script); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ } }
+  async function mark(sec: number | null) { setSplit(sec); await setHalftime(jobId, sec); }
+  const mine = report.players.filter((p) => p.team === own);
+  return (
+    <div className="fixed inset-0 z-50 overflow-auto bg-black/85 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-label="Halftime report">
+      <div className="mx-auto w-full max-w-[1100px] space-y-4 rounded-2xl bg-[#0b0e13] p-5 text-white ring-1 ring-white/10">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div><h2 className="font-[family-name:var(--font-display)] text-3xl font-bold uppercase tracking-wide">{split ? "Halftime report" : "Halftime report, so far"}</h2>
+            <p className="text-sm text-white/60">{split ? `First half up to ${fmtClock(split)}, then the second half.` : "Everything analysed so far. If the video has both halves, mark where the second half starts to compare them."}</p></div>
+          <button type="button" onClick={onClose} className={btn}><X className="size-4" />Close</button>
+        </div>
+
+        <div className={`${card} flex flex-wrap items-center gap-2 p-3`}>
+          <span className="mr-1 text-sm font-semibold text-white/75">Does the video include both halves?</span>
+          <button type="button" className={btn} onClick={() => mark(now)} disabled={now <= 0}>Second half starts at {fmtClock(now)} (where the video is now)</button>
+          {split !== null && <button type="button" className={btn} onClick={() => mark(null)}>Remove the split</button>}
+        </div>
+
+        <div className={`${card} border-[#c9f53b]/25 bg-[#c9f53b]/[.06] p-4`}>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[11px] font-semibold uppercase tracking-[.14em] text-[#c9f53b]">What to tell the team</p>
+            <button type="button" className={btn} onClick={copy}>{copied ? <Check className="size-4" /> : <Copy className="size-4" />}{copied ? "Copied" : "Copy to send or read out"}</button></div>
+          <ul className="mt-2 space-y-2 text-[16px] leading-snug">{points.length ? points.map((p, i) => <li key={i} className="flex gap-2.5"><span className="mt-[9px] size-1.5 shrink-0 rounded-full bg-[#c9f53b]" /><span>{p}</span></li>) : <li className="text-white/60">Not enough of the match has been measured yet.</li>}</ul>
+        </div>
+
+        <div className={`grid gap-4 ${report.second ? "md:grid-cols-2" : ""}`}>
+          {half(report.first, report.second ? "First half" : "So far")}
+          {report.second && half(report.second, "Second half")}
+        </div>
+
+        <div className={`${card} p-4`}>
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[.14em] text-white/50">Our players{report.second ? ": ground covered, first half → second half" : ": ground covered and top speed"}</p>
+          <div className="grid gap-x-6 sm:grid-cols-2">{mine.slice(0, 14).map((p) => (
+            <div key={p.id} className="flex items-center gap-3 border-t border-white/[.07] py-2"><span className="size-2.5 rounded-full" style={{ background: col(p.team) }} />
+              <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{name(p.id)}</span>
+              <span className={`${num} text-base font-bold`}>{(p.a.distance / 1000).toFixed(2)}{p.b && <span className="text-white/40"> → {(p.b.distance / 1000).toFixed(2)}</span>}<span className="ml-1 text-xs font-medium text-white/40">km</span></span>
+              <span className="w-16 text-right text-xs text-white/45">top {Math.round(Math.max(p.a.top, p.b?.top ?? 0))} km/h</span></div>))}
+            {mine.length === 0 && <p className="text-sm text-white/50">No players measured yet.</p>}</div>
+        </div>
+      </div>
+    </div>
+  );
+}

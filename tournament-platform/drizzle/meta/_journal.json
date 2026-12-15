@@ -470,6 +470,13 @@
       "when": 1797600000004,
       "tag": "0066_analysis",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797600000005,
+      "tag": "0067_analysis_share_halftime",
+      "breakpoints": true
     }
   ]
 }

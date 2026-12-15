@@ -2803,6 +2803,8 @@ export const analysisJobs = pgTable("analysis_jobs", {
   mapping: jsonb("mapping"),
   /** Which side of the split is the club's own: 0 or 1. */
   ownTeam: integer("own_team"),
+  /** Video second where the second half starts, set by the coach. Null means not split. */
+  halftimeSec: real("halftime_sec"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [index("analysis_jobs_club_idx").on(t.clubId, t.createdAt)]);
@@ -2817,5 +2819,7 @@ export const analysisTags = pgTable("analysis_tags", {
   note: text("note").notNull().default(""),
   /** The track the moment is about, if any. */
   trackId: integer("track_id"),
+  /** Unguessable token for a public player link to just this clip. Null means not shared. */
+  shareToken: text("share_token").unique(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("analysis_tags_job_idx").on(t.jobId, t.startSec)]);
