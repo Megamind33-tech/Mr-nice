@@ -151,7 +151,7 @@ export async function getMatchAnalysis(matchId: string) {
   const { ageOn } = await import("@/lib/slug");
   const rows = await db.select({ stat: P, name: pl.name, position: pl.position, shirt: pl.shirtNumber, dob: pl.dateOfBirth, consent: pl.guardianConsent, hidden: pl.hidden })
     .from(P).innerJoin(pl, eq(pl.id, P.playerId)).where(eq(P.jobId, job.id));
-  const players = rows.filter((r) => !r.hidden && (ageOn(r.dob) >= 18 || r.consent)).map((r) => ({ playerId: r.stat.playerId, name: r.name, position: r.position, shirt: r.shirt, metrics: r.stat.metrics as import("@/lib/player-rating").Metrics, rating: r.stat.rating, parts: (r.stat.ratingParts as import("@/lib/player-rating").Part[] | null) ?? [], reason: r.stat.ratingReason }))
+  const players = rows.filter((r) => !r.stat.needsReview && !r.hidden && (ageOn(r.dob) >= 18 || r.consent)).map((r) => ({ playerId: r.stat.playerId, name: r.name, position: r.position, shirt: r.shirt, metrics: r.stat.metrics as import("@/lib/player-rating").Metrics, rating: r.stat.rating, parts: (r.stat.ratingParts as import("@/lib/player-rating").Part[] | null) ?? [], reason: r.stat.ratingReason }))
     .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
   return { summary: job.summary as MatchSummary, publishedAt: job.publishedAt, players };
 }
@@ -166,9 +166,9 @@ export async function getPlayerAnalysis(playerId: string, training: TrainingAcce
   const rows = await db.select({ stat: P, playedOn: M.playedOn, opponent: M.opponentName, status: M.status, jobClub: schema.analysisJobs.clubId })
     .from(P).innerJoin(schema.analysisJobs, eq(schema.analysisJobs.id, P.jobId)).leftJoin(M, eq(M.id, P.matchId)).where(eq(P.playerId, playerId));
   const lines = rows
-    .filter((r) => mayShow({ matchId: r.stat.matchId, matchStatus: r.status, jobClub: r.jobClub }, training))
+    .filter((r) => mayShow({ matchId: r.stat.matchId, matchStatus: r.status, jobClub: r.jobClub, needsReview: r.stat.needsReview }, training))
     .map((r) => ({
-      matchId: r.stat.matchId, training: !r.stat.matchId, playedOn: r.playedOn ?? r.stat.playedOn ?? "", opponent: r.opponent ?? r.stat.label ?? "Training",
+      matchId: r.stat.matchId, training: !r.stat.matchId, needsReview: r.stat.needsReview, reviewNote: r.stat.reviewNote, playedOn: r.playedOn ?? r.stat.playedOn ?? "", opponent: r.opponent ?? r.stat.label ?? "Training",
       metrics: r.stat.metrics as import("@/lib/player-rating").Metrics, rating: r.stat.rating, parts: (r.stat.ratingParts as import("@/lib/player-rating").Part[] | null) ?? [], reason: r.stat.ratingReason,
     }))
     .sort((a, b) => a.playedOn.localeCompare(b.playedOn));
@@ -193,7 +193,7 @@ export async function isPlayerAccount(playerId: string, userId: string): Promise
 
 export type SquadRatingRow = {
   playerId: string; name: string; position: string; shirt: number | null;
-  matches: number; sessions: number;
+  matches: number; sessions: number; needCheck: number;
   /** Average data rating in tenths, over matches and over training, or null when none was rated. */
   matchRating: number | null; trainingRating: number | null;
   kmh: number | null; distanceKm: number | null; topKmh: number | null; sprints: number | null;
@@ -214,13 +214,17 @@ export async function getSquadRatings(clubId: string, teamIds: string[] | null):
     allowed = new Set(regs.map((r) => r.id));
   }
   type Met = import("@/lib/player-rating").Metrics;
-  const by = new Map<string, typeof rows>();
+  const by = new Map<string, typeof rows>(), flagged = new Map<string, number>();
+  const names = new Map<string, { name: string; position: string; shirt: number | null }>();
   for (const r of rows) {
     if (allowed && !allowed.has(r.stat.playerId)) continue;
     if (r.stat.matchId && r.status === "disputed") continue;
     if (!r.stat.matchId && r.jobClub !== clubId) continue; // training a player did at an earlier club is not this club's to see
+    names.set(r.stat.playerId, { name: r.name, position: r.position, shirt: r.shirt });
+    if (r.stat.needsReview) { flagged.set(r.stat.playerId, (flagged.get(r.stat.playerId) ?? 0) + 1); continue; } // counted, never averaged in
     by.set(r.stat.playerId, [...(by.get(r.stat.playerId) ?? []), r]);
   }
+  for (const id of flagged.keys()) if (!by.has(id)) by.set(id, []);
   const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
   const r1 = (n: number | null) => (n === null ? null : Math.round(n * 10) / 10);
   const out: SquadRatingRow[] = [];
@@ -231,7 +235,7 @@ export async function getSquadRatings(clubId: string, teamIds: string[] | null):
     const mm = (f: (x: Met) => number) => r1(avg(seen.map((r) => f(r.stat.metrics as Met))));
     const mr = rated(m), tr = rated(t);
     out.push({
-      playerId, name: rs[0].name, position: rs[0].position, shirt: rs[0].shirt, matches: m.length, sessions: t.length,
+      playerId, name: names.get(playerId)!.name, position: names.get(playerId)!.position, shirt: names.get(playerId)!.shirt, matches: m.length, sessions: t.length, needCheck: flagged.get(playerId) ?? 0,
       matchRating: mr === null ? null : Math.round(mr), trainingRating: tr === null ? null : Math.round(tr),
       kmh: mm((x) => x.avgKmh), distanceKm: r1(avg(seen.map((r) => (r.stat.metrics as Met).distanceM / 1000))), topKmh: mm((x) => x.topKmh), sprints: mm((x) => x.sprints),
     });

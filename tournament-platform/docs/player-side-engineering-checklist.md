@@ -45,7 +45,7 @@ Severity: **S1** blocks the player getting value or breaks a promise, **S2** wro
 |----|-----|---------|----------|--------------------|
 | B1 | S1 | **FIXED (page built at `/player/data`, not yet seen rendered as a player). Was: No player-studio page for analysis data.** The numbers built for the player are not reachable from `/player`. | `grep analysis` over `src/app/player`, `player-shell.tsx`, `player-studio.ts`: no matches | A "My game data" page in the studio: ratings per match, training kept apart, trend, evidence sentences |
 | B2 | S1 | **FIXED by the same page, which does not depend on the public profile. Was: A hidden player, or an under-18 without guardian consent, can never see their own data.** `/players/[id]` returns 404 for them, and B1 means the studio has no page either. | `getPlayerById` → `getLeaderboard` filters; `players/[id]/page.tsx` calls `notFound()` | The studio page works for them, because it is their own data |
-| B3 | S1 | **Nothing tells the player when new analysis lands.** `notifyUser` has no analysis kind and `analysis-sync` never calls it. | `src/lib/notify.ts:10`; no `notify` in `analysis-sync.ts` | Player gets one notification per processed match: "Your numbers from <match> are in", linking to B1 |
+| B3 | S1 | **FIXED: one notification per player per video, the first time good numbers exist (not on re-syncs, not for held-back numbers); the database part is not unit-tested. Was: Nothing tells the player when new analysis lands.** `notifyUser` has no analysis kind and `analysis-sync` never calls it. | `src/lib/notify.ts:10`; no `notify` in `analysis-sync.ts` | Player gets one notification per processed match: "Your numbers from <match> are in", linking to B1 |
 | B4 | S1 | **Clips made in the analysis never reach the player's "My clips".** Analysis tags are a separate table; they are not written to `clips` / `clip_players`. Players only get a token link if the coach presses Send. | `actions/analysis.ts` has no `S.clips` insert; `actions/clips.ts:29-30` is the only writer of `clip_players` | Key passes and tagged moments for a player appear in `/player/clips` and count toward their views |
 | B5 | S1 | **Transfer leaks training.** `getPlayerAnalysis` filters training only by `playerId`, and "club staff" is judged against the player's *current* club. After a transfer the new club's staff can read the old club's training sessions. | `analysis-data.ts` `getPlayerAnalysis`; `mayViewTraining` uses `players.clubId` now | Training rows are scoped to the club that owns the job. A new club sees only its own training; the player always sees their own |
 | B6 | S2 | **A player gets no numbers unless a coach maps every figure to them.** Mapping is manual, per video. Unmapped player = no row, no rating, no profile, with no message to anyone. | `buildPublication` skips unlinked figures | Coach sees "7 of 14 figures not linked, these players get nothing" before finishing |
@@ -59,10 +59,10 @@ Severity: **S1** blocks the player getting value or breaks a promise, **S2** wro
 
 | ID | Risk | Why it is likely | Guard to add |
 |----|------|------------------|--------------|
-| C1 | **A wrong rating is public and hurts a young player.** The ball detector is weak (about 54% recall). Passes, shots and key passes are missed, so some ratings are low for reasons that are not the player's fault. | Verified on test footage that the ball is mostly missing | Show a "ball tracking quality" note beside every rating; withhold ball parts when coverage is low; never show a rating publicly without it |
+| C1 | **PARTLY GUARDED: ball actions are left out below 35% ball visibility, and a "Ball tracking" note shows beside any rating under 70%; ratings are still untuned. Risk: A wrong rating is public and hurts a young player.** The ball detector is weak (about 54% recall). Passes, shots and key passes are missed, so some ratings are low for reasons that are not the player's fault. | Verified on test footage that the ball is mostly missing | Show a "ball tracking quality" note beside every rating; withhold ball parts when coverage is low; never show a rating publicly without it |
 | C2 | **Two figures, one player.** If a player is mapped twice, the first figure wins and the rest of their time is silently dropped. | `seen` set in `buildPublication` | Merge the two figures' time and distance, or warn |
-| C3 | **A figure is mapped to the wrong player.** One click error puts another player's speed on someone's profile, and it is then public. | Manual mapping, no confirm step | Show the sample frame next to the name; show "re-check" when numbers look implausible (top speed over 37 km/h, distance over 14 km) |
-| C4 | **Implausible numbers publish.** Tracking glitches produce 45 km/h sprints or 20 km in a match. No sanity limit exists. | None in `extractMetrics` | Clamp or flag outliers, mark the match "needs review" instead of publishing |
+| C3 | **PARTLY GUARDED: a goalkeeper figure linked to an outfield player, or the reverse, is held back. Still open: no sample frame shown next to the name. Risk: A figure is mapped to the wrong player.** One click error puts another player's speed on someone's profile, and it is then public. | Manual mapping, no confirm step | Show the sample frame next to the name; show "re-check" when numbers look implausible (top speed over 37 km/h, distance over 14 km) |
+| C4 | **GUARDED: top speed over 38 km/h, over 190 m/min, or over 16 km are held back, never public, never averaged in; the squad page shows how many were held back. Risk was: Implausible numbers publish.** Tracking glitches produce 45 km/h sprints or 20 km in a match. No sanity limit exists. | None in `extractMetrics` | Clamp or flag outliers, mark the match "needs review" instead of publishing |
 | C5 | **A player leaves the platform and wants their data gone.** Match numbers sit on the match card and on other players' profiles. | Rows cascade on player delete, but no export or erasure flow was found | Export and delete on the player's request, with the rule written down |
 | C6 | **Under-18 data.** Match numbers are shown once guardian consent is true. Consent can be withdrawn later; the numbers are re-read live so they disappear, but any shared link already sent (clip, playlist, report) keeps working. | Token pages resolve names at render time; I did not verify that the numbers on `/report/[token]` are re-checked against consent too | Revoking consent also revokes that player's tokens |
 | C7 | **Rating is compared with teammates when 4 or more exist, otherwise a general benchmark.** A women's or youth team is judged against an adult male benchmark. | `BENCH` is one fixed table | Benchmarks per age group and sport, or hide the benchmark rating |
@@ -105,7 +105,7 @@ Each question has the current answer and a box. A box is ticked only when the an
 - [ ] Is each number traceable to a source video and a time? **Partly: job and track id are stored; the timestamps of the moments are not stored with the rating.**
 - [ ] Are units fixed and labelled (km/h, m, minutes)? **Yes.**
 - [ ] Is there one source of truth for who a figure is? **Yes (job mapping), but entered by hand (B6, C3).**
-- [ ] Are outliers rejected? **No (C4).**
+- [x] Are outliers rejected? **Yes (C4), held back for a check.**
 - [ ] Can a row be re-computed from the original analysis? **Yes: sync rebuilds from the stored document.**
 - [ ] Is a duplicate video handled? **No (C8).**
 
@@ -139,7 +139,7 @@ Each question has the current answer and a box. A box is ticked only when the an
 - [ ] T2. Access test: player A cannot see player B's training; after a transfer the new club cannot see old training (B5).
 - [ ] T3. Notification test: a processed match with a mapped player creates exactly one notification.
 - [ ] T4. Consent test: revoking guardian consent hides the player's numbers on every public link.
-- [ ] T5. Plausibility test: a 45 km/h sprint is flagged and not published.
+- [x] T5. Plausibility test: a 52 km/h sprint is flagged and not published.
 - [ ] T6. Double-mapping test: two figures mapped to one player merge, not drop.
 
 ---

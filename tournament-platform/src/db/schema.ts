@@ -2837,6 +2837,9 @@ export const analysisPlayerStats = pgTable("analysis_player_stats", {
   ratingParts: jsonb("rating_parts"),
   ratingReason: text("rating_reason"),
   ratingBasis: text("rating_basis"),
+  /** Numbers that look wrong (tracking slipped, or the figure is linked to the wrong person). Kept for the club, never published. */
+  needsReview: boolean("needs_review").notNull().default(false),
+  reviewNote: text("review_note"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [
   unique("analysis_player_stats_job_player_unique").on(t.jobId, t.playerId),

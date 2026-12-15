@@ -98,3 +98,34 @@ test("training stays private: public sees none, the player sees all of theirs, a
   assert.equal(mayShow({ matchId: "m", matchStatus: "unverified" }, "none"), true, "friendlies and exhibitions are shared");
   assert.equal(mayShow({ matchId: "m", matchStatus: "disputed" }, { all: true }), false);
 });
+
+import { implausible, roleMismatch } from "../src/lib/player-rating.ts";
+test("numbers no footballer reaches are held back, never published, and not averaged in", () => {
+  assert.match(implausible({ ...base, topKmh: 46 })!, /faster than any footballer/);
+  assert.match(implausible({ ...base, distanceM: 19000, seconds: 20000 })!, /beyond a normal match/);
+  assert.equal(implausible({ ...base }), null);
+  assert.equal(implausible({ ...base, seconds: 100, topKmh: 60 }), null, "too short to judge");
+  const squad = [{ id: "p1", position: "Midfielder" }, { id: "p2", position: "Midfielder" }];
+  const doc = pubDoc() as { pitch: { stats: Record<string, { top_speed_kmh: number }> } };
+  doc.pitch.stats["1"].top_speed_kmh = 52;
+  const pub = buildPublication({ doc: doc as never, ownTeam: 0, halftimeSec: null, dismissed: [], mapping: { 1: "p1", 2: "p2" }, squad })!;
+  const bad = pub.rows.find((r) => r.playerId === "p1")!;
+  assert.equal(bad.needsReview, true);
+  assert.equal(bad.rating, null);
+  assert.equal(pub.rows.find((r) => r.playerId === "p2")!.needsReview, false);
+  assert.equal(mayShow({ matchId: "m", matchStatus: null, needsReview: true }, "none"), false, "never on a public page");
+  assert.equal(mayShow({ matchId: "m", matchStatus: null, needsReview: true, jobClub: "c" }, { clubId: "c" }), true, "the club and the player can see it to fix it");
+});
+test("a goalkeeper figure linked to an outfield player, or the reverse, is held back", () => {
+  assert.match(roleMismatch(true, "Forward")!, /goalkeeper figure is linked to a Forward/);
+  assert.match(roleMismatch(false, "Goalkeeper")!, /outfield figure/);
+  assert.equal(roleMismatch(true, "Goalkeeper"), null);
+  assert.equal(roleMismatch(false, "Defender"), null);
+});
+test("a ball that is mostly lost is said so beside the rating, and counts for nothing", () => {
+  const r = rateMatch(base, peers(), "Midfielder", true, 0.4);
+  const q = r.parts.find((p) => p.key === "quality")!;
+  assert.equal(q.points, 0);
+  assert.match(q.evidence, /seen in 40% of the video/);
+  assert.equal(rateMatch(base, peers(), "Midfielder", true, 0.9).parts.some((p) => p.key === "quality"), false);
+});

@@ -4,11 +4,11 @@
  */
 import { buildReport } from "./analysis-report.ts";
 import { readGame } from "./analysis-insights.ts";
-import { extractMetrics, rateMatch, type Metrics, type Part } from "./player-rating.ts";
+import { extractMetrics, implausible, rateMatch, roleMismatch, type Metrics, type Part } from "./player-rating.ts";
 import type { AnalysisDoc } from "./analysis-lenses.ts";
 
 export type TeamNumbers = { possession: number | null; goals: number; shots: number; keyPasses: number; won: number; passes: number; distanceKm: number; sprints: number };
-export type PlayerRow = { playerId: string; trackId: number; metrics: Metrics; rating: number | null; parts: Part[]; reason: string | null; basis: "team" | "benchmark" | null };
+export type PlayerRow = { playerId: string; trackId: number; metrics: Metrics; rating: number | null; parts: Part[]; reason: string | null; basis: "team" | "benchmark" | null; needsReview: boolean; reviewNote: string | null };
 export type Publication = { rows: PlayerRow[]; us: TeamNumbers; them: TeamNumbers };
 
 export function buildPublication(input: {
@@ -19,14 +19,21 @@ export function buildPublication(input: {
   if (!doc.pitch) return null;
   const ours = extractMetrics(doc, dismissed).filter((e) => e.team === own);
   const outfield = ours.filter((e) => !e.goalkeeper).map((e) => e.metrics);
-  const hasBall = doc.pitch.possession[0] + doc.pitch.possession[1] > 0 && ours.some((e) => e.metrics.passes > 0);
+  const fr = doc.pitch.frames, ballSeen = fr.length ? fr.filter((f) => f.b != null).length / fr.length : null;
+  // Below this the ball is lost too often for any ball number to mean something, so ball actions are left out of ratings.
+  const hasBall = doc.pitch.possession[0] + doc.pitch.possession[1] > 0 && ours.some((e) => e.metrics.passes > 0) && (ballSeen === null || ballSeen >= 0.35);
   const rows: PlayerRow[] = [], seen = new Set<string>();
   for (const e of ours) {
     const p = squad.find((s) => s.id === mapping[String(e.track)]);
     if (!p || seen.has(p.id)) continue; // one row per player: the first linked figure wins
     seen.add(p.id);
-    const r = rateMatch(e.metrics, outfield.filter((m) => m !== e.metrics), e.goalkeeper ? "Goalkeeper" : p.position, hasBall);
-    rows.push({ playerId: p.id, trackId: e.track, metrics: e.metrics, rating: r.rating, parts: r.parts, reason: r.reason, basis: r.basis });
+    const problem = implausible(e.metrics) ?? roleMismatch(e.goalkeeper, p.position);
+    if (problem) { // never published and never rated: the club is asked to check the figure
+      rows.push({ playerId: p.id, trackId: e.track, metrics: e.metrics, rating: null, parts: [], reason: `Needs a check: ${problem}.`, basis: null, needsReview: true, reviewNote: problem });
+      continue;
+    }
+    const r = rateMatch(e.metrics, outfield.filter((m) => m !== e.metrics), e.goalkeeper ? "Goalkeeper" : p.position, hasBall, ballSeen);
+    rows.push({ playerId: p.id, trackId: e.track, metrics: e.metrics, rating: r.rating, parts: r.parts, reason: r.reason, basis: r.basis, needsReview: false, reviewNote: null });
   }
   const report = buildReport(doc, input.halftimeSec, dismissed);
   const w = report?.whole ?? report?.first, g = readGame(doc, 0, Infinity, dismissed);
@@ -45,7 +52,8 @@ export type TrainingAccess = "none" | { all: true } | { clubId: string };
  * is private: the player sees all of their own, a club sees only the sessions it recorded itself, so a player who
  * moves clubs does not carry the old club's training to the new one.
  */
-export function mayShow(row: { matchId: string | null; matchStatus: string | null; jobClub?: string | null }, training: TrainingAccess): boolean {
+export function mayShow(row: { matchId: string | null; matchStatus: string | null; jobClub?: string | null; needsReview?: boolean }, training: TrainingAccess): boolean {
+  if (row.needsReview && training === "none") return false; // numbers that look wrong are never public
   if (row.matchId === null) return training !== "none" && ("all" in training || training.clubId === row.jobClub);
   return row.matchStatus !== "disputed";
 }

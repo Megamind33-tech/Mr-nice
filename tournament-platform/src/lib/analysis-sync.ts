@@ -1,8 +1,9 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { getSquad } from "@/lib/data";
+import { notifyUser } from "@/lib/notify";
 import { readAnalysisDoc } from "@/lib/analysis-data";
 import { buildPublication } from "@/lib/analysis-publish";
 import type { AnalysisDoc } from "@/lib/analysis-lenses";
@@ -39,15 +40,24 @@ export async function syncAnalysis(jobId: string): Promise<void> {
     });
     if (!pub) return;
     const playedOn = job.createdAt.toISOString().slice(0, 10);
+    const before = new Map((await db.select({ id: P.playerId, bad: P.needsReview }).from(P).where(eq(P.jobId, jobId))).map((r) => [r.id, r.bad]));
     await db.delete(P).where(eq(P.jobId, jobId));
     if (pub.rows.length) await db.insert(P).values(pub.rows.map((r) => ({
-      jobId, matchId: job.matchId, playerId: r.playerId, trackId: r.trackId, metrics: r.metrics, rating: r.rating, ratingParts: r.parts, ratingReason: r.reason, ratingBasis: r.basis,
+      jobId, matchId: job.matchId, playerId: r.playerId, trackId: r.trackId, metrics: r.metrics, rating: r.rating, ratingParts: r.parts, ratingReason: r.reason, ratingBasis: r.basis, needsReview: r.needsReview, reviewNote: r.reviewNote,
       playedOn: job.matchId ? null : playedOn, label: job.matchId ? null : job.title,
     })));
     // Only a match shows on the match card. Training keeps no public summary.
     await db.update(J).set(job.matchId ? { publishedAt: new Date(), summary: { clubId: job.clubId, us: pub.us, them: pub.them } } : { publishedAt: null, summary: null }).where(eq(J.id, jobId));
     if (job.matchId) revalidatePath(`/matches/${job.matchId}`);
     revalidatePath(`/dashboard/analysis/${jobId}`);
+    // Tell each player once, the first time good numbers exist for them in this video (not on every re-sync, and not for numbers held back for a check).
+    const fresh = pub.rows.filter((r) => !r.needsReview && (!before.has(r.playerId) || before.get(r.playerId) === true)).map((r) => r.playerId);
+    if (fresh.length) {
+      const owners = await db.select({ userId: schema.players.userId }).from(schema.players).where(inArray(schema.players.id, fresh));
+      let title = job.title;
+      if (job.matchId) { const [m] = await db.select({ o: schema.matches.opponentName }).from(schema.matches).where(eq(schema.matches.id, job.matchId)); if (m?.o) title = `the match against ${m.o}`; }
+      for (const o of owners) if (o.userId) await notifyUser(o.userId, { kind: "analysis", title: job.matchId ? `Your numbers from ${title} are in` : "Your training numbers are in", body: job.matchId ? "See your speed, distance, rating and the evidence behind it." : "Only you and your club can see these.", href: "/player/data" });
+    }
   } catch (e) {
     console.error("analysis sync failed", jobId, e);
   }

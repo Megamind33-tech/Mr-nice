@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { playerProfile, type Metrics, type Part } from "@/lib/player-rating";
 
-type Line = { matchId: string | null; training: boolean; playedOn: string; opponent: string; metrics: Metrics; rating: number | null; parts: Part[]; reason: string | null };
+type Line = { matchId: string | null; training: boolean; playedOn: string; opponent: string; metrics: Metrics; rating: number | null; parts: Part[]; reason: string | null; needsReview?: boolean; reviewNote?: string | null };
 const rate = (r: number | null) => (r === null ? "–" : (r / 10).toFixed(1));
 const arrow = (n: number | null) => (n === null ? null : n > 0 ? `+${n}%` : `${n}%`);
 
 /** A player's measured profile across matches: averages, how they are changing, each match's numbers and the evidence in plain words. */
 export function PlayerDataProfile({ lines, squadMPerMin, firstName, clubView = false, own = false }: { lines: Line[]; squadMPerMin: number | null; firstName: string; clubView?: boolean; own?: boolean }) {
-  const profile = playerProfile(lines.map((l) => ({ matchId: l.matchId ?? `training-${l.playedOn}`, playedOn: l.playedOn, opponent: l.opponent, metrics: l.metrics, rating: l.rating })), squadMPerMin);
+  const profile = playerProfile(lines.filter((l) => !l.needsReview).map((l) => ({ matchId: l.matchId ?? `training-${l.playedOn}`, playedOn: l.playedOn, opponent: l.opponent, metrics: l.metrics, rating: l.rating })), squadMPerMin);
   if (!profile) return null;
   const tiles: [string, string, string | null][] = [
     ["Average rating", rate(profile.avg.rating), arrow(profile.trend.rating)], ["Distance a match", `${profile.avg.distanceKm} km`, null], ["Work rate", `${profile.avg.mPerMin} m/min`, arrow(profile.trend.mPerMin)],
@@ -28,7 +28,7 @@ export function PlayerDataProfile({ lines, squadMPerMin, firstName, clubView = f
         <thead className="bg-[#f4f5ef] text-xs uppercase tracking-wider text-black/55"><tr><th className="p-2">Match</th><th className="p-2 text-right">Rating</th><th className="p-2 text-right">Distance</th><th className="p-2 text-right">Avg speed</th><th className="p-2 text-right">Top speed</th><th className="p-2 text-right">Sprints</th></tr></thead>
         <tbody>{[...lines].reverse().map((l) => (
           <tr key={l.matchId ?? `t-${l.playedOn}-${l.opponent}`} className="border-t border-black/10"><td className="p-2">{l.matchId ? <Link href={`/matches/${l.matchId}`} className="underline">{l.playedOn} v {l.opponent}</Link> : <span>{l.playedOn} · {l.opponent} <b className="ml-1 text-xs uppercase tracking-wider text-black/55">Training, club only</b></span>}</td>
-            <td className="p-2 text-right font-bold tabular-nums">{rate(l.rating)}</td><td className="p-2 text-right tabular-nums">{(l.metrics.distanceM / 1000).toFixed(2)} km</td><td className="p-2 text-right tabular-nums">{l.metrics.avgKmh} km/h</td><td className="p-2 text-right tabular-nums">{l.metrics.topKmh} km/h</td><td className="p-2 text-right tabular-nums">{l.metrics.sprints}</td></tr>))}</tbody></table></div>
+            <td className="p-2 text-right font-bold tabular-nums">{l.needsReview ? <span title={l.reviewNote ?? ""} className="text-xs font-semibold text-amber-700">held back: {l.reviewNote}</span> : rate(l.rating)}</td><td className="p-2 text-right tabular-nums">{(l.metrics.distanceM / 1000).toFixed(2)} km</td><td className="p-2 text-right tabular-nums">{l.metrics.avgKmh} km/h</td><td className="p-2 text-right tabular-nums">{l.metrics.topKmh} km/h</td><td className="p-2 text-right tabular-nums">{l.metrics.sprints}</td></tr>))}</tbody></table></div>
     </section>
   );
 }

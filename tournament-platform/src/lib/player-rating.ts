@@ -84,6 +84,29 @@ function z(value: number, peers: number[], bench: readonly [number, number]): { 
   return { z: clamp((value - bench[0]) / bench[1], -2.5, 2.5), basis: "benchmark" };
 }
 
+/** Why these numbers cannot be right, or null. A tracking slip (two people swapped, a jump across the pitch) shows up as a speed or distance no footballer reaches. */
+export function implausible(m: Metrics): string | null {
+  if (m.seconds < MIN_SECONDS) return null;
+  if (m.topKmh > 38) return `a top speed of ${m.topKmh} km/h is faster than any footballer has been timed`;
+  const mpm = m.distanceM / (m.seconds / 60);
+  if (mpm > 190) return `${Math.round(mpm)} metres a minute is more than a player can sustain`;
+  if (m.distanceM > 16000) return `${(m.distanceM / 1000).toFixed(1)} km in one match is beyond a normal match`;
+  return null;
+}
+
+/** Whether a figure's role matches the position of the player it is linked to: a keeper's figure must be linked to a keeper. */
+export function roleMismatch(figureIsKeeper: boolean, position: string | null): string | null {
+  const keeper = isKeeperPos(position);
+  if (figureIsKeeper && !keeper) return `the goalkeeper figure is linked to a ${position ?? "player"}`;
+  if (!figureIsKeeper && keeper) return "an outfield figure is linked to a goalkeeper";
+  return null;
+}
+/** When the ball is lost from view for much of the video, say so beside the rating: ball actions are undercounted. Worth zero points; it is a warning, not a score. */
+function ballNote(seen: number | null): Part | null {
+  if (seen === null || seen >= 0.7) return null;
+  return { key: "quality", label: "Ball tracking", points: 0, evidence: `The ball was seen in ${Math.round(seen * 100)}% of the video, so passes, shots and balls won are undercounted` };
+}
+const isKeeperPos = (position: string | null) => { const p = (position ?? "").toLowerCase(); return p.includes("keeper") || p === "gk"; };
 const isKeeper = (position: string | null) => { const p = (position ?? "").toLowerCase(); return p.includes("keeper") || p === "gk"; };
 
 /**
@@ -91,7 +114,7 @@ const isKeeper = (position: string | null) => { const p = (position ?? "").toLow
  * winning the ball and not giving it away in their own third, and how they use it. Running is left out on purpose,
  * because a keeper who covers little ground is usually doing the job well. It needs the ball to be tracked.
  */
-function rateKeeper(m: Metrics, hasBall: boolean): Rated {
+function rateKeeper(m: Metrics, hasBall: boolean, ballSeen: number | null): Rated {
   if (!hasBall) return { rating: null, reason: "A goalkeeper can only be rated when the ball is tracked in the video.", parts: [], basis: null };
   const parts: Part[] = [], min = m.seconds / 60;
   const add = (key: string, label: string, points: number, evidence: string) => { if (Math.abs(points) >= 0.05) parts.push({ key, label, points: Math.round(points * 100) / 100, evidence }); };
@@ -104,6 +127,7 @@ function rateKeeper(m: Metrics, hasBall: boolean): Rated {
   add("won", "Claiming and intercepting", clamp(m.won * 0.12, 0, 0.5), `${m.won} ball${m.won === 1 ? "" : "s"} won back`);
   add("lost", "Giving the ball away", -clamp(m.lost * 0.08 + m.lostOwnThird * 0.2, 0, 1.0), `${m.lost} lost${m.lostOwnThird ? `, ${m.lostOwnThird} in its own third` : ""}`);
   if (m.passes >= 5) add("distribution", "Distribution", (m.forwardPct !== null && m.forwardPct >= 40 ? 0.15 : 0) + clamp((m.passes / min) * 10 > 3 ? 0.1 : 0, 0, 0.1), `${m.passes} passes${m.forwardPct !== null ? `, ${m.forwardPct}% forward` : ""}`);
+  const q = ballNote(ballSeen); if (q) parts.push(q);
   const total = 6 + parts.reduce((a, p) => a + p.points, 0);
   return { rating: Math.round(clamp(total, 3, 9.9) * 10), reason: null, parts, basis: "benchmark" };
 }
@@ -112,9 +136,9 @@ function rateKeeper(m: Metrics, hasBall: boolean): Rated {
  * A match rating from 3.0 to 9.9 for one player, from the analysis alone. It starts at 6.0 and every part adds or removes
  * points, so the result can always be explained. `peers` are the team's other outfield players in the same match.
  */
-export function rateMatch(m: Metrics, peers: Metrics[], position: string | null, hasBall = true): Rated {
+export function rateMatch(m: Metrics, peers: Metrics[], position: string | null, hasBall = true, ballSeen: number | null = null): Rated {
   if (m.seconds < MIN_SECONDS) return { rating: null, reason: "Seen for under five minutes, which is too little to rate.", parts: [], basis: null };
-  if (isKeeper(position)) return rateKeeper(m, hasBall);
+  if (isKeeper(position)) return rateKeeper(m, hasBall, ballSeen);
   const w = WEIGHT[groupOf(position)], ok = peers.filter((p) => p.seconds >= MIN_SECONDS);
   const min = m.seconds / 60, parts: Part[] = [];
   let basis: "team" | "benchmark" = "benchmark";
@@ -137,6 +161,7 @@ export function rateMatch(m: Metrics, peers: Metrics[], position: string | null,
     add("shots", "Shots", clamp(Math.max(0, m.shots - m.goals) * 0.1, 0, 0.5) * w.attack, `${m.shots} shot${m.shots === 1 ? "" : "s"}`);
     add("chances", "Setting up shots", clamp(m.keyPasses * 0.3, 0, 1.2) * w.attack, `${m.keyPasses} pass${m.keyPasses === 1 ? "" : "es"} that led to a shot`);
   }
+  const q = hasBall ? ballNote(ballSeen) : null; if (q) parts.push(q);
   const total = 6 + parts.reduce((a, p) => a + p.points, 0);
   return { rating: Math.round(clamp(total, 3, 9.9) * 10), reason: null, parts, basis };
 }

@@ -37,7 +37,7 @@ export default async function SquadRatings() {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.playerId} className="border-t border-white/10">
-                    <td className="px-3 py-2"><Link href={`/players/${r.playerId}`} className="font-bold hover:text-[#c9f53b]">{r.shirt ? `${r.shirt} · ` : ""}{r.name}</Link><div className="text-xs text-white/50">{r.position}</div></td>
+                    <td className="px-3 py-2"><Link href={`/players/${r.playerId}`} className="font-bold hover:text-[#c9f53b]">{r.shirt ? `${r.shirt} · ` : ""}{r.name}</Link><div className="text-xs text-white/50">{r.position}</div>{r.needCheck > 0 && <div className="mt-0.5 text-xs font-bold text-amber-300">{r.needCheck} appearance{r.needCheck === 1 ? "" : "s"} held back: numbers look wrong, check who is linked to this player</div>}</td>
                     <td className="px-3 py-2 tabular-nums">{r.matches}</td>
                     <td className="px-3 py-2 font-black tabular-nums text-[#c9f53b]">{rate(r.matchRating)}</td>
                     <td className="px-3 py-2 tabular-nums">{r.sessions}</td>
