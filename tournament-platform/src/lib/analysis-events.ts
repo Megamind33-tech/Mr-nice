@@ -101,5 +101,5 @@ export function detectEvents(doc: AnalysisDoc, from = 0, to = Infinity): GameEve
 export function countEvents(events: readonly GameEvent[], team: number) {
   const mine = events.filter((e) => e.team === team);
   const c = (k: EventKind) => mine.filter((e) => e.kind === k).length;
-  return { shots: c("shot"), goals: c("goal"), corners: c("corner"), throwIns: c("throw_in"), goalKicks: c("goal_kick"), freeKicks: c("free_kick"), penalties: c("penalty") };
+  return { shots: c("shot"), goals: c("goal"), corners: c("corner"), throwIns: c("throw_in"), goalKicks: c("goal_kick"), freeKicks: c("free_kick"), penalties: c("penalty"), kickOffs: c("kick_off") };
 }
