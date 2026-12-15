@@ -41,11 +41,14 @@ export function ConsentBanner({ pixelId }: { pixelId?: string }) {
   }
   if (choice !== "none") return null;
   return (
+    <>
+    <div aria-hidden className="h-52 sm:h-28" />
     <div role="dialog" aria-label="Cookies and campaign tracking" className="fixed inset-x-0 bottom-0 z-50 border-t border-black/15 bg-white p-4 text-sm text-black shadow-lg">
       <div className="mx-auto flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-center">
         <p className="min-w-0 flex-1">May we remember which campaign brought you here and measure sign-ups with Meta? Without a yes, GSN works the same and nothing is shared with Meta.</p>
         <div className="flex gap-2"><button onClick={() => answer("denied")} className="h-11 flex-1 border border-black/30 px-5 font-semibold sm:flex-none">No thanks</button><button onClick={() => answer("granted")} className="h-11 flex-1 bg-[#14160f] px-5 font-semibold text-white sm:flex-none">Allow</button></div>
       </div>
     </div>
+    </>
   );
 }
