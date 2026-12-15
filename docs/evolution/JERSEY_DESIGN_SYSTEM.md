@@ -44,3 +44,7 @@ Studio code: this repository's own, descended from the FashionCraft viewer (MIT,
 - From an order, the studio menu has **Send print files to this order**: it builds the squad pack ZIP in the browser and `PUT`s it to `/api/kit/<order>/pack.zip` (club owner or admin, same-origin, ZIP only, up to 600 MB, allowed until the order is ready; a new upload replaces the old file). The file goes to the app's file storage (disk, or S3-compatible when `S3_BUCKET` is set); `zip` was added to the allowed storage key types and `/media` never serves it.
 - The printer downloads it with `GET /api/kit/<order>/pack.zip?t=<printer link>` (not for draft orders), shown on the order sheet for both sides.
 - Limit: a reverse proxy in front of the app may cap upload size; raise it to at least 600 MB for this route. Panels are large PNGs, so export a few sizes at a time for big squads.
+
+## Run on the app (stage 3 check)
+
+`tests/e2e/jersey-order.mjs` runs the whole journey on a started app: a club saves a design in the studio, it shows on the Jerseys page, an order loads its squad, the club sends print files, and the printer downloads a 2.2 MB ZIP with their link (and is refused without it). Running it found a real bug, now fixed: the studio's defaults (kit, cloth, UI mode) were only set on an internal copy of the URL, so opened from the app with no parameters it loaded no garment and the pack held no panels. The defaults are now written to the URL, and both e2e scripts assert that the garment has its panels and the ZIP contains them.

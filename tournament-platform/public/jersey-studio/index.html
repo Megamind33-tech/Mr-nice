@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><link rel="stylesheet" href="fonts.css"><title>Jersey Studio</title><body style="margin:0;background:#cfd2d6"><script type="module">
 import * as T from './three.module.js'; import {OBJLoader} from './OBJLoader.js'; import {RoomEnvironment} from './RoomEnvironment.js'; import {mergeVertices} from './BufferGeometryUtils.js';
-const Q=new URLSearchParams(location.search);for(const [k,v] of [['ui','1'],['kind','all'],['kit','gsn'],['noinflate','1'],['cuff','trim'],['cloth','kits/kit-tucked.obj']])if(!Q.get(k))Q.set(k,v);if(/untucked/.test(Q.get('cloth')))Q.set('cord','0');
+const Q=new URLSearchParams(location.search);for(const [k,v] of [['ui','1'],['kind','all'],['kit','gsn'],['noinflate','1'],['cuff','trim'],['cloth','kits/kit-tucked.obj']])if(!Q.get(k))Q.set(k,v);if(/untucked/.test(Q.get('cloth')))Q.set('cord','0');history.replaceState(null,'','?'+Q.toString());
 // One kit palette for jersey, shorts and socks: ?kit=<preset> or ?primary=&trim=&stripe=&panel=
 const KITS={gsn:{primary:'#b3202a',trim:'#1a1a1f',accent:'#f4f1e8',panel:'#8f1820',bottom:'#b3202a',sock:'#b3202a'},argentina:{primary:'#75aadb',trim:'#111114',accent:'#ffffff',panel:'#5d93c7',bottom:'#1a1a1f',sock:'#ffffff'},forest:{primary:'#1f6f43',trim:'#f1c40f',accent:'#ffffff',panel:'#175733',bottom:'#175733',sock:'#1f6f43'},navy:{primary:'#14284b',trim:'#e8c34a',accent:'#ffffff',panel:'#0f1f3a',bottom:'#0f1f3a',sock:'#14284b'}};
 const K0=KITS[Q.get('kit')]||KITS.gsn;
@@ -708,7 +708,7 @@ const saveJson=()=>{const o={KIT:{...KIT},DS:{...DS,sel:-1},images:Object.fromEn
 document.getElementById('b-undo').onclick=doUndo;document.getElementById('b-redo').onclick=doRedo;document.getElementById('b-print').onclick=printFiles;
 document.getElementById('b-exp').onclick=e=>{e.stopPropagation();menu.style.display=menu.style.display==='block'?'none':'block'};addEventListener('click',()=>menu.style.display='none');
 document.getElementById('m-squad').onclick=()=>squadPack();{const ms=document.getElementById('m-send');if(ms)ms.onclick=()=>squadPack(true)}document.getElementById('m-mock').onclick=mockup;document.getElementById('m-json').onclick=saveJson;
-window.__studio={apply,pick,doUndo,doRedo,full,fast,partOf,state:()=>JSON.parse(snapState()),setView:(a,e2,d2)=>{az=a;if(e2!=null)el=e2;if(d2)dist=d2;dirty=1;place();r.render(s,cam0)}};
+window.__studio={panels:()=>panelNames(),apply,pick,doUndo,doRedo,full,fast,partOf,state:()=>JSON.parse(snapState()),setView:(a,e2,d2)=>{az=a;if(e2!=null)el=e2;if(d2)dist=d2;dirty=1;place();r.render(s,cam0)}};
 
 /* ---- Save to the club account (only when opened from GSN: gsn=1) ---- */
 const GSN=Q.get('gsn')==='1',ORDER=Q.get('order'),CLOTH=/untucked/.test(Q.get('cloth')||'')?'untucked':'tucked';let DESIGN=Q.get('design'),DNAME='';

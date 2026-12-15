@@ -22,6 +22,7 @@ await p.goto(`${B}/index.html?fresh=1`); await p.waitForFunction("window.ready",
 check("kit loads with the studio UI", (await p.locator("#gs-rail button").count()) >= 7);
 await p.waitForFunction("window.__studio", null, { timeout: 20000 });
 await p.evaluate(() => document.querySelector("#gs-body .gs-tile[aria-label^='Hoops']").click()); await p.waitForTimeout(3000);
+check("the garment loads with its panels (no URL parameters needed)", await p.evaluate(() => window.__studio.panels().length >= 12));
 check("a one-click style applies", await p.evaluate(() => window.__studio.state().DS.layers.body.length === 1));
 await p.click("#gs-rail button:nth-child(4)"); await p.waitForTimeout(500);
 check("photo prints are listed", (await p.locator("#gs-body .gs-tile").count()) >= 7);
@@ -33,7 +34,7 @@ await p.evaluate(() => window.__studio.setView(Math.PI, 0.06, 3.5)); await p.cli
 await p.click("#gs-rail button:nth-child(7)");
 const [d] = await Promise.all([p.waitForEvent("download", { timeout: 600000 }), p.click("#sq-exp")]);
 const buf = fs.readFileSync(await d.path());
-check("squad pack is a ZIP with each player's folder", buf.slice(0, 2).toString() === "PK" && buf.includes("09_MWANSA") && buf.includes("10_BANDA") && buf.includes("manifest.csv"));
+check("squad pack is a ZIP with each player's folder", buf.slice(0, 2).toString() === "PK" && buf.includes("09_MWANSA") && buf.includes("10_BANDA") && buf.includes("manifest.csv") && buf.includes("shared/front_6000ppm.png") && buf.includes("09_MWANSA/back_6000ppm.png"));
 // Save to the club: the studio opened from GSN loads its design and the order's squad, and saves a design the server accepts.
 {
   const { cleanJersey } = await import("../../src/lib/kit/jersey.ts");
