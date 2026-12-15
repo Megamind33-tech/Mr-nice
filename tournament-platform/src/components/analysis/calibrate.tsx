@@ -32,9 +32,13 @@ export function Calibrate({ jobId, getVideo, fps, size, initial, onClose }: { jo
 
   const [keys, setKeys] = useState<Key[]>(initial);
   const [cur, setCur] = useState<Key | null>(() => (snap ? initial.find((k) => k.frame === snap.frame) ?? { frame: snap.frame, points: [] } : null));
-  const [pick, setPick] = useState<number>(EASY_POINTS[0]);
+  const [skipped, setSkipped] = useState<number[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const placed = new Set((cur?.points ?? []).map((p) => p.v));
+  const target = EASY_POINTS.find((v) => !placed.has(v) && !skipped.includes(v)) ?? null;
+  const pick = target ?? 0;
+  const count = cur?.points.length ?? 0;
 
   useEffect(() => {
     const c = frameRef.current;
@@ -46,7 +50,6 @@ export function Calibrate({ jobId, getVideo, fps, size, initial, onClose }: { jo
     for (const p of cur?.points ?? []) {
       g.fillStyle = "#c9f53b"; g.strokeStyle = "#000"; g.lineWidth = r / 4;
       g.beginPath(); g.arc(p.x, p.y, r, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.fillStyle = "#000"; g.font = `bold ${r * 2}px sans-serif`; g.fillText(String(p.v), p.x + r * 1.3, p.y - r * 0.6);
     }
   }, [still, cur]);
 
@@ -66,31 +69,17 @@ export function Calibrate({ jobId, getVideo, fps, size, initial, onClose }: { jo
     }
   }, [pick, cur]);
 
-  function onDiagram(e: React.MouseEvent<HTMLCanvasElement>) {
-    const c = e.currentTarget, rect = c.getBoundingClientRect(), m = 14;
-    const px = ((e.clientX - rect.left) / rect.width) * c.width, py = ((e.clientY - rect.top) / rect.height) * c.height;
-    let best = 14 * 14, hit = 0;
-    for (const p of PITCH_POINTS) {
-      const d = (m + (p.x / 120) * (c.width - 2 * m) - px) ** 2 + (m + (p.y / 70) * (c.height - 2 * m) - py) ** 2;
-      if (d < best) { best = d; hit = p.v; }
-    }
-    if (hit) setPick(hit);
-  }
-
   function onFrame(e: React.MouseEvent<HTMLCanvasElement>) {
-    if (!cur) return;
+    if (!cur || target === null) return;
     const c = e.currentTarget, rect = c.getBoundingClientRect();
     const x = Math.round(((e.clientX - rect.left) / rect.width) * c.width), y = Math.round(((e.clientY - rect.top) / rect.height) * c.height);
-    const points = [...cur.points.filter((p) => p.v !== pick), { v: pick, x, y }];
-    setCur({ ...cur, points });
-    const next = EASY_POINTS.find((v) => !points.some((p) => p.v === v));
-    if (next) setPick(next);
+    setCur({ ...cur, points: [...cur.points.filter((p) => p.v !== target), { v: target, x, y }] });
   }
 
   function commit(): Key[] | null {
     if (!cur) return keys;
     if (cur.points.length === 0) return keys;
-    if (cur.points.length < 4) { setError("Mark at least 4 points on this frame, or clear it."); return null; }
+    if (cur.points.length < 4) { setError("Please tap at least 4 spots first. Skip any you cannot see."); return null; }
     const next = [...keys.filter((k) => k.frame !== cur.frame), cur].sort((a, b) => a.frame - b.frame);
     setKeys(next);
     return next;
@@ -109,32 +98,45 @@ export function Calibrate({ jobId, getVideo, fps, size, initial, onClose }: { jo
     onClose();
   }
 
+  const enough = count >= 4;
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/85 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-label="Mark the pitch">
+    <div className="fixed inset-0 z-50 flex flex-col bg-black/85 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-label="Show the pitch">
       <div className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col gap-3 rounded-2xl bg-[#0b0e13] p-5 text-white ring-1 ring-white/10">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-[family-name:var(--font-display)] text-3xl font-bold uppercase tracking-wide">Mark the pitch</h2>
-            <p className="text-sm text-white/60">1. Pick a landmark on the diagram. 2. Click where it is in the video frame. Four or more points. Use lines and corners you can see clearly.</p>
+            <h2 className="font-[family-name:var(--font-display)] text-3xl font-bold uppercase tracking-wide">Show us the pitch</h2>
+            <p className="text-sm text-white/60">We will point to a spot on the pitch diagram. Tap the same spot on the video. Skip any you cannot see. You only need 4.</p>
           </div>
           <button type="button" onClick={onClose} className={ghost}>Close</button>
         </div>
-        <div className="grid min-h-0 flex-1 gap-4 overflow-auto lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid min-h-0 flex-1 gap-4 overflow-auto lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0">
-            <canvas ref={frameRef} onClick={onFrame} className="w-full cursor-crosshair rounded-xl bg-black ring-1 ring-white/10" aria-label="Video frame. Click to place the selected landmark." />
-            <p className="mt-1.5 text-xs text-white/45">Frame {cur?.frame ?? 0} ({((cur?.frame ?? 0) / fps).toFixed(1)} s). Pause the video on a clear shot, then reopen this panel to mark a different moment.</p>
+            <canvas ref={frameRef} onClick={onFrame} className="w-full cursor-crosshair rounded-xl bg-black ring-1 ring-white/10" aria-label="Video frame. Tap where the highlighted spot is." />
+            <p className="mt-1.5 text-xs text-white/45">This is the video paused at {((cur?.frame ?? 0) / fps).toFixed(1)} s. If the pitch lines are hard to see here, close this, pause the video on a clearer moment and open it again.</p>
           </div>
           <div className="space-y-3">
-            <canvas ref={diagRef} width={600} height={360} onClick={onDiagram} className="w-full cursor-pointer rounded-xl ring-1 ring-white/10" aria-label="Pitch diagram. Click a numbered point to select it." />
-            <p className="text-sm text-white/85"><b className="text-[#c9f53b]">Selected:</b> {pick}. {PITCH_POINTS[pick - 1].label}</p>
-            <p className="text-xs text-white/45">White dots are easy to see. Blue dots are placed on this frame. {cur?.points.length ?? 0} placed.</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className={ghost} onClick={() => cur && setCur({ ...cur, points: [] })}>Clear this frame</button>
-              <button type="button" className={ghost} onClick={() => cur && setCur({ ...cur, points: cur.points.slice(0, -1) })}>Undo last</button>
+            <div className="rounded-xl border border-[#c9f53b]/30 bg-[#c9f53b]/[.08] p-3.5">
+              {target !== null ? (<>
+                <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-[#c9f53b]">Next spot</p>
+                <p className="mt-0.5 text-lg font-bold leading-tight">{PITCH_POINTS[target - 1].label}</p>
+                <p className="mt-1 text-[13px] text-white/65">It is the glowing green dot on the diagram below. Tap that spot on the video.</p>
+              </>) : (<>
+                <p className="text-lg font-bold">{enough ? "That is enough. Well done." : "No spots left to try."}</p>
+                <p className="mt-1 text-[13px] text-white/65">{enough ? "Press the green button to finish." : "Use Start again to try more spots."}</p>
+              </>)}
             </div>
-            {keys.length > 0 && <p className="text-xs text-white/50">Saved frames: {keys.map((k) => `${(k.frame / fps).toFixed(0)}s (${k.points.length} pts)`).join(", ")}</p>}
+            <canvas ref={diagRef} width={600} height={360} className="w-full rounded-xl ring-1 ring-white/10" aria-label="Pitch diagram. The highlighted dot is the spot to tap." />
+            <div className="flex items-center gap-2" aria-label={`${count} of 4 spots placed`}>
+              {[0, 1, 2, 3].map((i) => <span key={i} className={`h-2 flex-1 rounded-full ${i < count ? "bg-[#c9f53b]" : "bg-white/15"}`} />)}
+              <span className="text-xs font-semibold text-white/60">{Math.min(count, 4)}/4{count > 4 ? ` (+${count - 4})` : ""}</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {target !== null && <button type="button" className={ghost} onClick={() => setSkipped((x) => [...x, target])}>I cannot see this one</button>}
+              <button type="button" className={ghost} onClick={() => cur && setCur({ ...cur, points: cur.points.slice(0, -1) })} disabled={count === 0}>Undo</button>
+              <button type="button" className={ghost} onClick={() => { if (cur) setCur({ ...cur, points: [] }); setSkipped([]); }}>Start again</button>
+            </div>
             {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
-            <button type="button" onClick={save} disabled={busy} className={`${lime} w-full`}>{busy ? "Saving…" : "Save and measure"}</button>
+            <button type="button" onClick={save} disabled={busy || !enough} className={`${lime} w-full`}>{busy ? "Saving…" : enough ? "Done, measure the match" : `Tap ${4 - count} more spot${4 - count === 1 ? "" : "s"}`}</button>
           </div>
         </div>
       </div>

@@ -75,7 +75,7 @@ if (!ANALYSIS_PY || !ANALYSIS_WEIGHTS || !ANALYSIS_CLIP) {
       const box = await frame.boundingBox();
       for (const [fx, fy] of [[0.08, 0.35], [0.1, 0.9], [0.9, 0.35], [0.88, 0.9], [0.5, 0.6]]) await frame.click({ position: { x: box.width * fx, y: box.height * fy } });
       await shot(page, "analysis-calibrate");
-      await page.getByRole("button", { name: "Save and measure" }).click();
+      await page.getByRole("button", { name: "Done, measure the match" }).click();
       check("job reaches ready", await waitFor(/^Ready$|Pitch radar/, 120000) || (await page.getByLabel("Pitch radar").isVisible().catch(() => false)), log.split("\n").slice(-3).join(" | "));
     });
     await step("lenses unlock and draw on the radar", async () => {
