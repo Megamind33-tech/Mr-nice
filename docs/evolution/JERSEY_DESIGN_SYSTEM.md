@@ -65,3 +65,11 @@ A **Mockup** tab in Jersey Studio renders the club's own design as a product pic
 - **Export:** 1600 x 2000 PNG per shot, or all six.
 - **Limits:** the shirt keeps the mannequin's fitted shape, so a hung shirt is slimmer at the waist than a real one. Fabric textures for mesh, jacquard and satin sheen are not yet separate fabrics. No AI photo pass: it can warp crests and lettering.
 - **Not yet built:** other garments (tee, hoodie, bomber, zip-polo) are a later stage.
+
+## Stage 6: flat shirt model
+
+The studio now opens on a **flat-laid shirt** (Shirt view) instead of a mannequin-shaped one. Full kit and On mannequin load the simulated kits as before, so the view switch reloads the model and keeps the design.
+
+- **Build:** `flat-untucked[-crew][-long].obj` are made from the simulated kits. The front and back panels are laid out flat in pattern space, with a slight puff; the sleeves are rotated out, widened, flattened and sewn to the armhole. Shorts and socks load from one shared `flat-lower.obj` and are hidden in Shirt view, so print files still cover the whole kit.
+- **Collar:** a flat rib collar follows the front and back necklines.
+- **Preview only:** the waist is straightened so the shirt reads boxy. The printed pattern is still the fitted one from the simulation, and a garment cut from it would be fitted. A boxy pattern needs its own re-simulation and is not built yet.

@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><link rel="stylesheet" href="fonts.css"><title>Jersey Studio</title><body style="margin:0;background:#cfd2d6"><script type="module">
 import * as T from './three.module.js'; import {OBJLoader} from './OBJLoader.js'; import {RoomEnvironment} from './RoomEnvironment.js'; import {mergeVertices} from './BufferGeometryUtils.js';
-const Q=new URLSearchParams(location.search);for(const [k,v] of [['ui','1'],['kind','all'],['kit','gsn'],['noinflate','1'],['cuff','trim'],['cloth','kits/kit-untucked.obj']])if(!Q.get(k))Q.set(k,v);if(/untucked/.test(Q.get('cloth')))Q.set('cord','0');else Q.delete('cord');history.replaceState(null,'','?'+Q.toString());
+const Q=new URLSearchParams(location.search);for(const [k,v] of [['ui','1'],['kind','all'],['kit','gsn'],['noinflate','1'],['cuff','trim'],['cloth','kits/flat-untucked.obj']])if(!Q.get(k))Q.set(k,v);if(/untucked/.test(Q.get('cloth')))Q.set('cord','0');else Q.delete('cord');history.replaceState(null,'','?'+Q.toString());
 // One kit palette for jersey, shorts and socks: ?kit=<preset> or ?primary=&trim=&stripe=&panel=
 const KITS={gsn:{primary:'#9b1b28',trim:'#16161a',accent:'#f4f1e8',panel:'#7a1420',bottom:'#9b1b28',sock:'#9b1b28'},argentina:{primary:'#75aadb',trim:'#111114',accent:'#ffffff',panel:'#5d93c7',bottom:'#1a1a1f',sock:'#ffffff'},forest:{primary:'#1f6f43',trim:'#f1c40f',accent:'#ffffff',panel:'#175733',bottom:'#175733',sock:'#1f6f43'},navy:{primary:'#14284b',trim:'#e8c34a',accent:'#ffffff',panel:'#0f1f3a',bottom:'#0f1f3a',sock:'#14284b'}};
 const K0=KITS[Q.get('kit')]||KITS.gsn;
@@ -224,6 +224,7 @@ function design(side,geo){const FULLNAME=side;let KIND=new URLSearchParams(locat
  if(side==='back'||(KIND!=='shorts'&&KIND!=='socks'&&side.startsWith('back-'))){t.repeat.set(-1/W,1/H);t.offset.set(u1/W,-v0/H)}else{t.repeat.set(1/W,1/H);t.offset.set(-u0/W,-v0/H)}
  return t}
 const g=L.parse(await (await fetch(F)).text());
+if(/flat-/.test(F)){const lo=L.parse(await (await fetch('kits/flat-lower.obj')).text());[...lo.children].forEach(c=>g.add(c))}
 function orientOutward(o){const geo=o.geometry;geo.computeVertexNormals();const P=geo.attributes.position,N=geo.attributes.normal;let d=0,sx=0,sz=0;for(let i=0;i<P.count;i++){sx+=P.getX(i);sz+=P.getZ(i)}sx/=P.count;sz/=P.count;
  for(let i=0;i<P.count;i++){d+=N.getX(i)*(P.getX(i)-sx)+N.getZ(i)*(P.getZ(i)-sz)}
  if(d<0){const ix=geo.index;for(let i=0;i<ix.count;i+=3){const a=ix.getX(i+1);ix.setX(i+1,ix.getX(i+2));ix.setX(i+2,a)}ix.needsUpdate=true;geo.computeVertexNormals()}}
@@ -242,7 +243,7 @@ function addShell(o,tk,frontMat){const geo=o.geometry,P=geo.attributes.position,
   wp.push(...A,...B,...B2,...A,...B2,...A2);const ua=[UV.getX(a),UV.getY(a)],ub=[UV.getX(b),UV.getY(b)];wu.push(...ua,...ub,...ub,...ua,...ub,...ua)}
  if(wp.length){const wg=new T.BufferGeometry();wg.setAttribute('position',new T.Float32BufferAttribute(wp,3));wg.setAttribute('uv',new T.Float32BufferAttribute(wu,2));wg.computeVertexNormals();
   const wm=frontMat.clone();wm.color=new T.Color(0xcfc6c6);wm.normalScale=new T.Vector2(0,0);wm.side=T.DoubleSide;const walls=new T.Mesh(wg,wm);walls.castShadow=true;o.add(walls)}}
-window.HAS_STRIPS=g.children.some(c=>/-side-/.test(c.name));
+window.HAS_STRIPS=g.children.some(c=>/-side-/.test(c.name))||/flat-/.test(F);
 {let a=1e9,b=-1e9;g.children.forEach(m=>{if(m.name==='front'||m.name==='back'||/-side-/.test(m.name)){const uvv=m.geometry.attributes.uv;for(let i=0;i<uvv.count;i++){a=Math.min(a,uvv.getX(i));b=Math.max(b,uvv.getX(i))}}});window.TORSO=[a,b]}
 window.ALL=new URLSearchParams(location.search).get('kind')==='all';
 {const tk=new URLSearchParams(location.search).get('tuck');if(window.ALL&&tk){const thr=parseFloat(tk)>0.5?parseFloat(tk):1.07; // tucked: drop jersey faces below the shorts waistband
@@ -386,7 +387,30 @@ function buildCollar(g, style){
   m.add(stitch(0.0300,0.0042));
   m.castShadow=m.receiveShadow=true;return m}
 
-const col=buildCollar(g,new URLSearchParams(location.search).get('collar')||'rib');if(col)s.add(col);
+// Flat-laid shirt: the neckline is two flat curves, so the rib collar is two bands that follow them.
+const FLAT=/flat-/.test(F);
+function buildFlatCollar(g){const fr=g.children.find(o=>o.name==='front'),bk=g.children.find(o=>o.name==='back');if(!fr||!bk)return null;
+ const cvs=document.createElement('canvas');cvs.width=256;cvs.height=64;const paint=()=>{const x=cvs.getContext('2d');x.fillStyle=KIT.trim;x.fillRect(0,0,256,64);for(let i=0;i<256;i+=6){x.fillStyle='rgba(0,0,0,.30)';x.fillRect(i,0,2.2,64);x.fillStyle='rgba(255,255,255,.09)';x.fillRect(i+3,0,1.6,64)}};paint();
+ const tex=new T.CanvasTexture(cvs);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;
+ const mat=new T.MeshPhysicalMaterial({map:tex,roughness:.9,sheen:.6,sheenColor:new T.Color(0x442222),side:T.DoubleSide});
+ window.__recolorCollar=()=>{paint();tex.needsUpdate=true};
+ const grp=new T.Group();g.updateMatrixWorld(true);const rc=new T.Raycaster();let ymax=-9;
+ g.children.forEach(o=>{if(o.name==='front'||o.name==='back'){const P=o.geometry.attributes.position;for(let i=0;i<P.count;i++)ymax=Math.max(ymax,P.getY(i))}});
+ for(const [o,sg] of [[fr,1],[bk,-1]]){const P=o.geometry.attributes.position,I=o.geometry.index,cnt=new Map();
+  const ae=(a,b)=>{const k=a<b?a+'_'+b:b+'_'+a;cnt.set(k,(cnt.get(k)||0)+1)};for(let i=0;i<I.count;i+=3){ae(I.getX(i),I.getX(i+1));ae(I.getX(i+1),I.getX(i+2));ae(I.getX(i+2),I.getX(i))}
+  const seen=new Set(),pts=[];for(const [k,c] of cnt){if(c!==1)continue;for(const v of k.split('_').map(Number)){if(seen.has(v))continue;seen.add(v);const x=P.getX(v),y=P.getY(v);if(y>ymax-.14&&Math.abs(x)<.125)pts.push({x,y,z:P.getZ(v)})}}
+  if(pts.length<6)continue;pts.sort((a,b)=>a.x-b.x);
+  const n=pts.length,sy=pts.map((p,i)=>{let a=0,c=0;for(let d=-2;d<=2;d++){const q=pts[i+d];if(q){a+=q.y;c++}}return a/c});
+  const rows=[],W=.034;let len=0;const pos=[],uv=[],idx=[];
+  for(let i=0;i<n;i++){const a=pts[Math.max(0,i-3)],b=pts[Math.min(n-1,i+3)];let tx=b.x-a.x,ty=sy[Math.min(n-1,i+3)]-sy[Math.max(0,i-3)];const l=Math.hypot(tx,ty)||1;tx/=l;ty/=l;let nx=ty,ny=-tx;if(ny>0){nx=-nx;ny=-ny}
+   const px=pts[i].x,py=sy[i];if(i)len+=Math.hypot(px-pts[i-1].x,py-sy[i-1]);
+   const ix=px+nx*W,iy=py+ny*W;rc.set(new T.Vector3(ix,iy,sg*1.2),new T.Vector3(0,0,-sg));const h=rc.intersectObject(o,false)[0];const zi=h?h.point.z:pts[i].z;
+   const off=sg*.0045;pos.push(px,py+.002,pts[i].z+off,ix,iy,zi+off);uv.push(len*60,0,len*60,1)}
+  for(let i=0;i<n-1;i++){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
+  const m=new T.Mesh(geo,mat);m.castShadow=m.receiveShadow=true;grp.add(m)}
+ return grp.children.length?grp:null}
+const col=FLAT?buildFlatCollar(g):buildCollar(g,new URLSearchParams(location.search).get('collar')||'rib');if(col)s.add(col);
 g.traverse(o=>{if(o.isMesh&&o.userData.shell&&!(o.name==='collar-front'||o.name==='collar-back')){o.userData.shell=false;addShell(o,0.0016,o.material)}});
 const b=new T.Box3().setFromObject(g);const c=b.getCenter(new T.Vector3());
 window.neck=(az,dist,ty)=>{const cam=new T.PerspectiveCamera(30,1200/760,.01,50);cam.position.set(c.x+Math.sin(az)*dist,ty+.08,c.z+Math.cos(az)*dist);cam.lookAt(c.x,ty,c.z);r.render(s,cam)};window.shot=(az,dist=2.0,h=0)=>{const cam=new T.PerspectiveCamera(26,1200/760,.05,50);cam.position.set(c.x+Math.sin(az)*dist,c.y+h,c.z+Math.cos(az)*dist);cam.lookAt(c.x,c.y,c.z);r.render(s,cam)};
@@ -473,7 +497,7 @@ const cam0=new T.PerspectiveCamera(30,1,.05,50);let az=0,el=.06,dist=3.5,ty=.9;c
 const place=()=>{cam0.position.set(tx+Math.sin(az)*Math.cos(el)*dist,ty+Math.sin(el)*dist,tz+Math.cos(az)*Math.cos(el)*dist);cam0.lookAt(tx,ty,tz)};
 const resize=()=>{const w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight;if(!w||!h)return;r.setPixelRatio(Math.min(2,devicePixelRatio||1));r.setSize(w,h,false);cam0.aspect=w/h;cam0.updateProjectionMatrix();dirty=1};
 addEventListener('resize',resize);
-const MK={scene:'studio',shot:'front',ghost:false,form:false,view:'shirt',hanger:false,fin:'matte'};
+const MK={scene:'studio',shot:'front',ghost:false,form:false,view:FLAT?'shirt':'kit',hanger:false,fin:'matte'};
 let bgm='dark';const setBg=m=>{bgm=m;MK.scene='plain';g0.visible=!MK.ghost;s.background=new T.Color(m==='dark'?0x45484e:0xcfd2d6);g0.material.color.set(m==='dark'?0x3e4046:0xcfd2d6);dirty=1;vh()};
 (function loop(){if(dirty){place();r.render(s,cam0);dirty=0}requestAnimationFrame(loop)})();
 // ---- state, undo / redo ----
@@ -485,7 +509,7 @@ const initial=snapState();
 const syncFoot=()=>{if(window.__foot)window.__foot.color=new T.Color(KIT.sock).multiplyScalar(.82)};
 const btns=()=>{document.getElementById('b-undo').disabled=!undo.length;document.getElementById('b-redo').disabled=!redo.length};
 let rt=0;
-function doRedesign(){g.traverse(o=>{if(o.isMesh&&o.userData.dn){const old=o.material.map,t=design(o.userData.dn,o.geometry);o.traverse(m=>{if(m.isMesh&&m.material&&m.material.map===old)m.material.map=t});if(old)old.dispose()}});dirty=1}
+function doRedesign(){if(window.__recolorCollar)window.__recolorCollar();g.traverse(o=>{if(o.isMesh&&o.userData.dn){const old=o.material.map,t=design(o.userData.dn,o.geometry);o.traverse(m=>{if(m.isMesh&&m.material&&m.material.map===old)m.material.map=t});if(old)old.dispose()}});dirty=1}
 function fast(){window.PPMX=1100;window.SHOWSEL=true;doRedesign();clearTimeout(rt);rt=setTimeout(full,450)}
 function full(){window.PPMX=3000;window.SHOWSEL=true;doRedesign();refreshTiles();inspector();btns();info();persist()}
 const SKEY='gsn-kit-design';
@@ -656,7 +680,7 @@ function inspector(){window.__itab=itab;const tb=document.getElementById('gs-ita
  if(itab==='Part'){const ls=DS.layers[selPart]||[];
   bd.innerHTML=`<div class="chips" id="p-chips"></div><div class="hint">Click the jersey, shorts or socks to choose a part, then change it here or drop tiles on it.</div>
   <div class="r"><span>Base colour</span><input type="color" id="p-col"></div><div class="gs-h">Layers (top first)</div><div id="p-ls"></div>${ls.length?'':'<div class="hint">Plain. Drop a pattern or print on the part to add a layer.</div>'}`;
-  const ch=q('p-chips');Object.entries(PN).forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',k===selPart);b.onclick=()=>{selPart=k;inspector()};ch.append(b)});
+  const ch=q('p-chips');Object.entries(PN).forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',k===selPart);b.onclick=()=>{if(FLAT&&(k==='shorts'||k==='socks')){selPart=k;setView3('kit');return}selPart=k;inspector()};ch.append(b)});
   q('p-col').value=hex6(baseOf(selPart));q('p-col').onchange=e=>{snap();setBase(selPart,e.target.value);full()};
   const box=q('p-ls');ls.map((l,i)=>[l,i]).reverse().forEach(([l,i])=>{const c=document.createElement('div');c.style.cssText='border:1px solid var(--line);border-radius:var(--r);padding:8px;margin:0 0 8px;background:var(--sunk)';
    const nm=l.kind==='print'?(PRINTS[l.id]||{name:l.id}).name:PATNAME[l.id]||l.id;c.innerHTML=`<div class="r" style="margin:0 0 6px"><b style="flex:1">${nm}</b><button class="gs-btn gs-ib" data-a="hide" aria-label="${l.hide?'Show':'Hide'} layer" title="${l.hide?'Show':'Hide'}">${l.hide?'◌':'●'}</button><button class="gs-btn gs-ib" data-a="up" aria-label="Move layer up" title="Up">↑</button><button class="gs-btn gs-ib" data-a="dn" aria-label="Move layer down" title="Down">↓</button><button class="gs-btn gs-ib" data-a="del" aria-label="Delete layer" title="Delete">✕</button></div>
@@ -739,10 +763,10 @@ function hungShape(on){const ms=[];g.traverse(o=>{if(o.isMesh&&o.userData.dn&&pa
    P.setXYZ(i,x,y,z)}
   P.needsUpdate=true;m.geometry.computeVertexNormals();m.geometry.computeBoundingSphere();m.geometry.computeBoundingBox()}
  dirty=1}
-function applyVis(){const on=MK.ghost;hungShape(on&&!MK.hanger?true:on);body.visible=MK.form&&!on;if(window.__footMesh)window.__footMesh.visible=MK.form&&!on;g.children.forEach(m=>{const dn=m.userData.dn;m.visible=dn?(!on||!/^(shorts|socks):/.test(dn)):!on});syncGround();dirty=1}
+function applyVis(){const on=MK.ghost;if(!FLAT)hungShape(on);body.visible=MK.form&&!on;if(window.__footMesh)window.__footMesh.visible=MK.form&&!on;g.children.forEach(m=>{const dn=m.userData.dn;m.visible=dn?(!on||!/^(shorts|socks):/.test(dn)):!on});syncGround();dirty=1}
 function setGhost(on){MK.ghost=on;applyVis()}
 function setForm(on){MK.form=on;applyVis();vh()}
-function setView3(v){MK.view=v;MK.ghost=v==='shirt';MK.form=v==='mannequin';applyScene();applyVis();goShot(MK.shot);vh()}
+function setView3(v,nav=true){if(nav&&((v==='shirt')!==(MK.view==='shirt'))){MK.view=v;goKit(CLOTH==='untucked'&&FLAT?'tucked':CLOTH,NECK,SLV);return}MK.view=v;MK.ghost=v==='shirt';MK.form=v==='mannequin';applyScene();applyVis();goShot(MK.shot);vh()}
 let hang=null;
 function setHanger(on){MK.hanger=on;if(hang){s.remove(hang);hang=null}if(on){const {b}=bounds(),ct=b.getCenter(new T.Vector3()),grp=new T.Group();
   const metal=new T.MeshStandardMaterial({color:0xcfd3d8,metalness:1,roughness:.22}),wood=new T.MeshStandardMaterial({color:0x17171a,roughness:.45});
@@ -814,8 +838,8 @@ window.__studio={panels:()=>panelNames(),apply,pick,doUndo,doRedo,full,fast,part
 
 /* ---- Save to the club account (only when opened from GSN: gsn=1) ---- */
 const GSN=Q.get('gsn')==='1',ORDER=Q.get('order'),CLOTH=/untucked/.test(Q.get('cloth')||'')?'untucked':'tucked',NECK=/-crew/.test(Q.get('cloth')||'')?'crew':'v',SLV=/-long/.test(Q.get('cloth')||'')?'long':'short';
-const kitPath=(t,n,s)=>'kits/kit-'+t+(n==='crew'?'-crew':'')+(s==='long'?'-long':'')+'.obj';
-function goKit(t,n,s){persist();const u=new URL(location.href);u.searchParams.set('cloth',kitPath(t,n,s));if(t==='untucked')u.searchParams.set('cord','0');else u.searchParams.delete('cord');u.searchParams.delete('fresh');u.searchParams.set('keep','1');location.href=u.toString()}let DESIGN=Q.get('design'),DNAME='';
+const kitPath=(t,n,s)=>(MK.view==='shirt'?'kits/flat-untucked':'kits/kit-'+t)+(n==='crew'?'-crew':'')+(s==='long'?'-long':'')+'.obj';
+function goKit(t,n,s){persist();const u=new URL(location.href);u.searchParams.set('cloth',kitPath(t,n,s));if(t==='untucked')u.searchParams.set('cord','0');else u.searchParams.delete('cord');u.searchParams.delete('fresh');u.searchParams.set('keep','1');u.searchParams.set('view',MK.view);location.href=u.toString()}let DESIGN=Q.get('design'),DNAME='';
 function docOut(){return{v:1,cloth:CLOTH,neck:NECK,sleeves:SLV,whole:WHOLE,KIT:{...KIT},DS:{layers:DS.layers,decals:DS.decals,sleeve:DS.sleeve,hideCrest:DS.hideCrest,hideNum:DS.hideNum,c2:DS.c2,guides:false,size:DS.size},images:Object.fromEntries(Object.entries(IMGS).filter(([k])=>!k.startsWith('pp_')).map(([k,im])=>[k,im.src]))}}
 function applyDoc(o){Object.assign(KIT,o.KIT);Object.assign(DS,o.DS,{sel:-1});if(o.whole!=null)WHOLE=o.whole;for(const [k,src] of Object.entries(o.images||{})){const im=new Image();im.onload=()=>{doRedesign();draw()};im.src=src;IMGS[k]=im}for(const d of DS.decals)if(d.k==='img'&&d.id.startsWith('pp_')&&PRINTS[d.id.slice(3)])IMGS[d.id]=PRINTS[d.id.slice(3)].img;syncFoot()}
 function previewJpg(){draw();const w=cv.width,h=cv.height,s=Math.min(w,h),c=document.createElement('canvas');c.width=c.height=420;const x=c.getContext('2d');x.fillStyle='#e9ebe6';x.fillRect(0,0,420,420);x.drawImage(cv,(w-s)/2,(h-s)/2,s,s,0,0,420,420);return c.toDataURL('image/jpeg',.8)}
@@ -825,7 +849,7 @@ async function loadClub(){if(!GSN)return;const keep=Q.get('keep')==='1';if(keep)
   if(DESIGN&&!keep){try{const r=await fetch('/api/kit/jersey/'+encodeURIComponent(DESIGN),{credentials:'same-origin'});if(r.ok){const j=await r.json();DNAME=j.name;if(kitPath(j.doc.cloth,j.doc.neck||'v',j.doc.sleeves||'short')!==kitPath(CLOTH,NECK,SLV)){localStorage.setItem(SKEY,JSON.stringify({KIT:j.doc.KIT,DS:{...j.doc.DS,sel:-1},WHOLE:j.doc.whole,images:j.doc.images}));goKit(j.doc.cloth,j.doc.neck||'v',j.doc.sleeves||'short');return}applyDoc(j.doc)}else toast('Could not open that design')}catch(_){}}
   const j=await orderSquad();if(!DESIGN&&j&&j.designId&&!keep){DESIGN=j.designId;return loadClub()}
   doRedesign();draw();inspector();btns();info()}
-restoreSaved();bgm='dark';draw();vh();inspector();btns();info();resize();setView3(Q.get('mannequin')==='1'?'mannequin':Q.get('view')||'shirt');window.onPrintReady=()=>{clearTimeout(window.__pr);window.__pr=setTimeout(()=>{doRedesign();draw()},200)};window.loadFonts().then(()=>{doRedesign();draw()});new ResizeObserver(resize).observe(document.getElementById('gs-cvw'));
+restoreSaved();bgm='dark';draw();vh();inspector();btns();info();resize();setView3(Q.get('mannequin')==='1'?'mannequin':FLAT?'shirt':(Q.get('view')||'kit'),false);window.onPrintReady=()=>{clearTimeout(window.__pr);window.__pr=setTimeout(()=>{doRedesign();draw()},200)};window.loadFonts().then(()=>{doRedesign();draw()});new ResizeObserver(resize).observe(document.getElementById('gs-cvw'));
 {const sv=document.getElementById('gs-save');sv.onclick=saveClub;sv.style.display=GSN?'':'none';loadClub()}
 })()}
 

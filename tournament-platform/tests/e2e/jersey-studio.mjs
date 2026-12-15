@@ -18,7 +18,7 @@ const check = (n, ok, x = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${n}${x
 const browser = await pw.chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, acceptDownloads: true });
 const p = await ctx.newPage(); const errors = []; p.on("pageerror", (e) => errors.push(String(e.message)));
-await p.goto(`${B}/index.html?fresh=1`); await p.waitForFunction("window.ready", null, { timeout: 180000 });
+await p.goto(`${B}/index.html?fresh=1&cloth=kits/kit-tucked.obj`); await p.waitForFunction("window.ready", null, { timeout: 180000 });
 check("kit loads with the studio UI", (await p.locator("#gs-rail button").count()) >= 7);
 await p.waitForFunction("window.__studio", null, { timeout: 20000 });
 await p.evaluate(() => document.querySelector("#gs-body .gs-tile[aria-label^='Hoops']").click()); await p.waitForTimeout(3000);
@@ -47,12 +47,12 @@ check("squad pack is a ZIP with each player's folder", buf.slice(0, 2).toString(
   const pk = await ctx.newPage(); await pk.goto(`${B}/index.html?fresh=1`); await pk.waitForFunction("window.ready", null, { timeout: 180000 });
   await pk.evaluate(() => document.querySelector("#gs-body .gs-tile[aria-label^='Hoops']").click()); await pk.waitForTimeout(2500);
   await pk.getByText("Kit", { exact: true }).last().click(); await pk.waitForTimeout(400);
-  await pk.getByRole("button", { name: "Crew neck", exact: true }).click(); await pk.waitForFunction(() => /kit-crew/.test(location.search) || /kit-(un)?tucked-crew/.test(decodeURIComponent(location.search)), null, { timeout: 30000 });
+  await pk.getByRole("button", { name: "Crew neck", exact: true }).click(); await pk.waitForFunction(() => /kit-crew/.test(location.search) || /(kit|flat)-(un)?tucked-crew/.test(decodeURIComponent(location.search)), null, { timeout: 30000 });
   await pk.waitForFunction("window.ready && window.__studio", null, { timeout: 180000 });
   await pk.getByText("Kit", { exact: true }).last().click(); await pk.waitForTimeout(400);
-  await pk.getByRole("button", { name: "Long sleeve", exact: true }).click(); await pk.waitForFunction(() => /kit-(un)?tucked-crew-long/.test(decodeURIComponent(location.search)), null, { timeout: 30000 });
+  await pk.getByRole("button", { name: "Long sleeve", exact: true }).click(); await pk.waitForFunction(() => /(kit|flat)-(un)?tucked-crew-long/.test(decodeURIComponent(location.search)), null, { timeout: 30000 });
   await pk.waitForFunction("window.ready && window.__studio", null, { timeout: 180000 });
-  check("switching to crew neck and long sleeves keeps the design", await pk.evaluate(() => window.__studio.state().DS.layers.body.length === 1 && window.__studio.panels().length >= 14));
+  check("switching to crew neck and long sleeves keeps the design", await pk.evaluate(() => window.__studio.state().DS.layers.body.length === 1 && window.__studio.panels().length >= 12));
 }
 // Save to the club: the studio opened from GSN loads its design and the order's squad, and saves a design the server accepts.
 {
