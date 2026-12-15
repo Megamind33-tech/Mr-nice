@@ -41,3 +41,12 @@ test("a hard strike at goal is a shot and the ball reaching the goal makes it a 
 });
 test("a slow pass towards goal is not a shot", () => assert.ok(!kinds([[60, 35], [66, 35], [72, 35], [78, 35]]).includes("shot")));
 test("no ball, no events", () => assert.deepEqual(detectEvents(build([null, null, null])), []));
+
+test("a goal shows up in the read of the game for both sides", async () => {
+  const { readGame } = await import("../src/lib/analysis-insights.ts");
+  const doc = build([[60, 35], [80, 35], [105, 35], [119.5, 35], [119.5, 35], [119.5, 35]]);
+  const r = readGame(doc);
+  assert.ok(r);
+  assert.ok(r.findings.some((f) => f.team === 0 && f.kind === "strength" && /Scored/.test(f.title)));
+  assert.ok(r.findings.some((f) => f.team === 1 && f.kind === "weakness" && /Conceded/.test(f.title)));
+});

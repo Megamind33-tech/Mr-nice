@@ -4,6 +4,7 @@
  * Everything is an estimate from video tracking; the UI says so. Coordinates are metres, x along the pitch.
  */
 import { attackDirection, type AnalysisDoc } from "./analysis-lenses.ts";
+import { countEvents, detectEvents } from "./analysis-events.ts";
 
 export type Pass = { t: number; team: number; by: number; rcv: number; from: [number, number]; to: [number, number]; len: number; kind: "forward" | "back" | "side" };
 export type Turnover = { t: number; loser: number; by: number; won: number; x: number; y: number; third: 0 | 1 | 2 };
@@ -203,7 +204,17 @@ export function findingsFor(r: Insights, tm: number, doc: AnalysisDoc): Finding[
     if (ratio >= 1.25) add("strength", "Out-works the opponent", `${me.highIntensityKm.toFixed(2)} km at high speed against ${op.highIntensityKm.toFixed(2)} km.`);
     else if (ratio <= 0.8) add("weakness", "Lower work rate at speed", `${me.highIntensityKm.toFixed(2)} km at high speed against the opponent's ${op.highIntensityKm.toFixed(2)} km.`);
   }
-  void doc;
+  // Shots, goals and corners are candidates the coach checks, so the wording says "looks like" rather than stating them as fact.
+  const evs = detectEvents(doc, r.range[0], r.range[1]);
+  const mine = countEvents(evs, tm), theirs = countEvents(evs, 1 - tm);
+  const myShots = mine.shots + mine.goals, theirShots = theirs.shots + theirs.goals;
+  const times = (team: number, kinds: string[]) => evs.filter((e) => e.team === team && kinds.includes(e.kind)).map((e) => e.t);
+  if (mine.goals >= 1) add("strength", mine.goals === 1 ? "Scored" : `Scored ${mine.goals} goals`, `${mine.goals} goal${mine.goals === 1 ? "" : "s"} found from ${myShots} shot${myShots === 1 ? "" : "s"}. Check each one in the Goals & set pieces tab.`, times(tm, ["goal"]));
+  if (myShots >= 3 && myShots >= theirShots * 2) add("strength", "Creates the better chances", `${myShots} shots against the opponent's ${theirShots}.`, times(tm, ["shot", "goal"]));
+  else if (theirShots >= 3 && theirShots >= myShots * 2) add("weakness", "Gives up too many shots", `The opponent had ${theirShots} shots against ${myShots}.`, times(1 - tm, ["shot", "goal"]));
+  if (myShots >= 4 && mine.goals === 0) add("weakness", "Shots are not turning into goals", `${myShots} shots and no goal found. Look at where they were taken from.`, times(tm, ["shot"]));
+  if (theirs.goals >= 1) add("weakness", theirs.goals === 1 ? "Conceded" : `Conceded ${theirs.goals} goals`, `The opponent scored from ${theirShots} shot${theirShots === 1 ? "" : "s"}. Watch how each one was created.`, times(1 - tm, ["goal"]));
+  if (mine.corners >= 4) add("strength", "Wins plenty of corners", `${mine.corners} corners found. Worth a planned routine.`, times(tm, ["corner"]));
   return out;
 }
 
