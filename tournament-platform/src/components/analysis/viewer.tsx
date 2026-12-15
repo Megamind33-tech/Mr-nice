@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Flame, Gauge, Hexagon, LayoutGrid, Lock, Pause, Play, Repeat2, Route, Scan, Tag, Target, Users, Zap, type LucideIcon } from "lucide-react";
+import { Download, Flame, Gauge, Hexagon, LayoutGrid, Lock, Pause, Play, Repeat2, Route, Scan, Tag, Target, Users, Zap, type LucideIcon } from "lucide-react";
 import { addTag, deleteTag, mapTrack, setOwnTeam } from "@/app/actions/analysis";
 import { TAG_PRESETS, frameAt, fmtClock } from "@/lib/analysis";
 import { NEUTRAL, TEAM_COLOR, attackDirection, controlGrid, pressers, speedColor, teamShape, trail, type AnalysisDoc } from "@/lib/analysis-lenses";
@@ -173,6 +173,34 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
         if (ev) { const a = Math.min(1, (2.2 - (time - ev.t)) * 2); g.save(); g.globalAlpha = a; g.fillStyle = "rgba(16,185,129,.95)"; g.beginPath(); g.roundRect(14 * dpr, 14 * dpr, 230 * dpr, 34 * dpr, 17 * dpr); g.fill(); g.fillStyle = "#fff"; g.font = `800 ${16 * dpr}px ${family}, system-ui`; g.textBaseline = "middle"; g.fillText(`BALL WON  ${nameOf(ev.track)}`, 30 * dpr, 31 * dpr); g.restore(); }
       }
 
+      // ---- broadcast chrome (drawn into the canvas so exported video carries it) ----
+      {
+        const u = cw / 1000, f = (px: number, w = 700) => `${w} ${px * u}px ${family}, system-ui`;
+        const tp = Math.round(14 * u), left = Math.round(14 * u);
+        const label = lenses.size ? [...lenses].filter((x) => x !== "players").slice(0, 3).join(" · ").toUpperCase() : "";
+        g.save(); g.textBaseline = "middle";
+        g.font = f(15); const t1 = "MATCH ANALYSIS"; g.font = f(17, 800);
+        const w1 = g.measureText(t1).width + 26 * u, h1 = 30 * u;
+        g.fillStyle = "#c9f53b"; g.beginPath(); g.moveTo(left, tp); g.lineTo(left + w1 + 10 * u, tp); g.lineTo(left + w1, tp + h1); g.lineTo(left, tp + h1); g.closePath(); g.fill();
+        g.fillStyle = "#0a0d12"; g.fillText(t1, left + 13 * u, tp + h1 / 2 + 1);
+        g.font = f(16, 600); const t2 = job.title.toUpperCase().slice(0, 34); const w2 = g.measureText(t2).width + 24 * u;
+        g.fillStyle = "rgba(8,10,14,.82)"; g.fillRect(left + w1 + 10 * u, tp, w2, h1); g.fillStyle = "#fff"; g.fillText(t2, left + w1 + 22 * u, tp + h1 / 2 + 1);
+        const bh = 44 * u, by = ch - bh - 14 * u, bw = cw - 2 * left;
+        const gr = g.createLinearGradient(left, 0, left + bw, 0); gr.addColorStop(0, "rgba(8,10,14,.92)"); gr.addColorStop(1, "rgba(8,10,14,.6)");
+        g.fillStyle = gr; g.fillRect(left, by, bw, bh);
+        g.fillStyle = "#c9f53b"; g.fillRect(left, by, 4 * u, bh);
+        g.font = f(24, 700); g.fillStyle = "#fff"; g.textAlign = "left"; g.fillText(fmtClock(time), left + 18 * u, by + bh / 2 + 1);
+        if (label) { g.font = f(13, 600); g.fillStyle = "rgba(255,255,255,.6)"; g.fillText(label, left + 100 * u, by + bh / 2 + 1); }
+        const pp = doc.pitch?.possession;
+        if (pp) {
+          const bx = left + bw - 260 * u, bwid = 190 * u, by2 = by + bh / 2 - 4 * u;
+          g.fillStyle = TEAM_COLOR[1]; g.fillRect(bx, by2, bwid, 8 * u); g.fillStyle = TEAM_COLOR[0]; g.fillRect(bx, by2, bwid * pp[0], 8 * u);
+          g.font = f(15, 800); g.textAlign = "right"; g.fillStyle = "#fff"; g.fillText(`${Math.round(pp[0] * 100)}`, bx - 8 * u, by + bh / 2 + 1);
+          g.textAlign = "left"; g.fillText(`${Math.round(pp[1] * 100)}`, bx + bwid + 8 * u, by + bh / 2 + 1);
+          g.font = f(10, 700); g.textAlign = "center"; g.fillStyle = "rgba(255,255,255,.55)"; g.fillText("POSSESSION %", bx + bwid / 2, by + 8 * u);
+        }
+        g.restore();
+      }
       const rc = radar.current;
       if (rc && doc.pitch) {
         const rw = Math.round(rc.clientWidth * dpr), rh = Math.round(rw * 70 / 120);
@@ -249,6 +277,36 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     setTags((l) => [...l, { id: res.id ?? crypto.randomUUID(), startSec: form.a, endSec: form.b, label, note: form.note, trackId: sel }].sort((x, y) => x.startSec - y.startSec));
     setForm({ label: "", note: "", a: form.b, b: form.b + 5 });
   }
+  const [exp, setExp] = useState<{ pct: number } | null>(null);
+  async function exportVideo() {
+    const v = videoRef.current, oc = overlay.current;
+    if (!v || !oc || exp || typeof MediaRecorder === "undefined") { if (typeof MediaRecorder === "undefined") setFormError("This browser cannot record video. Try Chrome or Edge."); return; }
+    const a = loop?.a ?? 0, b = loop?.b ?? (v.duration || duration);
+    const W = Math.min(1280, v.videoWidth || 1280), H = Math.round(W * (v.videoHeight || 720) / (v.videoWidth || 1280));
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d")!;
+    const mime = ["video/mp4;codecs=avc1", "video/webm;codecs=vp9", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
+    const rec = new MediaRecorder(cv.captureStream(30), { mimeType: mime || undefined, videoBitsPerSecond: 6_000_000 });
+    const chunks: Blob[] = []; rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const wasLoop = loop; setLoop(null); v.pause(); v.muted = true; v.currentTime = a;
+    await new Promise((r) => { v.onseeked = () => r(null); });
+    setExp({ pct: 0 }); rec.start(); void v.play();
+    let raf = 0;
+    const done = new Promise<void>((res) => {
+      const step = () => {
+        c.drawImage(v, 0, 0, W, H); c.drawImage(oc, 0, 0, W, H);
+        setExp({ pct: Math.min(1, (v.currentTime - a) / Math.max(0.1, b - a)) });
+        if (v.currentTime >= b - 0.05 || v.ended) { res(); return; }
+        raf = requestAnimationFrame(step);
+      }; step();
+    });
+    await done; cancelAnimationFrame(raf); v.pause(); v.muted = false;
+    const stopped = new Promise((r) => { rec.onstop = () => r(null); }); rec.stop(); await stopped;
+    const blob = new Blob(chunks, { type: mime.split(";")[0] || "video/webm" });
+    const link = document.createElement("a"); link.href = URL.createObjectURL(blob);
+    link.download = `${job.title.replace(/[^\w-]+/g, "-")}-analysis.${blob.type.includes("mp4") ? "mp4" : "webm"}`; link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+    setExp(null); if (wasLoop) setLoop(wasLoop);
+  }
   const pct = (s: number) => `${(s / (duration || 1)) * 100}%`;
   return (
     <div className="-mx-1 rounded-[22px] bg-[#07090d] p-3 text-white shadow-2xl ring-1 ring-white/10 sm:p-4 lg:p-5" style={{ backgroundImage: "radial-gradient(1200px 500px at 20% -10%, rgba(201,245,59,.07), transparent 60%), radial-gradient(900px 500px at 100% 0%, rgba(56,189,248,.07), transparent 55%)" }}>
@@ -277,6 +335,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
                 {events.filter((e) => e.kind === "press").map((e, i) => <span key={i} className="absolute top-[48px] h-4 w-1.5 -translate-x-1/2 rounded bg-rose-400" style={{ left: pct(e.t) }} />)}
                 <span className="absolute inset-y-0 w-px bg-white" style={{ left: pct(t) }}><span className="absolute -top-1 left-1/2 size-2.5 -translate-x-1/2 rounded-full bg-white" /></span>
               </div>
+              <button type="button" onClick={exportVideo} disabled={!doc || !!exp} title={loop ? "Export the looped clip with the overlays" : "Export the whole video with the overlays"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-white/10 px-3 text-[13px] font-semibold text-white transition hover:bg-white/20 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#c9f53b]"><Download className="size-4" />{exp ? `${Math.round(exp.pct * 100)}%` : "Export"}</button>
               <select aria-label="Playback speed" className="h-9 rounded-lg border !bg-[#10141b] !text-white !border-white/15 px-2 text-sm font-semibold text-white [color-scheme:dark]" defaultValue="1" onChange={(e) => { if (videoRef.current) videoRef.current.playbackRate = Number(e.target.value); }}>{[0.25, 0.5, 1, 2].map((s) => <option key={s} value={s} className="text-black">{s}x</option>)}</select>
             </div>
           </div>

@@ -96,6 +96,12 @@ if (!ANALYSIS_PY || !ANALYSIS_WEIGHTS || !ANALYSIS_CLIP) {
       await page.getByText("Forward closed the keeper early").waitFor();
       await page.reload(); await page.getByRole("button", { name: /^Clips/ }).click();
       check("clip persisted", await page.getByText("Forward closed the keeper early").isVisible());
+      const dl = page.waitForEvent("download", { timeout: 60000 }).catch(() => null);
+      await page.getByRole("button", { name: /^Export/ }).click();
+      const file = await dl;
+      const path = file ? await file.path() : null;
+      check("video exports", !!file && (await import("node:fs")).statSync(path).size > 20000, file ? file.suggestedFilename() : "no download");
+      if (file) await file.saveAs((process.env.SHOTS ?? "/tmp") + "/export-sample." + file.suggestedFilename().split(".").pop());
     });
   } finally { worker.kill(); }
 }
