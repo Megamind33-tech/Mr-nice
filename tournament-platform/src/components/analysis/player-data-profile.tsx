@@ -6,7 +6,7 @@ const rate = (r: number | null) => (r === null ? "–" : (r / 10).toFixed(1));
 const arrow = (n: number | null) => (n === null ? null : n > 0 ? `+${n}%` : `${n}%`);
 
 /** A player's measured profile across matches: averages, how they are changing, each match's numbers and the evidence in plain words. */
-export function PlayerDataProfile({ lines, squadMPerMin, firstName, clubView = false }: { lines: Line[]; squadMPerMin: number | null; firstName: string; clubView?: boolean }) {
+export function PlayerDataProfile({ lines, squadMPerMin, firstName, clubView = false, own = false }: { lines: Line[]; squadMPerMin: number | null; firstName: string; clubView?: boolean; own?: boolean }) {
   const profile = playerProfile(lines.map((l) => ({ matchId: l.matchId ?? `training-${l.playedOn}`, playedOn: l.playedOn, opponent: l.opponent, metrics: l.metrics, rating: l.rating })), squadMPerMin);
   if (!profile) return null;
   const tiles: [string, string, string | null][] = [
@@ -17,7 +17,7 @@ export function PlayerDataProfile({ lines, squadMPerMin, firstName, clubView = f
     <section aria-label="Measured profile" className="mx-auto max-w-6xl px-5 pt-12">
       <h2 className="mk-h text-4xl">{firstName}&apos;s measured profile</h2>
       <p className="mt-1 text-sm text-black/60">From {profile.matches} {clubView ? "session" : "match"}{profile.matches === 1 ? "" : clubView ? "s" : "es"} on video ({profile.minutes} minutes seen). Measured by tracking, so treat it as strong evidence rather than a verdict.</p>
-      {clubView && lines.some((l) => l.training) && <p className="mt-2 border-l-4 border-black bg-black/5 px-3 py-2 text-sm">Training sessions are included here because you are viewing as the club. They never appear on the public profile.</p>}
+      {clubView && lines.some((l) => l.training) && <p className="mt-2 border-l-4 border-black bg-black/5 px-3 py-2 text-sm">{own ? "Your training sessions are included here because this is your own account. Only you and your club can see them; they never appear on the public profile." : "Training sessions are included here because you are viewing as the club. They never appear on the public profile."}</p>}
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {tiles.map(([k, v, t]) => (
           <div key={k} className="border border-black/10 bg-[#f4f5ef] p-3"><p className="text-[11px] font-semibold uppercase tracking-wider text-black/55">{k}</p><p className="mk-h text-3xl tabular-nums">{v}</p>{t && <p className={`text-xs font-semibold ${t.startsWith("-") ? "text-red-700" : "text-emerald-800"}`}>{t} lately</p>}</div>

@@ -183,3 +183,10 @@ export async function getPlayerAnalysis(playerId: string, includePrivate = false
   }
   return { lines, squadMPerMin };
 }
+
+/** Whether this signed-in user is the account that runs this player's profile. */
+export async function isPlayerAccount(playerId: string, userId: string): Promise<boolean> {
+  const db = await getDb();
+  const [r] = await db.select({ id: schema.players.id }).from(schema.players).where(and(eq(schema.players.id, playerId), eq(schema.players.userId, userId))).limit(1);
+  return !!r;
+}
