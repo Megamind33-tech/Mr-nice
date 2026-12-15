@@ -37,7 +37,7 @@ export default async function PlayerData() {
             <li key={m.id}><Link href={`/player/moments/${m.id}`} className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-black/[0.02]">
               <span className="w-20 shrink-0 text-xs text-black/50">{m.playedOn}</span>
               <span className="min-w-0 flex-1 truncate"><b>{m.label}</b> <span className="text-black/60">{m.training ? m.jobTitle : `v ${m.opponent ?? m.jobTitle}`}</span></span>
-              {m.training && <span className="text-xs text-black/50">training</span>}
+              {m.source === "coach" && <span className="text-xs text-black/50">coach</span>}{m.training && <span className="text-xs text-black/50">training</span>}
               <span className="font-semibold">Watch</span></Link></li>))}</ul>
         </Panel></div>
       )}

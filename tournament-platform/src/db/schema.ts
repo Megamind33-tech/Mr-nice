@@ -2849,6 +2849,24 @@ export const analysisPlayerStats = pgTable("analysis_player_stats", {
   check("analysis_player_stats_where_chk", sql`${t.matchId} is not null or ${t.playedOn} is not null`),
 ]);
 
+/** Moments the system found for a player (goals, shots, assists, key passes), rebuilt whenever the video's numbers are. Private to the player and their club. */
+export const analysisMoments = pgTable("analysis_moments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  jobId: uuid("job_id").notNull().references(() => analysisJobs.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  trackId: integer("track_id").notNull(),
+  kind: text("kind").notNull(), // goal | shot | assist | key_pass
+  label: text("label").notNull(),
+  note: text("note").notNull().default(""),
+  startSec: real("start_sec").notNull(),
+  endSec: real("end_sec").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("analysis_moments_player_idx").on(t.playerId),
+  index("analysis_moments_job_idx").on(t.jobId),
+  check("analysis_moments_len_chk", sql`${t.endSec} > ${t.startSec}`),
+]);
+
 export const analysisTags = pgTable("analysis_tags", {
   id: uuid("id").primaryKey().defaultRandom(),
   jobId: uuid("job_id").notNull().references(() => analysisJobs.id, { onDelete: "cascade" }),

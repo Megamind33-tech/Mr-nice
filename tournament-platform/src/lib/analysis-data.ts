@@ -243,38 +243,48 @@ export async function getSquadRatings(clubId: string, teamIds: string[] | null):
   return out.sort((a, b) => (b.matchRating ?? b.trainingRating ?? 0) - (a.matchRating ?? a.trainingRating ?? 0));
 }
 
-export type PlayerMoment = { id: string; label: string; note: string; startSec: number; endSec: number; jobTitle: string; training: boolean; playedOn: string; opponent: string | null };
+export type PlayerMoment = { id: string; label: string; note: string; startSec: number; endSec: number; jobTitle: string; training: boolean; playedOn: string; opponent: string | null; source: "auto" | "coach" };
 
 /**
- * The moments a coach marked in a video that are about this player (the figure the moment follows is linked to them),
- * newest video first. Private to the player: they are played through the player's own signed-in pages, never through a
- * public link, so training moments stay inside the club and the player. Videos whose numbers are held back for a check
- * are left out, because the link between figure and player is in doubt.
+ * Every moment about this player, newest video first: the ones the system found (goals, shots, assists, key passes,
+ * stored when the video's numbers are) and any the coach marked on this player's figure. Private to the player: they are
+ * played through the player's own signed-in pages, never a public link, so training moments stay inside the club and
+ * the player. Videos whose numbers are held back for a check have none, because the link between figure and player is in doubt.
  */
 export async function getPlayerMoments(playerId: string, limit = 80): Promise<PlayerMoment[]> {
-  const db = await getDb(), P = schema.analysisPlayerStats, T = schema.analysisTags, M = schema.matches;
-  const rows = await db.select({ job: J, stat: P, matchDate: M.playedOn, opponent: M.opponentName }).from(P)
+  const db = await getDb(), P = schema.analysisPlayerStats, T = schema.analysisTags, M = schema.matches, A = schema.analysisMoments;
+  const rows = await db.select({ job: J, matchDate: M.playedOn, opponent: M.opponentName }).from(P)
     .innerJoin(J, eq(J.id, P.jobId)).leftJoin(M, eq(M.id, J.matchId)).where(and(eq(P.playerId, playerId), eq(P.needsReview, false)));
   const mine = new Map(rows.map((r) => [r.job.id, r]));
   if (!mine.size) return [];
-  const tags = await db.select().from(T).where(and(inArray(T.jobId, [...mine.keys()]), sql`${T.trackId} is not null`)).orderBy(asc(T.startSec));
+  const ids = [...mine.keys()];
+  const [auto, tags] = await Promise.all([
+    db.select().from(A).where(and(eq(A.playerId, playerId), inArray(A.jobId, ids))),
+    db.select().from(T).where(and(inArray(T.jobId, ids), sql`${T.trackId} is not null`)),
+  ]);
   const out: PlayerMoment[] = [];
-  for (const t of tags) {
-    const r = mine.get(t.jobId)!;
-    if (((r.job.mapping as Record<string, string> | null) ?? {})[String(t.trackId)] !== playerId) continue;
-    out.push({ id: t.id, label: t.label, note: t.note, startSec: t.startSec, endSec: t.endSec, jobTitle: r.job.title, training: !r.job.matchId, playedOn: r.matchDate ?? r.job.createdAt.toISOString().slice(0, 10), opponent: r.opponent });
-  }
+  const push = (id: string, jobId: string, label: string, note: string, startSec: number, endSec: number, source: "auto" | "coach") => {
+    const r = mine.get(jobId)!;
+    out.push({ id, label, note, startSec, endSec, source, jobTitle: r.job.title, training: !r.job.matchId, playedOn: r.matchDate ?? r.job.createdAt.toISOString().slice(0, 10), opponent: r.opponent });
+  };
+  for (const m of auto) push(m.id, m.jobId, m.label, m.note, m.startSec, m.endSec, "auto");
+  for (const t of tags) if (((mine.get(t.jobId)!.job.mapping as Record<string, string> | null) ?? {})[String(t.trackId)] === playerId) push(t.id, t.jobId, t.label, t.note, t.startSec, t.endSec, "coach");
   return out.sort((a, b) => b.playedOn.localeCompare(a.playedOn) || a.startSec - b.startSec).slice(0, limit);
 }
 
-/** One moment, only if it is about this player (see getPlayerMoments). */
-export async function getPlayerMoment(tagId: string, playerId: string) {
-  if (!/^[0-9a-f-]{36}$/.test(tagId)) return null;
+/** One moment, only if it is about this player (see getPlayerMoments). Returns the same shape for both kinds. */
+export async function getPlayerMoment(id: string, playerId: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const db = await getDb();
-  const [row] = await db.select({ tag: schema.analysisTags, job: J }).from(schema.analysisTags).innerJoin(J, eq(J.id, schema.analysisTags.jobId)).where(eq(schema.analysisTags.id, tagId));
+  const ok = async (jobId: string) => {
+    const [stat] = await db.select({ bad: schema.analysisPlayerStats.needsReview }).from(schema.analysisPlayerStats).where(and(eq(schema.analysisPlayerStats.jobId, jobId), eq(schema.analysisPlayerStats.playerId, playerId)));
+    return !!stat && !stat.bad;
+  };
+  const [a] = await db.select({ m: schema.analysisMoments, job: J }).from(schema.analysisMoments).innerJoin(J, eq(J.id, schema.analysisMoments.jobId))
+    .where(and(eq(schema.analysisMoments.id, id), eq(schema.analysisMoments.playerId, playerId)));
+  if (a) return (await ok(a.job.id)) ? { tag: { id: a.m.id, label: a.m.label, note: a.m.note, startSec: a.m.startSec, endSec: a.m.endSec }, job: a.job } : null;
+  const [row] = await db.select({ tag: schema.analysisTags, job: J }).from(schema.analysisTags).innerJoin(J, eq(J.id, schema.analysisTags.jobId)).where(eq(schema.analysisTags.id, id));
   if (!row || row.tag.trackId === null) return null;
   if (((row.job.mapping as Record<string, string> | null) ?? {})[String(row.tag.trackId)] !== playerId) return null;
-  const [stat] = await db.select({ bad: schema.analysisPlayerStats.needsReview }).from(schema.analysisPlayerStats).where(and(eq(schema.analysisPlayerStats.jobId, row.job.id), eq(schema.analysisPlayerStats.playerId, playerId)));
-  if (!stat || stat.bad) return null;
-  return row;
+  return (await ok(row.job.id)) ? { tag: { id: row.tag.id, label: row.tag.label, note: row.tag.note, startSec: row.tag.startSec, endSec: row.tag.endSec }, job: row.job } : null;
 }

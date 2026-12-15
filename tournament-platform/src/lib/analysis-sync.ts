@@ -6,6 +6,7 @@ import { getSquad } from "@/lib/data";
 import { notifyUser } from "@/lib/notify";
 import { readAnalysisDoc } from "@/lib/analysis-data";
 import { buildPublication } from "@/lib/analysis-publish";
+import { buildMoments } from "@/lib/analysis-moments";
 import type { AnalysisDoc } from "@/lib/analysis-lenses";
 
 const J = schema.analysisJobs, P = schema.analysisPlayerStats;
@@ -27,6 +28,7 @@ export async function syncAnalysis(jobId: string): Promise<void> {
     if (!job || job.status !== "ready") return;
     if (job.ownTeam !== 0 && job.ownTeam !== 1) { // no side chosen: nothing can be attributed, so clear anything sent earlier
       await db.delete(P).where(eq(P.jobId, jobId));
+      await db.delete(schema.analysisMoments).where(eq(schema.analysisMoments.jobId, jobId));
       await db.update(J).set({ publishedAt: null, summary: null }).where(eq(J.id, jobId));
       if (job.matchId) revalidatePath(`/matches/${job.matchId}`);
       return;
@@ -46,6 +48,11 @@ export async function syncAnalysis(jobId: string): Promise<void> {
       jobId, matchId: job.matchId, playerId: r.playerId, trackId: r.trackId, metrics: r.metrics, rating: r.rating, ratingParts: r.parts, ratingReason: r.reason, ratingBasis: r.basis, needsReview: r.needsReview, reviewNote: r.reviewNote,
       playedOn: job.matchId ? null : playedOn, label: job.matchId ? null : job.title,
     })));
+    // The player's own moments, found by the system. Figures whose numbers are held back for a check get none.
+    const held = new Set(pub.rows.filter((r) => r.needsReview).map((r) => r.playerId));
+    const moments = buildMoments(doc, job.ownTeam, (job.mapping as Record<string, string> | null) ?? {}, (job.dismissedEvents as string[] | null) ?? []).filter((m) => !held.has(m.playerId));
+    await db.delete(schema.analysisMoments).where(eq(schema.analysisMoments.jobId, jobId));
+    if (moments.length) await db.insert(schema.analysisMoments).values(moments.map((m) => ({ jobId, ...m })));
     // Only a match shows on the match card. Training keeps no public summary.
     await db.update(J).set(job.matchId ? { publishedAt: new Date(), summary: { clubId: job.clubId, us: pub.us, them: pub.them } } : { publishedAt: null, summary: null }).where(eq(J.id, jobId));
     if (job.matchId) revalidatePath(`/matches/${job.matchId}`);

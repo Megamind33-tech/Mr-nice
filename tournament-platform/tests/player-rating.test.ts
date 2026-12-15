@@ -129,3 +129,19 @@ test("a ball that is mostly lost is said so beside the rating, and counts for no
   assert.match(q.evidence, /seen in 40% of the video/);
   assert.equal(rateMatch(base, peers(), "Midfielder", true, 0.9).parts.some((p) => p.key === "quality"), false);
 });
+
+import { momentsFrom } from "../src/lib/analysis-moments.ts";
+test("moments are found by the system, each on the figure that did it, and unlinked or opposing ones are skipped", () => {
+  const ev = (kind: string, t: number, team: number, by: number | null) => ({ id: `${kind}-${t}`, kind, t, team, by, x: 0, y: 0, confidence: 0.8, note: "" }) as never;
+  const events = [ev("shot", 100, 0, 2), ev("goal", 100, 0, 2), ev("shot", 300, 0, 2), ev("shot", 500, 1, 9), ev("shot", 700, 0, 5)];
+  const passes = [{ t: 97, team: 0, by: 1, rcv: 2 }, { t: 297, team: 0, by: 1, rcv: 2 }];
+  const m = momentsFrom({ events, passes, ownTeam: 0, mapping: { 1: "p1", 2: "p2" } });
+  const by = (id: string) => m.filter((x) => x.playerId === id).map((x) => x.label).sort();
+  assert.deepEqual(by("p2"), ["Goal", "Shot"], "the scorer gets the goal, the other shooter a shot");
+  assert.deepEqual(by("p1"), ["Assist", "Key pass"], "the passer is credited, not the shooter");
+  assert.equal(m.some((x) => x.trackId === 9 || x.trackId === 5), false, "an opponent, and a figure nobody is linked to, get nothing");
+  const goal = m.find((x) => x.label === "Goal")!;
+  assert.ok(goal.startSec === 94 && goal.endSec === 104);
+  const assist = m.find((x) => x.label === "Assist")!;
+  assert.ok(assist.startSec === 94 && assist.endSec === 105, "from just before the pass to just after the finish");
+});
