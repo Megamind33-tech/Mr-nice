@@ -369,7 +369,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
   const all = useMemo(() => (doc ? readGame(doc, 0, Infinity, dismissed) : null), [doc, dismissed]);
   const found = useMemo(() => (doc ? detectEvents(doc).filter((e) => !dismissed.includes(e.id)) : []), [doc, dismissed]);
   const moments = useMemo(() => found.filter((e) => e.kind === "shot" || e.kind === "goal"), [found]);
-  const keyPasses = useMemo(() => (all ? found.flatMap((e) => { const p = setUpPass(e, all.passes); return p ? [{ id: e.id, t: p.t, team: p.team, goal: e.kind === "goal" }] : []; }) : []), [found, all]);
+  const keyPasses = useMemo(() => (all ? found.filter((e) => e.kind === "shot").flatMap((e) => { const p = setUpPass(e, all.passes); return p ? [{ id: e.id, t: p.t, team: p.team, goal: found.some((g) => g.kind === "goal" && g.t === e.t && g.team === e.team) }] : []; }) : []), [found, all]);
   const setPieces = useMemo(() => found.filter((e) => e.kind !== "shot" && e.kind !== "goal"), [found]);
   const tagCounts = useMemo(() => tags.reduce<Record<string, number>>((m, g) => { m[g.label] = (m[g.label] ?? 0) + 1; return m; }, {}), [tags]);
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 2500); };
@@ -634,7 +634,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
         </>
       )}
       {toast && <div role="status" className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 bg-[#c9f53b] px-4 py-2 text-sm font-bold text-black shadow-xl">{toast}</div>}
-      {report && doc && <HalftimeReport jobId={job.id} doc={doc} own={ownTeam} name={nameOf} split={half} now={t} onSplit={setHalf} onClose={() => setReport(false)} />}
+      {report && doc && <HalftimeReport dismissed={dismissed} jobId={job.id} doc={doc} own={ownTeam} name={nameOf} split={half} now={t} onSplit={setHalf} onClose={() => setReport(false)} />}
       {calibrating && doc && <Calibrate jobId={job.id} getVideo={getVideo} fps={doc.video.fps} size={{ width: doc.video.width, height: doc.video.height }} initial={job.calibration?.keyframes ?? []} onClose={() => setCalibrating(false)} />}
     </div>
     </div>

@@ -91,3 +91,14 @@ test("three shots that each follow a pass are a strength, and shots with no pass
   const bad = readGame(threeShots(false) as never);
   assert.ok(bad?.findings.some((f) => f.team === 0 && /without a build-up pass/.test(f.title)));
 });
+
+test("the halftime report counts key passes per half", async () => {
+  const { buildReport } = await import("../src/lib/analysis-report.ts");
+  const doc = threeShots(true) as never;
+  const r = buildReport(doc, 9);
+  assert.ok(r && r.second);
+  assert.equal(r.first.keyPasses[0] + r.second.keyPasses[0], 3);
+  assert.ok(r.first.keyPasses[0] >= 1 && r.second.keyPasses[0] >= 1);
+  const none = buildReport(doc, 9, detectEvents(doc).map((e) => e.id));
+  assert.equal(none!.first.keyPasses[0] + none!.second!.keyPasses[0], 0);
+});

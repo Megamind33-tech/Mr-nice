@@ -16,10 +16,10 @@ function Row({ label, a, b, fmt = (x: number) => String(x) }: { label: string; a
 }
 
 /** The halftime report: what happened, in plain words, with a script a coach can read out or send. */
-export function HalftimeReport({ jobId, doc, own, name, split: initial, now, onSplit, onClose }: { jobId: string; doc: AnalysisDoc; own: number; name: (id: number) => string; split: number | null; now: number; onSplit: (s: number | null) => void; onClose: () => void }) {
+export function HalftimeReport({ dismissed, jobId, doc, own, name, split: initial, now, onSplit, onClose }: { dismissed: string[]; jobId: string; doc: AnalysisDoc; own: number; name: (id: number) => string; split: number | null; now: number; onSplit: (s: number | null) => void; onClose: () => void }) {
   const [split, setSplit] = useState<number | null>(initial);
   const [copied, setCopied] = useState(false);
-  const report = useMemo(() => buildReport(doc, split), [doc, split]);
+  const report = useMemo(() => buildReport(doc, split, dismissed), [doc, split, dismissed]);
   const points = useMemo(() => (report ? talkingPoints(report, own, name) : []), [report, own, name]);
   const them = 1 - own;
   if (!report) return null;
@@ -30,6 +30,7 @@ export function HalftimeReport({ jobId, doc, own, name, split: initial, now, onS
       <Row label="Our share of the ball" a={h.possession ? Math.round(h.possession[own] * 100) : null} fmt={(x) => `${x}%`} />
       <Row label="Balls won back (us / them)" a={h.won[own]} b={h.won[them]} />
       <Row label="Pressing moments (us / them)" a={h.presses[own]} b={h.presses[them]} />
+      <Row label="Key passes before a shot (us / them)" a={h.keyPasses[own]} b={h.keyPasses[them]} />
       <Row label="Pitch we controlled" a={h.space === null ? null : Math.round((own === 0 ? h.space : 1 - h.space) * 100)} fmt={(x) => `${x}%`} />
     </div>
   );

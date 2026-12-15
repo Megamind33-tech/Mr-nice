@@ -98,7 +98,7 @@ export function detectEvents(doc: AnalysisDoc, from = 0, to = Infinity): GameEve
   return out.filter((e) => e.t >= from && e.t < to).sort((p, q) => p.t - q.t);
 }
 
-/** Counts per team for the dashboard: shots (a goal counts as a shot too), goals and each kind of restart. */
+/** Counts per team for the dashboard: shots (every goal also has its shot in this count), goals and each kind of restart. */
 export function countEvents(events: readonly GameEvent[], team: number) {
   const mine = events.filter((e) => e.team === team);
   const c = (k: EventKind) => mine.filter((e) => e.kind === k).length;
@@ -108,5 +108,8 @@ export function countEvents(events: readonly GameEvent[], team: number) {
 /** The pass that put the shooter on the ball in the 8 s before a shot or goal, or null. */
 export function setUpPass<P extends { t: number; team: number; by: number; rcv: number }>(e: GameEvent, passes: readonly P[]): P | null {
   if ((e.kind !== "shot" && e.kind !== "goal") || e.by == null) return null;
-  return passes.find((p) => p.rcv === e.by && p.team === e.team && e.t - p.t >= 0 && e.t - p.t <= 8 && p.by !== e.by) ?? null;
+  // The closest pass before the shot, not the earliest one in the window.
+  let best: P | null = null;
+  for (const p of passes) if (p.rcv === e.by && p.team === e.team && e.t - p.t >= 0 && e.t - p.t <= 8 && p.by !== e.by && (!best || p.t > best.t)) best = p;
+  return best;
 }

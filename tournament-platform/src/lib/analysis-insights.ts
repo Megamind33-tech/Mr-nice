@@ -207,14 +207,14 @@ export function findingsFor(r: Insights, tm: number, doc: AnalysisDoc, dismissed
   // Shots, goals and corners are candidates the coach checks, so the wording says "looks like" rather than stating them as fact.
   const evs = detectEvents(doc, r.range[0], r.range[1]).filter((e) => !dismissed.includes(e.id));
   const mine = countEvents(evs, tm), theirs = countEvents(evs, 1 - tm);
-  const myShots = mine.shots + mine.goals, theirShots = theirs.shots + theirs.goals;
+  const myShots = mine.shots, theirShots = theirs.shots; // a goal is also a shot
   const times = (team: number, kinds: string[]) => evs.filter((e) => e.team === team && kinds.includes(e.kind)).map((e) => e.t);
   if (mine.goals >= 1) add("strength", mine.goals === 1 ? "Scored" : `Scored ${mine.goals} goals`, `${mine.goals} goal${mine.goals === 1 ? "" : "s"} found from ${myShots} shot${myShots === 1 ? "" : "s"}. Check each one in the Goals & set pieces tab.`, times(tm, ["goal"]));
   if (myShots >= 3 && myShots >= theirShots * 2) add("strength", "Creates the better chances", `${myShots} shots against the opponent's ${theirShots}.`, times(tm, ["shot", "goal"]));
   else if (theirShots >= 3 && theirShots >= myShots * 2) add("weakness", "Gives up too many shots", `The opponent had ${theirShots} shots against ${myShots}.`, times(1 - tm, ["shot", "goal"]));
   if (myShots >= 4 && mine.goals === 0) add("weakness", "Shots are not turning into goals", `${myShots} shots and no goal found. Look at where they were taken from.`, times(tm, ["shot"]));
   if (theirs.goals >= 1) add("weakness", theirs.goals === 1 ? "Conceded" : `Conceded ${theirs.goals} goals`, `The opponent scored from ${theirShots} shot${theirShots === 1 ? "" : "s"}. Watch how each one was created.`, times(1 - tm, ["goal"]));
-  const keyPasses = evs.map((e) => (e.team === tm ? setUpPass(e, r.passes) : null)).filter((p): p is Pass => p !== null);
+  const keyPasses = evs.map((e) => (e.kind === "shot" && e.team === tm ? setUpPass(e, r.passes) : null)).filter((p): p is Pass => p !== null);
   if (keyPasses.length >= 3) add("strength", "Creates chances with its passing", `${keyPasses.length} passes led straight to a shot within 8 seconds.`, keyPasses.map((p) => p.t));
   else if (myShots >= 3 && keyPasses.length === 0) add("weakness", "Shots come without a build-up pass", `${myShots} shots and none followed a pass to the shooter. The chances are coming from loose balls or long efforts.`, times(tm, ["shot"]));
   if (mine.corners >= 4) add("strength", "Wins plenty of corners", `${mine.corners} corners found. Worth a planned routine.`, times(tm, ["corner"]));

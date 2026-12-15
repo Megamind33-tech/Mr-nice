@@ -1,4 +1,6 @@
 import type { AnalysisDoc } from "./analysis-lenses";
+import { detectEvents, setUpPass } from "./analysis-events.ts";
+import { readGame } from "./analysis-insights.ts";
 
 /** Everything the halftime report says, worked out from the analysis. Pure, so it can be tested. */
 export type HalfStats = {
@@ -7,6 +9,8 @@ export type HalfStats = {
   possession: [number, number] | null;
   won: [number, number];
   presses: [number, number];
+  /** Passes that led to a shot within 8 s, for team 0 and team 1. Estimated, like the shots they come from. */
+  keyPasses: [number, number];
   /** Share of the pitch our side controlled on average, 0..1. */
   space: number | null;
 };
@@ -20,7 +24,7 @@ export type Report = {
 
 const MAX_MS = 12; // faster than this between samples is a tracking jump, not running
 
-function half(doc: AnalysisDoc, from: number, to: number): { st: HalfStats; per: Map<number, PlayerHalf> } {
+function half(doc: AnalysisDoc, from: number, to: number, key: { t: number; team: number }[]): { st: HalfStats; per: Map<number, PlayerHalf> } {
   const pitch = doc.pitch!;
   const per = new Map<number, PlayerHalf>();
   const c = [0, 0];
@@ -50,15 +54,21 @@ function half(doc: AnalysisDoc, from: number, to: number): { st: HalfStats; per:
   const cnt = (kind: string): [number, number] => [ev.filter((e) => e.kind === kind && e.team === 0).length, ev.filter((e) => e.kind === kind && e.team === 1).length];
   return {
     per,
-    st: { seconds: Number.isFinite(last) ? last - first : 0, possession: tot ? [c[0] / tot, c[1] / tot] : null, won: cnt("recovery"), presses: cnt("press"), space: spN ? spSum / spN : null },
+    st: { seconds: Number.isFinite(last) ? last - first : 0, possession: tot ? [c[0] / tot, c[1] / tot] : null, won: cnt("recovery"), presses: cnt("press"), keyPasses: [key.filter((k) => k.team === 0 && k.t >= from && k.t < to).length, key.filter((k) => k.team === 1 && k.t >= from && k.t < to).length], space: spN ? spSum / spN : null },
   };
 }
 
-export function buildReport(doc: AnalysisDoc, split: number | null): Report | null {
+export function buildReport(doc: AnalysisDoc, split: number | null, dismissed: readonly string[] = []): Report | null {
   if (!doc.pitch) return null;
+  // Key passes are an extra: if the game read cannot be made from this analysis, the rest of the report still works.
+  let key: { t: number; team: number }[] = [];
+  try {
+    const passes = readGame(doc)?.passes ?? [];
+    key = detectEvents(doc).filter((e) => e.kind === "shot" && !dismissed.includes(e.id)).flatMap((e) => { const p = setUpPass(e, passes); return p ? [{ t: p.t, team: p.team }] : []; });
+  } catch { key = []; }
   const end = (doc.frames.at(-1)?.t ?? 0) + 1;
   const cut = split !== null && split > 0 && split < end ? split : null;
-  const A = half(doc, 0, cut ?? end), B = cut !== null ? half(doc, cut, end) : null;
+  const A = half(doc, 0, cut ?? end, key), B = cut !== null ? half(doc, cut, end, key) : null;
   const ids = new Set([...A.per.keys(), ...(B?.per.keys() ?? [])]);
   const players = [...ids].map((id) => {
     const a = A.per.get(id) ?? { id, team: B!.per.get(id)!.team, distance: 0, top: 0, seconds: 0 };
@@ -81,6 +91,7 @@ export function talkingPoints(r: Report, own: number, name: (id: number) => stri
   }
   if (a.won[own] + a.won[them] > 0) out.push(a.won[own] >= a.won[them] ? `We won the ball back ${a.won[own]} times against their ${a.won[them]}. The pressing is working.` : `They won it back ${a.won[them]} times and we only ${a.won[own]}. Close the ball carrier down faster.`);
   if (a.space !== null) { const s = pc(own === 0 ? a.space : 1 - a.space); out.push(s >= 52 ? `We controlled ${s}% of the pitch. Use the space we own.` : s <= 48 ? `They controlled more of the pitch (we had ${s}%). Stay compact and tighten the gaps between lines.` : "Space on the pitch was even."); }
+  if (a.keyPasses[own] + a.keyPasses[them] > 0) out.push(a.keyPasses[own] >= a.keyPasses[them] ? `We set up ${a.keyPasses[own]} shot${a.keyPasses[own] === 1 ? "" : "s"} with a pass ${label} against their ${a.keyPasses[them]}. Keep finding the player in the box.` : `They set up ${a.keyPasses[them]} shots with a pass ${label} and we only ${a.keyPasses[own]}. Cut out the pass before the shot.`);
   const mine = r.players.filter((p) => p.team === own);
   const top = [...mine].sort((x, y) => y.a.top - x.a.top)[0];
   if (top && top.a.top > 0) out.push(`Quickest of ours: ${name(top.id)} at ${Math.round(top.a.top)} km/h.`);

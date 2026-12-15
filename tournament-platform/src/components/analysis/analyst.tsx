@@ -145,7 +145,8 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
   const cm = countEvents(kept, own), co = countEvents(kept, 1 - own);
   if (!ins) return null;
   const assists = (tm: number) => kept.filter((e) => e.kind === "goal" && e.team === tm && setUpPass(e, ins.passes)).length;
-  const keyPasses = (tm: number) => kept.filter((e) => e.team === tm && setUpPass(e, ins.passes)).length;
+  // A goal is also a shot, so key passes count shots only.
+  const keyPasses = (tm: number) => kept.filter((e) => e.kind === "shot" && e.team === tm && setUpPass(e, ins.passes)).length;
   const me = ins.teams[own], op = ins.teams[1 - own];
   const tabs: [Tab, string, typeof BarChart3][] = [["dashboard", "Dashboard", BarChart3], ["insights", "Read of the game", Lightbulb], ["moments", "Goals & set pieces", Flag], ["players", "Player reports", UserRound], ["board", "Tag board", Tag]];
   const pct = (a: TeamRead, v: number) => (a.passes ? (v / a.passes) * 100 : null);
@@ -157,8 +158,10 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
   const made = sel ? ins.passes.filter((p) => p.by === sel.id) : [], got = sel ? ins.passes.filter((p) => p.rcv === sel.id) : [];
   const lostB = sel ? ins.turnovers.filter((o) => o.by === sel.id) : [], wonB = sel ? ins.turnovers.filter((o) => o.won === sel.id) : [];
   const shotsBy = sel ? kept.filter((e) => (e.kind === "shot" || e.kind === "goal") && e.by === sel.id) : [];
+  const shotCount = shotsBy.filter((e) => e.kind === "shot").length;
   // The pass that put the shooter on the ball in the 8 s before the shot. A pass before a goal is an assist, before any other shot a key pass.
-  const setUp = sel ? kept.filter((e) => setUpPass(e, ins.passes)?.by === sel.id) : [];
+  const setUp = sel ? kept.filter((e) => e.kind === "shot" && setUpPass(e, ins.passes)?.by === sel.id) : [];
+  const isGoal = (e: { t: number; team: number | null }) => kept.some((g) => g.kind === "goal" && g.t === e.t && g.team === e.team);
   const clipFinding = (f: Finding) => onClip(f.title, f.evidence, f.detail);
 
   return (
@@ -178,7 +181,7 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
             <Bar name="Goals" a={cm.goals} b={co.goals} />
             <Bar name="Assists" a={assists(own)} b={assists(1 - own)} />
             <Bar name="Key passes (before a shot)" a={keyPasses(own)} b={keyPasses(1 - own)} />
-            <Bar name="Shots (incl. goals)" a={cm.shots + cm.goals} b={co.shots + co.goals} />
+            <Bar name="Shots (incl. goals)" a={cm.shots} b={co.shots} />
             <Bar name="Corners" a={cm.corners} b={co.corners} />
             {([["Throw-ins", "throwIns"], ["Goal kicks", "goalKicks"], ["Free kicks", "freeKicks"], ["Penalties", "penalties"], ["Kick-offs", "kickOffs"]] as const).filter(([, k]) => cm[k] + co[k] > 0).map(([n, k]) => <Bar key={k} name={n} a={cm[k]} b={co[k]} better="none" />)}
             <Bar name="Possession %" a={me.possession === null ? null : me.possession * 100} b={op.possession === null ? null : op.possession * 100} />
@@ -220,7 +223,7 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[own, 1 - own].map((tm) => { const c = countEvents(events.filter((e) => !dismissed.includes(e.id)), tm); return (
             <div key={tm} className="border-l-[3px] bg-white/[.04] p-3" style={{ borderColor: TEAM_COLOR[tm] }}>
               <p className="text-[11px] font-bold uppercase tracking-wider text-white/55">{tm === own ? "Our team" : "Opponent"}</p>
-              <p className={`${num} mt-1 text-2xl font-bold text-white`}>{c.goals} <span className="text-sm font-semibold text-white/55">goals</span> · {c.shots + c.goals} <span className="text-sm font-semibold text-white/55">shots</span></p>
+              <p className={`${num} mt-1 text-2xl font-bold text-white`}>{c.goals} <span className="text-sm font-semibold text-white/55">goals</span> · {c.shots} <span className="text-sm font-semibold text-white/55">shots</span></p>
               <p className="mt-1 text-xs text-white/60">{c.corners} corners · {c.throwIns} throw-ins · {c.goalKicks} goal kicks · {c.freeKicks} free kicks · {c.penalties} penalties</p></div>); })}</div>
           <p className="mt-3 text-sm text-white/65">Found from where the ball and players were. Watch each one, then keep it or remove it. Kept moments can be saved as clips.</p>
           <ul className="mt-2 divide-y divide-white/10">{events.filter((e) => !dismissed.includes(e.id)).map((e) => (
@@ -253,14 +256,14 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
                 <p className="mt-1 text-xs text-white/45">Whole match. Pass and ball numbers follow the period filter above.</p>
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   {([["Distance", `${(sel.s.distance_m / 1000).toFixed(2)}`, "km"], ["Top speed", `${Math.round(sel.s.top_speed_kmh)}`, "km/h"], ["Sprints", `${sel.s.sprints}`, ""], ["High speed", phys ? `${Math.round(phys.high_intensity_m)}` : "–", "m"], ["Accelerations", phys ? `${phys.accelerations}` : "–", ""], ["Power", phys ? `${phys.avg_power_wkg}` : "–", "W/kg"],
-                    ["Passes", `${made.length}`, ""], ["Forward", `${made.length ? Math.round((made.filter((p) => p.kind === "forward").length / made.length) * 100) : 0}`, "%"], ["Received", `${got.length}`, ""], ["Balls won", `${wonB.length}`, ""], ["Balls lost", `${lostB.length}`, ""], ["Shots", `${shotsBy.length}`, ""], ["Goals", `${shotsBy.filter((e) => e.kind === "goal").length}`, ""], ["Assists", `${setUp.filter((e) => e.kind === "goal").length}`, ""], ["Key passes", `${setUp.length}`, ""], ["Time on pitch", `${Math.round(sel.s.seconds / 60)}`, "min"]] as const).map(([k, v, u]) => (
+                    ["Passes", `${made.length}`, ""], ["Forward", `${made.length ? Math.round((made.filter((p) => p.kind === "forward").length / made.length) * 100) : 0}`, "%"], ["Received", `${got.length}`, ""], ["Balls won", `${wonB.length}`, ""], ["Balls lost", `${lostB.length}`, ""], ["Shots", `${shotCount}`, ""], ["Goals", `${shotsBy.filter((e) => e.kind === "goal").length}`, ""], ["Assists", `${setUp.filter(isGoal).length}`, ""], ["Key passes", `${setUp.length}`, ""], ["Time on pitch", `${Math.round(sel.s.seconds / 60)}`, "min"]] as const).map(([k, v, u]) => (
                     <div key={k} className="border border-white/[.08] bg-white/[.03] px-2.5 py-2"><p className="text-[10px] font-bold uppercase tracking-[.14em] text-white/45">{k}</p><p className={`${num} text-[28px] font-bold leading-none`}>{v}<span className="ml-1 text-xs font-semibold text-white/45">{u}</span></p></div>))}
                 </div>
                 {setUp.length > 0 && (
                   <div className="mt-4"><p className={label}>Key passes by {nameOf(sel.id)}</p>
                     <ul className="mt-2 flex flex-wrap gap-2">{setUp.map((e) => { const p = setUpPass(e, ins.passes); return (
                       <li key={e.id}><button type="button" onClick={() => onSeek((p?.t ?? e.t) - 3, e.t + 5)} title={`${EVENT_LABEL[e.kind]} for ${nameOf(e.by as number)}. Watch it`} className={`${ghost} !h-8 gap-2`}>
-                        <span className="tabular-nums">{fmtClock(p?.t ?? e.t)}</span><span className="px-1.5 text-[11px] font-extrabold uppercase text-black" style={{ background: e.kind === "goal" ? "#c9f53b" : TEAM_COLOR[own] }}>{e.kind === "goal" ? "Assist" : "Key pass"}</span></button></li>); })}</ul></div>)}
+                        <span className="tabular-nums">{fmtClock(p?.t ?? e.t)}</span><span className="px-1.5 text-[11px] font-extrabold uppercase text-black" style={{ background: isGoal(e) ? "#c9f53b" : TEAM_COLOR[own] }}>{isGoal(e) ? "Assist" : "Key pass"}</span></button></li>); })}</ul></div>)}
                 {phys && (() => { const b = phys.bands_m, tot = Object.values(b).reduce((x, y) => x + y, 0) || 1; const cols = ["#64748b", "#38bdf8", "#22c55e", "#f59e0b", "#ef4444"]; return (
                   <div className="mt-4"><p className={label}>Speed zones</p><div className="mt-2 flex h-3 overflow-hidden">{Object.entries(b).map(([k, v], i) => <span key={k} title={`${k}: ${Math.round(v)} m`} style={{ width: `${(v / tot) * 100}%`, background: cols[i] }} />)}</div>
                     <div className="mt-1.5 flex flex-wrap gap-x-3 text-[11px] text-white/55">{Object.entries(b).map(([k, v], i) => <span key={k}><i className="mr-1 inline-block size-2" style={{ background: cols[i] }} />{k} {Math.round(v)} m</span>)}</div></div>); })()}
