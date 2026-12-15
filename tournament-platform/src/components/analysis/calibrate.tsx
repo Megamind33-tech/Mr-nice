@@ -12,8 +12,8 @@ type Key = { frame: number; points: Pt[] };
  * Pick a landmark on the pitch diagram, then click where it is in the frame. Four or more points per frame.
  * A fixed camera needs one frame; a panning camera needs a new frame every few seconds.
  */
-const ghost = "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[.06] px-3.5 text-sm font-semibold text-white/90 transition hover:bg-white/15";
-const lime = "inline-flex h-11 items-center justify-center rounded-lg bg-[#c9f53b] px-4 text-sm font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-50";
+const ghost = "inline-flex h-9 items-center justify-center gap-1.5 rounded-[2px] border border-white/15 bg-white/[.06] px-3.5 text-sm font-semibold text-white/90 transition hover:bg-white/15";
+const lime = "inline-flex h-11 items-center justify-center rounded-[2px] bg-[#c9f53b] px-4 text-sm font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-50";
 
 export function Calibrate({ jobId, getVideo, fps, size, initial, onClose }: { jobId: string; getVideo: () => HTMLVideoElement | null; fps: number; size: { width: number; height: number }; initial: Key[]; onClose: () => void }) {
   const frameRef = useRef<HTMLCanvasElement>(null);
@@ -100,22 +100,22 @@ export function Calibrate({ jobId, getVideo, fps, size, initial, onClose }: { jo
 
   const enough = count >= 4;
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/85 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-label="Show the pitch">
-      <div className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col gap-3 rounded-2xl bg-[#0b0e13] p-5 text-white ring-1 ring-white/10">
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#04060a] p-3 sm:p-5" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px)", backgroundSize: "48px 48px" }} role="dialog" aria-modal="true" aria-label="Show the pitch">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1500px] flex-1 flex-col gap-4 text-white">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-[family-name:var(--font-display)] text-3xl font-bold uppercase tracking-wide">Show us the pitch</h2>
-            <p className="text-sm text-white/60">We will point to a spot on the pitch diagram. Tap the same spot on the video. Skip any you cannot see. You only need 4.</p>
+            <div className="flex items-center gap-4"><span className="inline-block -skew-x-12 bg-[#c9f53b] px-3 py-1 font-[family-name:var(--font-display)] text-sm font-extrabold uppercase tracking-[.14em] text-black">Pitch setup</span><h2 className="font-[family-name:var(--font-display)] text-[34px] font-bold uppercase leading-none tracking-wide">Show us the pitch</h2></div>
+            <p className="mt-2 text-sm text-white/60">We will point to a spot on the pitch diagram. Tap the same spot on the video. Skip any you cannot see. You only need 4.</p>
           </div>
           <button type="button" onClick={onClose} className={ghost}>Close</button>
         </div>
         <div className="grid min-h-0 flex-1 gap-4 overflow-auto lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0">
-            <canvas ref={frameRef} onClick={onFrame} className="w-full cursor-crosshair rounded-xl bg-black ring-1 ring-white/10" aria-label="Video frame. Tap where the highlighted spot is." />
+            <canvas ref={frameRef} onClick={onFrame} className="w-full cursor-crosshair bg-black ring-1 ring-white/15" aria-label="Video frame. Tap where the highlighted spot is." />
             <p className="mt-1.5 text-xs text-white/45">This is the video paused at {((cur?.frame ?? 0) / fps).toFixed(1)} s. If the pitch lines are hard to see here, close this, pause the video on a clearer moment and open it again.</p>
           </div>
           <div className="space-y-3">
-            <div className="rounded-xl border border-[#c9f53b]/30 bg-[#c9f53b]/[.08] p-3.5">
+            <div className="border border-[#c9f53b]/30 bg-[#c9f53b]/[.08] p-3.5 shadow-[inset_0_2px_0_rgba(201,245,59,.7)] [clip-path:polygon(0_0,calc(100%-18px)_0,100%_18px,100%_100%,0_100%)]">
               {target !== null ? (<>
                 <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-[#c9f53b]">Next spot</p>
                 <p className="mt-0.5 text-lg font-bold leading-tight">{PITCH_POINTS[target - 1].label}</p>
@@ -125,9 +125,9 @@ export function Calibrate({ jobId, getVideo, fps, size, initial, onClose }: { jo
                 <p className="mt-1 text-[13px] text-white/65">{enough ? "Press the green button to finish." : "Use Start again to try more spots."}</p>
               </>)}
             </div>
-            <canvas ref={diagRef} width={600} height={360} className="w-full rounded-xl ring-1 ring-white/10" aria-label="Pitch diagram. The highlighted dot is the spot to tap." />
+            <canvas ref={diagRef} width={600} height={360} className="w-full ring-1 ring-white/15" aria-label="Pitch diagram. The highlighted dot is the spot to tap." />
             <div className="flex items-center gap-2" aria-label={`${count} of 4 spots placed`}>
-              {[0, 1, 2, 3].map((i) => <span key={i} className={`h-2 flex-1 rounded-full ${i < count ? "bg-[#c9f53b]" : "bg-white/15"}`} />)}
+              {[0, 1, 2, 3].map((i) => <span key={i} className={`h-2 flex-1 ${i < count ? "bg-[#c9f53b]" : "bg-white/15"}`} />)}
               <span className="text-xs font-semibold text-white/60">{Math.min(count, 4)}/4{count > 4 ? ` (+${count - 4})` : ""}</span>
             </div>
             <div className="flex flex-wrap gap-2">
