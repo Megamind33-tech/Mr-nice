@@ -155,6 +155,8 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
   const made = sel ? ins.passes.filter((p) => p.by === sel.id) : [], got = sel ? ins.passes.filter((p) => p.rcv === sel.id) : [];
   const lostB = sel ? ins.turnovers.filter((o) => o.by === sel.id) : [], wonB = sel ? ins.turnovers.filter((o) => o.won === sel.id) : [];
   const shotsBy = sel ? kept.filter((e) => (e.kind === "shot" || e.kind === "goal") && e.by === sel.id) : [];
+  // The pass that put the shooter on the ball in the 8 s before the shot. A pass before a goal is an assist, before any other shot a key pass.
+  const setUp = sel ? kept.filter((e) => (e.kind === "shot" || e.kind === "goal") && e.by != null && ins.passes.some((p) => p.by === sel.id && p.rcv === e.by && p.team === e.team && e.t - p.t >= 0 && e.t - p.t <= 8)) : [];
   const clipFinding = (f: Finding) => onClip(f.title, f.evidence, f.detail);
 
   return (
@@ -247,7 +249,7 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
                 <p className="mt-1 text-xs text-white/45">Whole match. Pass and ball numbers follow the period filter above.</p>
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   {([["Distance", `${(sel.s.distance_m / 1000).toFixed(2)}`, "km"], ["Top speed", `${Math.round(sel.s.top_speed_kmh)}`, "km/h"], ["Sprints", `${sel.s.sprints}`, ""], ["High speed", phys ? `${Math.round(phys.high_intensity_m)}` : "–", "m"], ["Accelerations", phys ? `${phys.accelerations}` : "–", ""], ["Power", phys ? `${phys.avg_power_wkg}` : "–", "W/kg"],
-                    ["Passes", `${made.length}`, ""], ["Forward", `${made.length ? Math.round((made.filter((p) => p.kind === "forward").length / made.length) * 100) : 0}`, "%"], ["Received", `${got.length}`, ""], ["Balls won", `${wonB.length}`, ""], ["Balls lost", `${lostB.length}`, ""], ["Shots", `${shotsBy.length}`, ""], ["Goals", `${shotsBy.filter((e) => e.kind === "goal").length}`, ""], ["Time on pitch", `${Math.round(sel.s.seconds / 60)}`, "min"]] as const).map(([k, v, u]) => (
+                    ["Passes", `${made.length}`, ""], ["Forward", `${made.length ? Math.round((made.filter((p) => p.kind === "forward").length / made.length) * 100) : 0}`, "%"], ["Received", `${got.length}`, ""], ["Balls won", `${wonB.length}`, ""], ["Balls lost", `${lostB.length}`, ""], ["Shots", `${shotsBy.length}`, ""], ["Goals", `${shotsBy.filter((e) => e.kind === "goal").length}`, ""], ["Assists", `${setUp.filter((e) => e.kind === "goal").length}`, ""], ["Key passes", `${setUp.length}`, ""], ["Time on pitch", `${Math.round(sel.s.seconds / 60)}`, "min"]] as const).map(([k, v, u]) => (
                     <div key={k} className="border border-white/[.08] bg-white/[.03] px-2.5 py-2"><p className="text-[10px] font-bold uppercase tracking-[.14em] text-white/45">{k}</p><p className={`${num} text-[28px] font-bold leading-none`}>{v}<span className="ml-1 text-xs font-semibold text-white/45">{u}</span></p></div>))}
                 </div>
                 {phys && (() => { const b = phys.bands_m, tot = Object.values(b).reduce((x, y) => x + y, 0) || 1; const cols = ["#64748b", "#38bdf8", "#22c55e", "#f59e0b", "#ef4444"]; return (

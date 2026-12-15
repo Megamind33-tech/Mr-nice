@@ -66,3 +66,13 @@ test("a shot and goal are credited to the player who had the ball", () => {
   assert.equal(ev.find((e) => e.kind === "shot")?.by, 4);
   assert.equal(ev.find((e) => e.kind === "goal")?.by, 4);
 });
+
+test("the pass before a shot is found in the passes list", async () => {
+  const { readGame } = await import("../src/lib/analysis-insights.ts");
+  const doc = build([[60, 35], [80, 35], [105, 35], [119.5, 35], [119.5, 35], [119.5, 35]]) as { pitch: { frames: { c: number | null }[] } };
+  [3, 3, 4, 4, 4, 4].forEach((c, i) => { doc.pitch.frames[i].c = c; });
+  const r = readGame(doc as never);
+  const shot = detectEvents(doc as never).find((e) => e.kind === "shot");
+  assert.ok(r && shot && shot.by === 4);
+  assert.ok(r.passes.some((p) => p.by === 3 && p.rcv === 4 && shot.t - p.t >= 0 && shot.t - p.t <= 8));
+});
