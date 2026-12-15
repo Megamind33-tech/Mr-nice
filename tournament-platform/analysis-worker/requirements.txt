@@ -12,3 +12,4 @@ transformers      # Apache-2.0 - SigLIP embeddings for team split
 tqdm
 # roboflow/sports (MIT): team classifier, pitch config, view transformer, radar
 # install from a checkout:  pip install -e /path/to/sports
+floodlight         # MIT        - kinematics, metabolic power, team geometry (floodlight-sports)

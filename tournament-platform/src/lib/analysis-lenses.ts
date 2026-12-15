@@ -15,6 +15,7 @@ export type AnalysisDoc = {
   pitch?: {
     length: number; width: number; grid: [number, number]; teams: Record<string, number>;
     frames: PitchFrame[]; stats: Record<string, PlayerStats>; events: AnalysisEvent[]; possession: [number, number]; keyframes: number;
+    physical?: { players: Record<string, { bands_m: Record<string, number>; high_intensity_m: number; accelerations: number; decelerations: number; avg_power_wkg: number }>; teams: Record<string, { cx: (number | null)[]; cy: (number | null)[]; area: (number | null)[] }> };
   };
 };
 

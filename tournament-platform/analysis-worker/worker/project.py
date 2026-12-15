@@ -198,6 +198,14 @@ def project(tracking: dict, calibration: dict) -> dict:
             "c": carrier, "pr": press, "sp": space,
         })
 
+    # 4. Physical load and team shape through floodlight (MIT). A failure here must not lose the whole analysis.
+    try:
+        from .physical import compute as physical
+        by_frame = [{t: (v[0], v[1]) for t, v in pos.get(i, {}).items()} for i in range(len(frames))]
+        phys = physical(by_frame, team, vid["fps"] / vid["stride"])
+    except Exception as e:  # noqa: BLE001
+        phys = {"players": {}, "teams": {}, "error": str(e)[:200]}
+
     n_poss = max(1, poss[0] + poss[1])
     return {
         **tracking,
@@ -206,7 +214,7 @@ def project(tracking: dict, calibration: dict) -> dict:
             "teams": {str(t): v for t, v in team.items()},
             "frames": out_frames, "stats": stats, "events": events,
             "possession": [round(poss[0] / n_poss, 3), round(poss[1] / n_poss, 3)],
-            "keyframes": len(keys),
+            "keyframes": len(keys), "physical": phys,
         },
     }
 

@@ -7,6 +7,8 @@ import { TAG_PRESETS, frameAt, fmtClock } from "@/lib/analysis";
 import { NEUTRAL, TEAM_COLOR, attackDirection, controlGrid, pressers, speedColor, teamShape, trail, type AnalysisDoc } from "@/lib/analysis-lenses";
 import { Calibrate } from "./calibrate";
 import { HalftimeReport } from "./halftime";
+import { AnalystPanel, BOARD, colourOfTag, type TagBoardItem } from "./analyst";
+import { readGame } from "@/lib/analysis-insights";
 import { drawPitch } from "./pitch-draw";
 
 type Tag = { id: string; startSec: number; endSec: number; label: string; note: string; trackId: number | null; shareToken: string | null };
@@ -71,6 +73,10 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
   const [tags, setTags] = useState(initialTags);
   const [calibrating, setCalibrating] = useState(false);
   const [report, setReport] = useState(false);
+  const [half, setHalf] = useState<number | null>(job.halftimeSec);
+  const [period, setPeriod] = useState<"all" | "first" | "second">("all");
+  const [lead, setLead] = useState(5);
+  const [toast, setToast] = useState("");
   const [shared, setShared] = useState<string | null>(null);
   const [own, setOwn] = useState<number | null>(job.ownTeam);
   const [mapping, setMapping] = useState(job.mapping);
@@ -333,6 +339,24 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     setTimeout(() => URL.revokeObjectURL(link.href), 4000);
     setExp(null); if (wasLoop) setLoop(wasLoop);
   }
+  const range: [number, number] = period === "first" && half ? [0, half] : period === "second" && half ? [half, Infinity] : [0, Infinity];
+  const all = useMemo(() => (doc ? readGame(doc) : null), [doc]);
+  const tagCounts = useMemo(() => tags.reduce<Record<string, number>>((m, g) => { m[g.label] = (m[g.label] ?? 0) + 1; return m; }, {}), [tags]);
+  const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 2500); };
+  const addClip = useCallback(async (label: string, a: number, b: number, note: string) => {
+    const res = await addTag(job.id, { startSec: Math.max(0, a), endSec: b, label: label.slice(0, 60), note, trackId: null });
+    if (res.ok) setTags((l) => [...l, { id: res.id ?? crypto.randomUUID(), startSec: Math.max(0, a), endSec: b, label: label.slice(0, 60), note, trackId: null, shareToken: null }].sort((x, y) => x.startSec - y.startSec));
+    return res.ok;
+  }, [job.id]);
+  const quickTag = useCallback(async (item: TagBoardItem) => {
+    const at = videoRef.current?.currentTime ?? 0;
+    if (await addClip(item.label, at - lead, at + lead, "")) say(`${item.label} saved at ${fmtClock(at)}`);
+  }, [addClip, lead]);
+  const seekLoop = useCallback((a: number, b: number) => { setLoop({ a, b }); seek(a); void videoRef.current?.play(); }, [seek]);
+  const clipsFrom = useCallback(async (label: string, at: number[], note: string) => {
+    let n = 0; for (const t of at) if (await addClip(label, t - 3, t + 7, note)) n++;
+    say(n ? `${n} clip${n === 1 ? "" : "s"} saved to Clips` : "Could not save the clips");
+  }, [addClip]);
   const pct = (s: number) => `${(s / (duration || 1)) * 100}%`;
   return (
     <div className="fixed inset-0 z-40 overflow-auto bg-[#04060a] text-white" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px), radial-gradient(1400px 600px at 15% -15%, rgba(201,245,59,.10), transparent 60%)", backgroundSize: "48px 48px, 48px 48px, auto" }}>
@@ -368,12 +392,14 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
           <div className={`${card} p-3`}>
             <div className="flex items-center gap-3">
               <button type="button" onClick={toggleBtn} aria-label={playing ? "Pause" : "Play"} className="grid size-11 shrink-0 place-items-center rounded-full bg-[#c9f53b] text-black transition hover:bg-[#d8ff55] focus-visible:outline-2 focus-visible:outline-white">{playing ? <Pause className="size-5 fill-black" /> : <Play className="size-5 translate-x-px fill-black" />}</button>
-              <div ref={lane} onPointerDown={scrub} role="slider" aria-label="Timeline" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(t)} tabIndex={0} className="relative h-[68px] flex-1 cursor-pointer touch-none select-none">
-                {[["Clips", 4], ["Won", 26], ["Press", 48]].map(([n, top]) => (
+              <div ref={lane} onPointerDown={scrub} role="slider" aria-label="Timeline" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(t)} tabIndex={0} className="relative h-[116px] flex-1 cursor-pointer touch-none select-none">
+                {[["Clips", 4], ["Won", 26], ["Lost", 48], ["Counter", 70], ["Press", 92]].map(([n, top]) => (
                   <div key={n as string} className="absolute inset-x-0 h-4 rounded bg-white/[.05]" style={{ top: top as number }}><span className="absolute -top-px left-1.5 text-[9px] font-semibold uppercase tracking-widest text-white/30">{n as string}</span></div>))}
-                {tags.map((g) => <span key={g.id} title={g.label} className="absolute top-1 h-4 rounded bg-sky-400/90" style={{ left: pct(g.startSec), width: `max(6px, ${pct(g.endSec - g.startSec)})` }} />)}
+                {tags.map((g) => <span key={g.id} title={g.label} className="absolute top-1 h-4 rounded" style={{ background: colourOfTag(g.label), left: pct(g.startSec), width: `max(6px, ${pct(g.endSec - g.startSec)})` }} />)}
                 {events.filter((e) => e.kind === "recovery").map((e, i) => <span key={i} className="absolute top-[26px] h-4 w-1.5 -translate-x-1/2 rounded bg-emerald-400" style={{ left: pct(e.t) }} />)}
-                {events.filter((e) => e.kind === "press").map((e, i) => <span key={i} className="absolute top-[48px] h-4 w-1.5 -translate-x-1/2 rounded bg-rose-400" style={{ left: pct(e.t) }} />)}
+                {all?.turnovers.map((o, i) => <span key={`l${i}`} className="absolute top-[48px] h-4 w-1.5 -translate-x-1/2 rounded bg-red-500/90" style={{ left: pct(o.t) }} />)}
+                {all?.counters.map((c, i) => <span key={`c${i}`} className="absolute top-[70px] h-4 w-2 -translate-x-1/2 rounded bg-amber-400" style={{ left: pct(c.t) }} />)}
+                {events.filter((e) => e.kind === "press").map((e, i) => <span key={i} className="absolute top-[92px] h-4 w-1.5 -translate-x-1/2 rounded bg-rose-400" style={{ left: pct(e.t) }} />)}
                 <span className="absolute inset-y-0 w-px bg-white" style={{ left: pct(t) }}><span className="absolute -top-1 left-1/2 size-2.5 -translate-x-1/2 rounded-full bg-white" /></span>
               </div>
               <button type="button" onClick={() => setReport(true)} disabled={!metres} title={metres ? "Halftime report" : "Set up the pitch first"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] bg-[#c9f53b] px-3 text-[13px] font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white"><ClipboardList className="size-4" />Halftime</button>
@@ -513,7 +539,18 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
           </div>
         </aside>
       </div>
-      {report && doc && <HalftimeReport jobId={job.id} doc={doc} own={ownTeam} name={nameOf} split={job.halftimeSec} now={t} onClose={() => setReport(false)} />}
+      {doc && (
+        <>
+          <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Period">
+            <span className={`text-[11px] font-bold uppercase tracking-[.16em] text-white/55`}>Period</span>
+            {([["all", "Whole match"], ["first", "1st half"], ["second", "2nd half"]] as const).map(([k, text]) => <button key={k} type="button" aria-pressed={period === k} disabled={k !== "all" && !half} onClick={() => setPeriod(k)} className={`h-8 rounded-[2px] px-3 text-[12px] font-bold uppercase tracking-wider transition disabled:opacity-35 ${period === k ? "bg-[#c9f53b] text-black" : "border border-white/15 bg-white/[.06] text-white/85 hover:bg-white/15"}`}>{text}</button>)}
+            {!half && <span className="text-[12px] text-white/40">Mark where the second half starts (Halftime button) to compare halves.</span>}
+          </div>
+          <AnalystPanel doc={doc} own={ownTeam} period={range} name={nameOf} mapped={mapped} nameOf={nameOf} onSeek={seekLoop} onClip={clipsFrom} onTag={quickTag} tagCounts={tagCounts} lead={lead} setLead={setLead} />
+        </>
+      )}
+      {toast && <div role="status" className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 bg-[#c9f53b] px-4 py-2 text-sm font-bold text-black shadow-xl">{toast}</div>}
+      {report && doc && <HalftimeReport jobId={job.id} doc={doc} own={ownTeam} name={nameOf} split={half} now={t} onSplit={setHalf} onClose={() => setReport(false)} />}
       {calibrating && doc && <Calibrate jobId={job.id} getVideo={getVideo} fps={doc.video.fps} size={{ width: doc.video.width, height: doc.video.height }} initial={job.calibration?.keyframes ?? []} onClose={() => setCalibrating(false)} />}
     </div>
     </div>

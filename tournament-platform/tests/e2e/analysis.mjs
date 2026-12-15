@@ -109,6 +109,18 @@ if (!ANALYSIS_PY || !ANALYSIS_WEIGHTS || !ANALYSIS_CLIP) {
       await page.getByRole("button", { name: /Stop sharing/ }).click(); await page.waitForTimeout(800);
       const gone = await (await browser.newContext()).newPage();
       check("stopped link no longer works", (await gone.goto(url))?.status() === 404); await gone.close();
+      const panel = page.getByLabel("Analyst");
+      check("analyst dashboard shows team bars", await panel.getByText("Possession %").first().isVisible() && await panel.getByText("Game momentum").isVisible());
+      await shot(page, "analysis-dashboard");
+      await panel.getByRole("button", { name: /Read of the game/ }).click();
+      check("read of the game lists both teams", await panel.getByText("Our team").isVisible() && await panel.getByText(/how to beat them/).isVisible());
+      await shot(page, "analysis-insights");
+      await panel.getByRole("button", { name: /Player reports/ }).click();
+      check("player report shows physical stats", await panel.getByText("Speed zones").isVisible().catch(() => false) || await panel.getByText("Top speed").first().isVisible());
+      await panel.getByRole("button", { name: /Tag board/ }).click();
+      await page.keyboard.press("1");
+      await page.getByText(/^Attack saved at/).waitFor({ timeout: 8000 });
+      check("tag board hotkey saves a clip", true);
       await page.getByRole("button", { name: "Halftime", exact: true }).click();
       check("halftime report opens with talking points", await page.getByText("What to tell the team").isVisible() && await page.getByText("Our share of the ball").first().isVisible());
       await shot(page, "analysis-halftime");

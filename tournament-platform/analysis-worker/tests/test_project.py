@@ -54,6 +54,11 @@ class Projection(unittest.TestCase):
         self.assertLess(s["2"]["distance_m"], 2.0)
         self.assertGreater(out["pitch"]["possession"][0], 0.8)
         self.assertGreater(s["1"]["sprints"] + 1, 0)
+        phys = out["pitch"]["physical"]
+        self.assertNotIn("error", phys)
+        # Player 1 runs at 6 m/s: almost all of it lands in the "run" and "high" bands, none in "walk".
+        b = phys["players"]["1"]["bands_m"]
+        self.assertGreater(b["run"] + b["high"], 0.7 * sum(b.values()))
 
 
 if __name__ == "__main__":

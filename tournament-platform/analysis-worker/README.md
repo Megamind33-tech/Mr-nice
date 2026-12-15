@@ -56,3 +56,9 @@ real pitch only within a few percent.
 
 Coordinates are image pixels. Speed, distance, spaces and pressing need pitch calibration (a homography
 per camera shot), which is the next stage. The ball is the weak class: expect gaps.
+
+## Physical and shape metrics (floodlight)
+
+`worker/physical.py` runs the projected tracks through [floodlight](https://github.com/floodlight-sports/floodlight) (MIT):
+speed bands, high-speed running, acceleration and deceleration efforts, metabolic power and team centroid/hull per sample.
+They land in `analysis.json` under `pitch.physical`. A failure there is recorded as `physical.error` and does not fail the job.
