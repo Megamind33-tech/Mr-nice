@@ -25,7 +25,9 @@ export default async function SharedClip({ params }: PageProps<"/clip/[token]">)
         <p className="mt-1 text-sm text-white/55">{job.title} · {fmtClock(tag.startSec)} to {fmtClock(tag.endSec)}</p>
         {KIND[tag.label] && <p className="mt-3 inline-block border-l-[3px] border-[#c9f53b] bg-white/[.05] px-3 py-1.5 text-sm text-white/80">{KIND[tag.label]}</p>}
         <div className="mt-5 overflow-hidden rounded-2xl bg-black ring-1 ring-white/10">
-          <video src={`/api/analysis/clip/${(await params).token}/video#t=${tag.startSec},${tag.endSec}`} controls playsInline loop autoPlay muted className="aspect-video w-full" />
+          {job.videoRemovedAt ? <p className="grid aspect-video place-items-center px-6 text-center text-sm text-white/70">This match video was deleted after the retention period, so the clip can no longer play.</p> : (
+            <video src={`/api/analysis/clip/${(await params).token}/video#t=${tag.startSec},${tag.endSec}`} controls playsInline loop autoPlay muted className="aspect-video w-full" />
+          )}
         </div>
         {tag.note && <div className="mt-5 rounded-2xl border border-white/10 bg-white/[.05] p-5"><p className="text-[11px] font-semibold uppercase tracking-[.14em] text-white/50">Coach&apos;s note</p><p className="mt-1.5 whitespace-pre-line text-lg leading-snug">{tag.note}</p></div>}
         <p className="mt-6 text-xs text-white/35">This link shows only this clip. Tap play, and use the speaker button for sound.</p>

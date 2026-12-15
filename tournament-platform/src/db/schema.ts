@@ -2822,6 +2822,16 @@ export const analysisJobs = pgTable("analysis_jobs", {
   readiness: jsonb("readiness"),
   /** How the last sync went: { at, ok, error? }. A failed sync must be visible to the coach. */
   sync: jsonb("sync"),
+  /** The club confirmed at upload that it has the right to film and analyse this match. */
+  rightsConfirmedAt: timestamp("rights_confirmed_at"),
+  /** Compute accounting: when the worker took the current stage, and the total worker time spent on this video. */
+  stageStartedAt: timestamp("stage_started_at"),
+  computeMs: integer("compute_ms").notNull().default(0),
+  /** Length of the filmed match in seconds, read from the analysis. */
+  videoSeconds: real("video_seconds"),
+  /** Retention: the stored video was deleted on this date (the numbers stay). Warned once before that. */
+  videoRemovedAt: timestamp("video_removed_at"),
+  retentionWarnedAt: timestamp("retention_warned_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [index("analysis_jobs_club_idx").on(t.clubId, t.createdAt)]);
@@ -2910,3 +2920,16 @@ export const analysisTags = pgTable("analysis_tags", {
   forPlayer: text("for_player"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("analysis_tags_job_idx").on(t.jobId, t.startSec), index("analysis_tags_playlist_idx").on(t.playlistToken)]);
+
+/** A coach's own rating of a player's match, kept next to the system's rating so the weights can be tuned against coach opinion. */
+export const analysisCoachRatings = pgTable("analysis_coach_ratings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  statId: uuid("stat_id").notNull().references(() => analysisPlayerStats.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** Tenths: 10 = 1.0 ... 100 = 10.0, the same scale as the system rating. */
+  rating: integer("rating").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("analysis_coach_ratings_stat_user_unique").on(t.statId, t.userId),
+  check("analysis_coach_ratings_range_chk", sql`${t.rating} between 10 and 100`),
+]);

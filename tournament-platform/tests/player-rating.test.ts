@@ -205,3 +205,17 @@ test("C7: youth and women's players are not rated against the adult men's benchm
   assert.match(r.reason ?? "", /adult men/);
   assert.notEqual(rateMatch(m, [], "Midfielder", true, null, true).rating, null, "adults still get the benchmark");
 });
+
+import { calibration, MIN_PAIRS } from "../src/lib/rating-calibration.ts";
+test("D8: calibration says when there is too little data, when the system tracks coaches, and when it is biased or weak", () => {
+  assert.equal(calibration([]).verdict.level, "need-more");
+  const mk = (n: number, f: (i: number) => [number, number]) => Array.from({ length: n }, (_, i) => { const [system, coach] = f(i); return { system, coach, position: i % 2 ? "Defender" : "Midfielder" }; });
+  assert.equal(calibration(mk(10, (i) => [60 + i, 60 + i])).verdict.level, "need-more", "agreement on 10 is still too few");
+  const good = calibration(mk(MIN_PAIRS, (i) => [50 + i, 50 + i + (i % 3 === 0 ? 3 : -3)]));
+  assert.equal(good.verdict.level, "good"); assert.ok(good.correlation! > 0.9); assert.equal(good.within1, 100);
+  const biased = calibration(mk(MIN_PAIRS, (i) => [70 + i, 55 + i]));
+  assert.equal(biased.verdict.level, "biased"); assert.equal(biased.meanDiff, 1.5);
+  const weak = calibration(mk(MIN_PAIRS, (i) => [50 + ((i * 7) % 40), 50 + ((i * 13) % 40)]));
+  assert.equal(weak.verdict.level, "weak");
+  assert.deepEqual(good.byGroup.map((g) => g.group).sort(), ["Defenders", "Midfielders"]);
+});

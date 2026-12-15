@@ -29,13 +29,13 @@ await step("the worker API is closed without the secret", async () => {
   check("claim without or with a wrong token is refused", r.status === 401 && r2.status === 401, `${r.status}/${r2.status}`);
 });
 await step("a non-video is refused", async () => {
-  const r = await page.request.post(`${B}/api/analysis?title=x`, { data: Buffer.from("not a video at all, just text") });
+  const r = await page.request.post(`${B}/api/analysis?title=x&rights=1`, { data: Buffer.from("not a video at all, just text") });
   check("text file rejected", r.status() === 415, String(r.status()));
 });
 let id = "";
 await step("upload a video", async () => {
   const clip = ANALYSIS_CLIP && fs.existsSync(ANALYSIS_CLIP) ? fs.readFileSync(ANALYSIS_CLIP) : Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom"), Buffer.alloc(40)]);
-  const r = await page.request.post(`${B}/api/analysis?title=${encodeURIComponent("Test match " + tag)}`, { data: clip, headers: { "content-type": "application/octet-stream" } });
+  const r = await page.request.post(`${B}/api/analysis?title=${encodeURIComponent("Test match " + tag)}&rights=1`, { data: clip, headers: { "content-type": "application/octet-stream" } });
   const j = await r.json(); id = j.id;
   check("upload accepted and a job created", r.status() === 200 && !!id, JSON.stringify(j));
   await page.goto(`${B}/dashboard/analysis`);

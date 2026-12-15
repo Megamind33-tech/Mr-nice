@@ -37,10 +37,11 @@ export async function POST(request: Request, ctx: RouteContext<"/api/analysis/wo
     return Response.json({ error: "Result too large or interrupted." }, { status: 413 });
   }
 
+  const spent = job.stageStartedAt ? Math.max(0, Date.now() - job.stageStartedAt.getTime()) : 0; // worker time for the cost per match
   const old = stage === "track" ? job.trackingKey : job.analysisKey;
   const patch = stage === "track"
-    ? { trackingKey: key, status: job.calibration ? "project_queued" : "tracked", progress: 1, message: null, error: null, updatedAt: new Date() }
-    : { analysisKey: key, status: "ready", progress: 1, message: null, error: null, updatedAt: new Date() };
+    ? { trackingKey: key, status: job.calibration ? "project_queued" : "tracked", progress: 1, message: null, error: null, computeMs: job.computeMs + spent, stageStartedAt: null, updatedAt: new Date() }
+    : { analysisKey: key, status: "ready", progress: 1, message: null, error: null, computeMs: job.computeMs + spent, stageStartedAt: null, updatedAt: new Date() };
   await db.update(J).set(patch).where(and(eq(J.id, id), eq(J.status, job.status)));
   if (stage === "project") after(() => syncAnalysis(id)); // a re-measured video refreshes its numbers by itself
   if (old) await storage.remove(old).catch(() => {});

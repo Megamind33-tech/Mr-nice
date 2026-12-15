@@ -48,7 +48,7 @@ export async function claimJob() {
       const [next] = await db.select().from(J).where(eq(J.status, from)).orderBy(asc(J.createdAt)).limit(1);
       if (!next) break;
       // The status guard makes two workers racing for one job safe: only one update matches.
-      const [got] = await db.update(J).set({ status: to, progress: 0, error: null, updatedAt: new Date() }).where(and(eq(J.id, next.id), eq(J.status, from))).returning();
+      const [got] = await db.update(J).set({ status: to, progress: 0, error: null, stageStartedAt: new Date(), updatedAt: new Date() }).where(and(eq(J.id, next.id), eq(J.status, from))).returning();
       if (got) return { job: got, stage: from === "queued" ? ("track" as const) : ("project" as const) };
     }
   }
@@ -329,4 +329,19 @@ export async function getPlayerGameSummary(playerId: string) {
     average: rated.length ? Math.round(rated.reduce((s, l) => s + (l.rating as number), 0) / rated.length) : null,
     moments, open,
   };
+}
+
+/** Matches where the club's coaches have rated a player themselves, next to the system rating, for tuning. Also the latest rated appearances still waiting for a coach rating by this user. */
+export async function getCalibrationData(clubId: string, userId: string) {
+  const db = await getDb(), P = schema.analysisPlayerStats, CR = schema.analysisCoachRatings;
+  const rows = await db.select({ id: P.id, rating: P.rating, name: schema.players.name, position: schema.players.position, opponent: schema.matches.opponentName, playedOn: schema.matches.playedOn })
+    .from(P).innerJoin(schema.players, eq(schema.players.id, P.playerId)).innerJoin(schema.analysisJobs, eq(schema.analysisJobs.id, P.jobId)).innerJoin(schema.matches, eq(schema.matches.id, P.matchId))
+    .where(and(eq(schema.analysisJobs.clubId, clubId), eq(schema.players.clubId, clubId), eq(P.needsReview, false), sql`${P.rating} is not null`)).orderBy(desc(schema.matches.playedOn)).limit(400);
+  const mine = new Map<string, number>(), all = new Map<string, number[]>();
+  if (rows.length) {
+    const given = await db.select({ statId: CR.statId, userId: CR.userId, rating: CR.rating }).from(CR).where(inArray(CR.statId, rows.map((r) => r.id)));
+    for (const g of given) { all.set(g.statId, [...(all.get(g.statId) ?? []), g.rating]); if (g.userId === userId) mine.set(g.statId, g.rating); }
+  }
+  const pairs = rows.filter((r) => all.has(r.id)).map((r) => { const v = all.get(r.id)!; return { system: r.rating!, coach: Math.round(v.reduce((a, b) => a + b, 0) / v.length), position: r.position }; });
+  return { pairs, todo: rows.slice(0, 15).map((r) => ({ id: r.id, name: r.name, position: r.position, opponent: r.opponent, playedOn: r.playedOn, system: r.rating!, mine: mine.get(r.id) ?? null })) };
 }

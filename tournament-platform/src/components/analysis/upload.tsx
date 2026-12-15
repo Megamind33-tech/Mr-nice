@@ -15,12 +15,15 @@ export function AnalysisUpload({ matches }: { matches: { id: string; label: stri
   const [matchId, setMatchId] = useState("");
   const [pct, setPct] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [rights, setRights] = useState(false);
 
   function send() {
     if (!picked) { setError("Choose a video first."); return; }
+    if (!rights) { setError("Confirm that you have the right to film and analyse this match."); return; }
     setError(""); setPct(0);
     const q = new URLSearchParams({ title: title.trim() || picked.name.replace(/\.[^.]+$/, "") });
     if (matchId) q.set("matchId", matchId);
+    q.set("rights", "1");
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/analysis?${q}`);
     xhr.upload.onprogress = (e) => e.lengthComputable && setPct(Math.round((e.loaded / e.total) * 100));
@@ -54,6 +57,7 @@ export function AnalysisUpload({ matches }: { matches: { id: string; label: stri
           </select>
           <span className="mt-1.5 block text-[12px] font-normal normal-case tracking-normal text-white/50">Official matches, friendlies and exhibitions share their numbers with the match card and the players&apos; profiles by themselves. Training never does.</span>
         </label>
+        <label className="flex items-start gap-2 text-[12px] font-normal normal-case tracking-normal text-white/70"><input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} className="mt-0.5 size-4 accent-[#c9f53b]" />I have the right to film and analyse this match (permission from the venue, league and, for youth players, their guardians where needed).</label>
         <div className="mt-auto flex items-center gap-3">
           <button type="button" onClick={send} disabled={pct !== null} className="inline-flex h-11 items-center justify-center gap-2 rounded-[2px] bg-[#c9f53b] px-5 text-sm font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-60">{pct === null ? "Upload and analyse" : `Uploading ${pct}%`}</button>
           {pct !== null && <div className="h-2 flex-1 overflow-hidden rounded-none bg-white/10" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-none bg-[#c9f53b] transition-[width]" style={{ width: `${pct}%` }} /></div>}

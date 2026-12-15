@@ -21,7 +21,9 @@ export default async function SharedPlaylist({ params }: PageProps<"/clip/p/[tok
       <div className="mx-auto max-w-3xl">
         <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#c9f53b]">{row.tags.find((t) => t.forPlayer)?.forPlayer ? `Clips for ${row.tags.find((t) => t.forPlayer)?.forPlayer}` : "Clips from your coach"}</p>
         <h1 className="mb-5 mt-1 font-[family-name:var(--font-display)] text-4xl font-bold uppercase leading-none tracking-wide">{row.job.title}</h1>
-        <PlaylistPlayer token={token} clips={row.tags.map((t) => ({ id: t.id, label: t.label, note: t.note, startSec: t.startSec, endSec: t.endSec }))} />
+        {row.job.videoRemovedAt ? <p className="px-2 py-10 text-center text-sm text-white/70">This match video was deleted after the retention period, so the clips can no longer play.</p> : (
+          <PlaylistPlayer token={token} clips={row.tags.map((t) => ({ id: t.id, label: t.label, note: t.note, startSec: t.startSec, endSec: t.endSec }))} />
+        )}
         <p className="mt-6 text-xs text-white/35">This link shows only these clips. Tap play, and use the speaker button for sound.</p>
       </div>
     </main>

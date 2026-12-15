@@ -51,3 +51,18 @@ export async function answerChallenge(id: string, fd: FormData): Promise<void> {
   revalidatePath("/player/data");
   revalidatePath("/dashboard/analysis/ratings");
 }
+
+/** A coach gives their own rating (1.0 to 10.0) of a player's match. It is kept next to the system rating to check how well the two agree. Never shown to players or the public. */
+export async function rateAsCoach(statId: string, fd: FormData): Promise<void> {
+  const user = await getUser();
+  if (!user || !/^[0-9a-f-]{36}$/.test(statId)) return;
+  const club = await clubForArea(user.id, "squad");
+  const value = Number(String(fd.get("rating") ?? "").replace(",", "."));
+  if (!club || !Number.isFinite(value) || value < 1 || value > 10) return;
+  const db = await getDb();
+  const [row] = await db.select({ jobClub: S.analysisJobs.clubId, matchId: S.analysisPlayerStats.matchId }).from(S.analysisPlayerStats).innerJoin(S.analysisJobs, eq(S.analysisJobs.id, S.analysisPlayerStats.jobId)).where(eq(S.analysisPlayerStats.id, statId));
+  if (!row || row.jobClub !== club.id || !row.matchId) return;
+  const rating = Math.round(value * 10);
+  await db.insert(S.analysisCoachRatings).values({ statId, userId: user.id, rating }).onConflictDoUpdate({ target: [S.analysisCoachRatings.statId, S.analysisCoachRatings.userId], set: { rating } });
+  revalidatePath("/dashboard/analysis/ratings");
+}

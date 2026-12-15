@@ -4,6 +4,7 @@ import { getUser } from "@/lib/auth";
 import { clubForArea } from "@/lib/club-studio";
 import { getMatch } from "@/lib/data";
 import { storage } from "@/lib/storage";
+import { usageThisMonth } from "@/lib/analysis-usage";
 
 const MAX_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB: a full match filmed from the stand
 const MAX_OPEN_JOBS = 5;
@@ -33,6 +34,11 @@ export async function POST(request: Request) {
     match = await getMatch(matchId);
     if (!match || match.clubId !== club.id) return json({ error: "Match not found." }, 404);
   }
+
+  // The club says it may film and analyse this match (venue, league and the other side's rules vary), once per upload.
+  if (url.searchParams.get("rights") !== "1") return json({ error: "Confirm that you have the right to film and analyse this match." }, 400);
+  const used = await usageThisMonth(club.id);
+  if (used.capMinutes && used.left !== null && used.left <= 0) return json({ error: `Your club has used its ${used.capMinutes} video minutes for this month. More can be analysed next month.` }, 429);
 
   const db = await getDb();
   const open = (await db.select({ s: schema.analysisJobs.status }).from(schema.analysisJobs).where(eq(schema.analysisJobs.clubId, club.id))).filter((r) => ["queued", "tracking", "project_queued", "projecting"].includes(r.s)).length;
@@ -75,7 +81,7 @@ export async function POST(request: Request) {
     return e instanceof Error && e.message === "TOO_LARGE" ? json({ error: "Video is too large. The limit is 2 GB." }, 413) : json({ error: "Upload failed. Please try again." }, 500);
   }
 
-  const [row] = await db.insert(schema.analysisJobs).values({ clubId: club.id, matchId: match?.id ?? null, title, videoKey: key, videoMime: kind.mime, sizeBytes: total }).returning({ id: schema.analysisJobs.id });
+  const [row] = await db.insert(schema.analysisJobs).values({ clubId: club.id, matchId: match?.id ?? null, title, videoKey: key, videoMime: kind.mime, sizeBytes: total, rightsConfirmedAt: new Date() }).returning({ id: schema.analysisJobs.id });
   return json({ ok: true, id: row.id });
 }
 import { eq } from "drizzle-orm";

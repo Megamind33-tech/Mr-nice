@@ -5,8 +5,9 @@ import { ArrowLeft } from "lucide-react";
 import { requireSeat } from "@/lib/guard";
 import { getUser } from "@/lib/auth";
 import { trainingScope } from "@/lib/club-studio";
-import { getOpenChallenges, getSquadRatings } from "@/lib/analysis-data";
-import { answerChallenge } from "@/app/actions/analysis-challenge";
+import { getCalibrationData, getOpenChallenges, getSquadRatings } from "@/lib/analysis-data";
+import { calibration, MIN_PAIRS } from "@/lib/rating-calibration";
+import { answerChallenge, rateAsCoach } from "@/app/actions/analysis-challenge";
 
 export const metadata: Metadata = { title: "Squad ratings from video" };
 
@@ -18,7 +19,8 @@ export default async function SquadRatings() {
   const seat = await requireSeat("squad");
   const user = await getUser();
   const scope = user ? await trainingScope(user.id, seat.club.id) : { all: false as const, teamIds: [] as string[] };
-  const [rows, asked] = await Promise.all([getSquadRatings(seat.club.id, scope.all ? null : scope.teamIds), getOpenChallenges(seat.club.id)]);
+  const [rows, asked, calib] = await Promise.all([getSquadRatings(seat.club.id, scope.all ? null : scope.teamIds), getOpenChallenges(seat.club.id), user ? getCalibrationData(seat.club.id, user.id) : { pairs: [], todo: [] }]);
+  const cal = calibration(calib.pairs);
   return (
     <div className="fixed inset-0 z-40 overflow-auto bg-[#04060a] text-white">
       <header className="sticky top-0 z-30 flex items-center gap-6 border-b border-white/10 bg-[#04060a]/90 px-4 py-3 backdrop-blur lg:px-6">
@@ -27,6 +29,21 @@ export default async function SquadRatings() {
       </header>
       <div className="mx-auto max-w-6xl px-4 py-6 lg:px-6">
         <p className="max-w-2xl text-sm text-white/65">Ratings come from tracked movement and ball involvement, never from opinion. Match and training are kept apart: only match numbers reach the public profile and match card. Training stays inside the club{scope.all ? "" : ", and you see the players on your team"}.</p>
+        <section className="mt-8 border border-white/10 bg-white/[.03] p-4" aria-labelledby="cal-h">
+          <h2 id="cal-h" className="text-sm font-black uppercase tracking-[.16em] text-[#c9f53b]">Check the ratings against your own eye</h2>
+          <p className="mt-2 max-w-2xl text-sm text-white/65">Give your own rating (1 to 10) for players from recent matches. Players and the public never see yours. Once about {MIN_PAIRS} are in, this shows how closely the system agrees with coaches, and whether its weights need changing.</p>
+          <p className={`mt-3 border-l-[3px] px-3 py-2 text-sm font-semibold ${cal.verdict.level === "good" ? "border-[#c9f53b] text-[#c9f53b]" : cal.verdict.level === "need-more" ? "border-white/30 text-white/80" : "border-amber-300 text-amber-200"}`}>{cal.verdict.text}</p>
+          {cal.n > 0 && <p className="mt-2 text-xs text-white/55">{cal.n} coach ratings · average gap {cal.meanDiff} (system minus coach) · average distance {cal.meanAbsDiff} · {cal.within1}% within one point{cal.byGroup.length > 0 && ` · ${cal.byGroup.map((g) => `${g.group} ${g.meanDiff > 0 ? "+" : ""}${g.meanDiff} (${g.n})`).join(", ")}`}</p>}
+          {calib.todo.length > 0 && <ul className="mt-3 divide-y divide-white/10">{calib.todo.map((t) => (
+            <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2 text-sm">
+              <span className="min-w-0 flex-1"><b>{t.name}</b> <span className="text-white/55">{t.position} · v {t.opponent} · {t.playedOn}</span></span>
+              <span className="text-white/55">{t.mine != null ? `System ${(t.system / 10).toFixed(1)}` : "System rating hidden until you rate"}</span>
+              <form action={rateAsCoach.bind(null, t.id)} className="flex items-center gap-2">
+                <input name="rating" type="number" step="0.1" min="1" max="10" required defaultValue={t.mine != null ? (t.mine / 10).toFixed(1) : undefined} aria-label={`Your rating of ${t.name} against ${t.opponent}`} className="h-9 w-20 border border-white/20 bg-[#10141b] px-2 text-sm text-white [color-scheme:dark]" />
+                <button className="h-9 border border-[#c9f53b]/60 px-3 text-[12px] font-bold uppercase tracking-wider text-[#c9f53b] hover:bg-[#c9f53b] hover:text-black">{t.mine != null ? "Update" : "Save"}</button>
+              </form>
+            </li>))}</ul>}
+        </section>
         {asked.length > 0 && (
           <section className="mt-6 border border-amber-300/50 bg-amber-300/[.06] p-4">
             <h2 className="text-sm font-black uppercase tracking-[.16em] text-amber-200">Players questioning their numbers ({asked.length})</h2>

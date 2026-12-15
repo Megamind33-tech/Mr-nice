@@ -30,6 +30,8 @@ export async function syncAnalysis(jobId: string): Promise<void> {
     if (!job || job.status !== "ready") return;
     const doc = (await readAnalysisDoc(job)) as AnalysisDoc | null;
     if (!doc?.pitch) return;
+    const last = doc.frames.length ? doc.frames[doc.frames.length - 1].t : 0;
+    if (last > 0 && job.videoSeconds == null) await db.update(J).set({ videoSeconds: last }).where(eq(J.id, jobId)); // match length, for usage and cost
     const squad = await getSquad(job.clubId);
     const mapping = (job.mapping as Record<string, string> | null) ?? {};
     // Say, for the coach, whether these numbers will reach the players and who is left out (also when no team is chosen yet).
