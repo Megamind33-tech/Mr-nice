@@ -22,6 +22,8 @@ const data: SiteData = {
   clubEvents: [],
 };
 
+export const instant = false; // read per request, like the report page
+
 /** Renders one ready-made block on a sample club. Used only to make the library thumbnails, never in production. */
 export default async function PresetPreview({ params }: { params: Promise<{ id: string }> }) {
   await connection();

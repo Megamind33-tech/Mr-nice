@@ -39,7 +39,7 @@ export async function claimProfile(token: string) {
   if (p.inviteEmail && p.inviteEmail !== user.email.toLowerCase()) return;
   const [mine] = await db.select({ id: S.players.id }).from(S.players).where(eq(S.players.userId, user.id));
   if (mine) return;
-  const [done] = await db.update(S.players).set({ userId: user.id, claimTokenHash: null, claimExpiresAt: null }).where(and(eq(S.players.id, p.id), isNull(S.players.userId))).returning({ id: S.players.id });
+  const [done] = await db.update(S.players).set({ userId: user.id, claimTokenHash: null, claimExpiresAt: null, dataTermsAt: new Date() }).where(and(eq(S.players.id, p.id), isNull(S.players.userId))).returning({ id: S.players.id });
   // A free agent added by an agency: accepting the invite is the player's consent to that agency representing them.
   if (done && p.addedByAgencyId && !p.clubId) {
     await db.update(S.representations).set({ status: "active", playerConsentAt: new Date() })

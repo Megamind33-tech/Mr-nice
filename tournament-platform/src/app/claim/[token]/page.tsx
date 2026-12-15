@@ -49,6 +49,10 @@ async function Body({ params }: { params: Promise<{ token: string }> }) {
         ) : (
           <form action={claimProfile.bind(null, token)} className="grid gap-4">
             <p className="text-black/70">Signed in as <b className="text-black">{user.email}</b>.</p>
+            <div className="border-l-[3px] border-black/20 pl-3 text-sm text-black/70">
+              <p className="font-semibold text-black">How your game data is used</p>
+              <p>Your club may measure your speed, distance and actions from match and training video and work out a rating. You see all of it in your studio and can ask your coach about any number, download it, hide it from the public, or erase it. Match numbers can appear on your public profile and the match card; training numbers stay with your club. If you are under 18, nothing about you is public unless a parent or guardian has consented. By claiming, you accept this.</p>
+            </div>
             <button className="mk-h h-12 bg-[#c9f53b] px-6 text-xl text-black transition hover:bg-black hover:text-white">This is me: claim my profile</button>
           </form>
         )}

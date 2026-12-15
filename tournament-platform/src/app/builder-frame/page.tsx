@@ -8,6 +8,8 @@ import { normalizeDoc } from "@/lib/site/spec";
 
 export const metadata: Metadata = { title: "Preview", robots: { index: false } };
 
+export const instant = false; // read per request, like the report page
+
 /** The editor's live preview. It lives outside /dashboard so the page shows with no workspace chrome around it. */
 export default async function BuilderFramePage() {
   await connection();

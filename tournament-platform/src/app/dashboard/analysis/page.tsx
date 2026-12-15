@@ -39,6 +39,7 @@ export default async function Analysis() {
       <ol className="mb-5 grid gap-3 sm:grid-cols-3">{[["01", "Upload the match video", "Any phone or camera recording works."], ["02", "We watch it for you", "Every player and the ball are followed. You can leave this page."], ["03", "Ask it questions", "Pick what you want to see: attacking, defending, who is working hardest."]].map(([n, t, d]) => (
         <li key={n} className={`${CARD} flex items-start gap-4 p-4`}><span className={`${num} text-[44px] font-bold leading-none text-[#c9f53b]`}>{n}</span><span className="pt-1"><span className="block text-[16px] font-bold">{t}</span><span className="text-[13px] text-white/55">{d}</span></span></li>
       ))}</ol>
+      <p className="mb-5 border-l-[3px] border-white/20 px-3 text-xs text-white/60">Built for football. For another sport the system still follows movement (distance, speed, sprints), but passes, shots and the data rating are football measures and should not be trusted there.</p>
       <section className={`${CARD} p-5 sm:p-6`}>
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div><p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[.16em] text-[#c9f53b]"><span className="h-2.5 w-[3px] bg-[#c9f53b]" />New analysis</p><h2 className={`${num} mt-1 text-[38px] font-bold uppercase leading-none tracking-wide`}>Send a video to the analyst</h2></div>
@@ -68,6 +69,7 @@ export default async function Analysis() {
                   <p className="mt-1 truncate text-sm text-white/55">{j.matchId ? matchName.get(j.matchId) ?? "Match" : "Not linked to a match"} · {j.createdAt.toLocaleDateString("en-GB")}</p>
                   <p className="mt-2 text-xs text-white/45">{s === "failed" && j.error ? j.error : STATUS_LABEL[s]}</p>
                   {s === "ready" && j.readiness != null && (() => { const r = readinessText(j.readiness as Readiness); return r.level === "ok" ? null : <p className="mt-2 border-l-[3px] border-amber-300 bg-amber-300/10 px-2 py-1 text-xs font-semibold text-amber-200" title={r.lines.join(" ")}>{r.short}: players are missing out</p>; })()}
+                  {s === "ready" && (() => { const y = j.sync as { ok: boolean; error?: string; note?: string } | null; if (!y) return null; if (!y.ok) return <p className="mt-2 border-l-[3px] border-red-400 bg-red-400/10 px-2 py-1 text-xs font-semibold text-red-300">The numbers did not reach the players. Open the video and save again to retry.</p>; return y.note ? <p className="mt-2 border-l-[3px] border-white/20 px-2 py-1 text-xs text-white/60">{y.note}</p> : null; })()}
                 </div>
               </Link>
             </li>

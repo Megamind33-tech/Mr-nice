@@ -9,6 +9,8 @@ export const metadata: Metadata = { title: `Match clip | ${BRAND.name}`, robots:
 
 const KIND: Record<string, string> = { "Key pass": "The pass that set up a shot.", Assist: "The pass that set up a goal." };
 
+export const instant = false; // read per request, like the report page
+
 /** What a player sees when the coach sends a clip: just that moment, looping, with the coach's note. */
 export default async function SharedClip({ params }: PageProps<"/clip/[token]">) {
   await connection();

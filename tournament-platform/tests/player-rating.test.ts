@@ -169,3 +169,39 @@ test("the coach is told who will be left out: no team, unlinked players, and one
   assert.equal(gone.unlinked.length, 1, "a link to a player no longer in the squad counts as not linked");
   assert.equal(figuresOf(null).length, 0);
 });
+
+import { mergeMetrics } from "../src/lib/player-rating.ts";
+import { publicOk } from "../src/lib/analysis-publish.ts";
+test("T6: a player linked to two figures gets their time and counts added, not dropped", () => {
+  const squad = [{ id: "p1", position: "Midfielder" }];
+  const one = buildPublication({ doc: pubDoc(), ownTeam: 0, halftimeSec: null, dismissed: [], mapping: { 1: "p1" }, squad })!.rows[0].metrics;
+  const both = buildPublication({ doc: pubDoc(), ownTeam: 0, halftimeSec: null, dismissed: [], mapping: { 1: "p1", 2: "p1" }, squad })!;
+  assert.equal(both.rows.length, 1);
+  const m = both.rows[0].metrics;
+  assert.equal(m.seconds, 3600);
+  assert.equal(m.distanceM, one.distanceM + 4600, "figure 1 (4300 m) plus figure 2 (4600 m)");
+  assert.equal(m.topKmh, 29, "best top speed, not the sum");
+  const a = { ...one, seconds: 600, avgKmh: 6, powerWkg: null, forwardPct: null, faced: 2 }, b = { ...one, seconds: 300, avgKmh: 9, powerWkg: 10, forwardPct: 50 };
+  const x = mergeMetrics(a, b);
+  assert.equal(x.avgKmh, 7, "average speed is weighted by time seen");
+  assert.equal(x.powerWkg, 10);
+  assert.equal(x.faced, 2);
+});
+test("T4: the one public rule: hidden, switched off, or under 18 without consent means no public numbers", () => {
+  const today = new Date("2026-06-01"), adult = "1990-01-01", kid = "2012-01-01";
+  const ok = { hidden: false, analysisPublic: true, dateOfBirth: adult, guardianConsent: false };
+  assert.equal(publicOk(ok, today), true);
+  assert.equal(publicOk({ ...ok, hidden: true }, today), false);
+  assert.equal(publicOk({ ...ok, analysisPublic: false }, today), false, "the player turned the public block off");
+  assert.equal(publicOk({ ...ok, dateOfBirth: kid }, today), false);
+  assert.equal(publicOk({ ...ok, dateOfBirth: kid, guardianConsent: true }, today), true);
+  assert.equal(publicOk({ ...ok, dateOfBirth: kid, guardianConsent: true, hidden: true }, today), false, "consent withdrawn is a live check, never cached");
+});
+test("C7: youth and women's players are not rated against the adult men's benchmark when teammates are too few", () => {
+  const m = { seconds: 4000, distanceM: 9000, avgKmh: 8, topKmh: 28, sprints: 5, highIntensityM: 600, accelerations: 10, decelerations: 10, powerWkg: null, passes: 30, forwardPct: 40, won: 3, lost: 3, lostOwnThird: 0, shots: 0, goals: 0, keyPasses: 0 };
+  const squad = [{ id: "p1", position: "Midfielder", benchmarkOk: false }];
+  const r = buildPublication({ doc: pubDoc(), ownTeam: 0, halftimeSec: null, dismissed: [], mapping: { 1: "p1" }, squad })!.rows[0];
+  assert.equal(r.rating, null);
+  assert.match(r.reason ?? "", /adult men/);
+  assert.notEqual(rateMatch(m, [], "Midfielder", true, null, true).rating, null, "adults still get the benchmark");
+});

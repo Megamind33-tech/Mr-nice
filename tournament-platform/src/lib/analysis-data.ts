@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import { and, asc, desc, eq, lt, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { storage } from "@/lib/storage";
-import { mayShow, type TrainingAccess } from "@/lib/analysis-publish";
+import { mayShow, publicOk, type TrainingAccess } from "@/lib/analysis-publish";
 
 const J = schema.analysisJobs;
 
@@ -148,10 +148,9 @@ export async function getMatchAnalysis(matchId: string) {
   const jobs = await db.select({ id: J.id, summary: J.summary, publishedAt: J.publishedAt }).from(J).where(and(eq(J.matchId, matchId), sql`${J.publishedAt} is not null`)).orderBy(desc(J.publishedAt)).limit(1);
   const job = jobs[0];
   if (!job?.summary) return null;
-  const { ageOn } = await import("@/lib/slug");
-  const rows = await db.select({ stat: P, name: pl.name, position: pl.position, shirt: pl.shirtNumber, dob: pl.dateOfBirth, consent: pl.guardianConsent, hidden: pl.hidden })
+  const rows = await db.select({ stat: P, name: pl.name, position: pl.position, shirt: pl.shirtNumber, dob: pl.dateOfBirth, consent: pl.guardianConsent, hidden: pl.hidden, open: pl.analysisPublic })
     .from(P).innerJoin(pl, eq(pl.id, P.playerId)).where(eq(P.jobId, job.id));
-  const players = rows.filter((r) => !r.stat.needsReview && !r.hidden && (ageOn(r.dob) >= 18 || r.consent)).map((r) => ({ playerId: r.stat.playerId, name: r.name, position: r.position, shirt: r.shirt, metrics: r.stat.metrics as import("@/lib/player-rating").Metrics, rating: r.stat.rating, parts: (r.stat.ratingParts as import("@/lib/player-rating").Part[] | null) ?? [], reason: r.stat.ratingReason }))
+  const players = rows.filter((r) => !r.stat.needsReview && publicOk({ hidden: r.hidden, analysisPublic: r.open, dateOfBirth: r.dob, guardianConsent: r.consent })).map((r) => ({ playerId: r.stat.playerId, name: r.name, position: r.position, shirt: r.shirt, metrics: r.stat.metrics as import("@/lib/player-rating").Metrics, rating: r.stat.rating, parts: (r.stat.ratingParts as import("@/lib/player-rating").Part[] | null) ?? [], reason: r.stat.ratingReason }))
     .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
   return { summary: job.summary as MatchSummary, publishedAt: job.publishedAt, players };
 }
@@ -185,6 +184,11 @@ export async function getPlayerAnalysis(playerId: string, training: TrainingAcce
 }
 
 /** Whether this signed-in user is the account that runs this player's profile. */
+export async function isAnalysisPublic(playerId: string): Promise<boolean> {
+  const [r] = await (await getDb()).select({ v: schema.players.analysisPublic }).from(schema.players).where(eq(schema.players.id, playerId));
+  return r?.v ?? true;
+}
+
 export async function isPlayerAccount(playerId: string, userId: string): Promise<boolean> {
   const db = await getDb();
   const [r] = await db.select({ id: schema.players.id }).from(schema.players).where(and(eq(schema.players.id, playerId), eq(schema.players.userId, userId))).limit(1);
@@ -208,7 +212,8 @@ export type SquadRatingRow = {
 export async function getSquadRatings(clubId: string, teamIds: string[] | null): Promise<SquadRatingRow[]> {
   const db = await getDb(), P = schema.analysisPlayerStats, M = schema.matches, PL = schema.players;
   const rows = await db.select({ stat: P, status: M.status, name: PL.name, position: PL.position, shirt: PL.shirtNumber, jobClub: schema.analysisJobs.clubId })
-    .from(P).innerJoin(PL, eq(PL.id, P.playerId)).innerJoin(schema.analysisJobs, eq(schema.analysisJobs.id, P.jobId)).leftJoin(M, eq(M.id, P.matchId)).where(eq(PL.clubId, clubId));
+    .from(P).innerJoin(PL, eq(PL.id, P.playerId)).innerJoin(schema.analysisJobs, eq(schema.analysisJobs.id, P.jobId)).leftJoin(M, eq(M.id, P.matchId)).where(eq(PL.clubId, clubId))
+    .orderBy(desc(P.createdAt)).limit(3000); // newest first: a federation-sized club reads a bounded page, not every row ever stored
   let allowed: Set<string> | null = null;
   if (teamIds) {
     const regs = teamIds.length ? await db.select({ id: schema.playerRegistrations.playerId }).from(schema.playerRegistrations)

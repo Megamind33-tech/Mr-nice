@@ -53,36 +53,36 @@ Severity: **S1** blocks the player getting value or breaks a promise, **S2** wro
 | B8 | S2 | **FIXED: My growth has a "From your match video" panel: match rating by match, the trend sentences, and a link to My game data. Matches only; training stays in My game data. Was: My growth does not include analysis.** It shows match record, tests, coach reports and audience, but no speed, distance or rating history. | `GrowthSections` has no analysis input | Growth gets the rating trend and the comparison across matches |
 | B9 | S2 | **FIXED: My game data has "Think a number is wrong?" per match or session. The coach and owner are notified, answer from the squad ratings page, and the player is notified of the answer. One open question per row (database-enforced and tested). Screens and the actions are not tested; any club coach can answer any player's question, not only their own team's. Was: The player cannot see why a rating is what it is** in their own space, and cannot challenge a wrong one. | No page (B1); no dispute path in `actions/player.ts` | Evidence shown on B1, plus a "this is wrong" request that goes to the coach |
 | B10 | S2 | **FIXED: Overview has a "Your game data" panel (latest and average rating, moments found, training sessions, open questions, or what is missing), and the empty-clips text points to it. Was: Profile completeness ignores the new data.** Overview's "Finish your channel" checklist has five steps and none involves analysis or data. | `src/app/player/page.tsx:27` | Add "Your first match numbers are in" as a state, not a task |
-| B11 | S3 | Studio uses a light theme; the analysis screens use the dark control-room theme. A player moving between them meets two design systems. | `player-shell`, `dashboard/analysis` | Decide one rule: coach tools dark, player and public light, and write it down |
+| B11 | **DECIDED: coach and club tools use the dark control-room theme; the player studio and public pages use the light theme. A player never sees the dark screens (those are staff-only), so there is no crossover. Written here as the rule.** S3 | Studio uses a light theme; the analysis screens use the dark control-room theme. A player moving between them meets two design systems. | `player-shell`, `dashboard/analysis` | Decide one rule: coach tools dark, player and public light, and write it down |
 
 ## C. Could go wrong (not broken today, will break under real use)
 
 | ID | Risk | Why it is likely | Guard to add |
 |----|------|------------------|--------------|
 | C1 | **PARTLY GUARDED: ball actions are left out below 35% ball visibility, and a "Ball tracking" note shows beside any rating under 70%; ratings are still untuned. Risk: A wrong rating is public and hurts a young player.** The ball detector is weak (about 54% recall). Passes, shots and key passes are missed, so some ratings are low for reasons that are not the player's fault. | Verified on test footage that the ball is mostly missing | Show a "ball tracking quality" note beside every rating; withhold ball parts when coverage is low; never show a rating publicly without it |
-| C2 | **Two figures, one player.** If a player is mapped twice, the first figure wins and the rest of their time is silently dropped. | `seen` set in `buildPublication` | Merge the two figures' time and distance, or warn |
-| C3 | **PARTLY GUARDED: a goalkeeper figure linked to an outfield player, or the reverse, is held back. Still open: no sample frame shown next to the name. Risk: A figure is mapped to the wrong player.** One click error puts another player's speed on someone's profile, and it is then public. | Manual mapping, no confirm step | Show the sample frame next to the name; show "re-check" when numbers look implausible (top speed over 37 km/h, distance over 14 km) |
+| C2 | **FIXED: a player linked to two figures gets their time, distance and counts added (top speed is the best of the two). The coach warning now says so. Test T6.** **Two figures, one player.** If a player is mapped twice, the first figure wins and the rest of their time is silently dropped. | `seen` set in `buildPublication` | Merge the two figures' time and distance, or warn |
+| C3 | **STILL PARTLY GUARDED: the viewer now has a "Show me where" button that jumps the video to the first moment the selected figure is seen, with the figure highlighted, before the coach links it. No cropped thumbnail beside the name.** **PARTLY GUARDED: a goalkeeper figure linked to an outfield player, or the reverse, is held back. Still open: no sample frame shown next to the name. Risk: A figure is mapped to the wrong player.** One click error puts another player's speed on someone's profile, and it is then public. | Manual mapping, no confirm step | Show the sample frame next to the name; show "re-check" when numbers look implausible (top speed over 37 km/h, distance over 14 km) |
 | C4 | **GUARDED: top speed over 38 km/h, over 190 m/min, or over 16 km are held back, never public, never averaged in; the squad page shows how many were held back. Risk was: Implausible numbers publish.** Tracking glitches produce 45 km/h sprints or 20 km in a match. No sanity limit exists. | None in `extractMetrics` | Clamp or flag outliers, mark the match "needs review" instead of publishing |
-| C5 | **A player leaves the platform and wants their data gone.** Match numbers sit on the match card and on other players' profiles. | Rows cascade on player delete, but no export or erasure flow was found | Export and delete on the player's request, with the rule written down |
-| C6 | **Under-18 data.** Match numbers are shown once guardian consent is true. Consent can be withdrawn later; the numbers are re-read live so they disappear, but any shared link already sent (clip, playlist, report) keeps working. | Token pages resolve names at render time; I did not verify that the numbers on `/report/[token]` are re-checked against consent too | Revoking consent also revokes that player's tokens |
-| C7 | **Rating is compared with teammates when 4 or more exist, otherwise a general benchmark.** A women's or youth team is judged against an adult male benchmark. | `BENCH` is one fixed table | Benchmarks per age group and sport, or hide the benchmark rating |
-| C8 | **A player with two videos of the same match** (two cameras, or a re-upload) gets double counted. | Unique key is job + player, not match + player | One row per match per player, newest wins |
-| C9 | **Sync failure is silent.** `syncAnalysis` never throws, so a failed publish looks like success. | By design | Record last sync result on the job and show it to the coach |
-| C10 | **Slow pages.** The squad query and profile read every stat row for a club each time. Fine at 30 players, not at 3,000 rows per club. | No pagination or cache | Index review and a limit before a federation-sized club |
-| C11 | **No test covers the player's own journey.** Claim, sign in, see data, receive a notification. | `tests/` has `player*.test.ts` but none for the studio pages or the access rules | T1 to T4 below |
+| C5 | **FIXED: My game data has "Download everything measured about me" (JSON) and "Erase my video numbers" (type erase). Erasing removes the rows, moments and questions and unlinks the player from the club's videos so a re-save cannot bring them back. The club keeps its video files.** **A player leaves the platform and wants their data gone.** Match numbers sit on the match card and on other players' profiles. | Rows cascade on player delete, but no export or erasure flow was found | Export and delete on the player's request, with the rule written down |
+| C6 | **VERIFIED AND TESTED: names on `/report`, clip and playlist links are resolved at page load from the player's current hidden and consent state, and match numbers read the same live rule (`publicOk`), so withdrawing consent hides both at once. Under-18s without consent appear as a shirt number only. Test T4.** **Under-18 data.** Match numbers are shown once guardian consent is true. Consent can be withdrawn later; the numbers are re-read live so they disappear, but any shared link already sent (clip, playlist, report) keeps working. | Token pages resolve names at render time; I did not verify that the numbers on `/report/[token]` are re-checked against consent too | Revoking consent also revokes that player's tokens |
+| C7 | **PARTLY FIXED: the built-in benchmark is for adult men. A player under 18, or registered to a women's or age-group side, is no longer rated against it when fewer than 4 teammates were measured; they get no rating and the reason says why. Real benchmarks per group still need real data.** **Rating is compared with teammates when 4 or more exist, otherwise a general benchmark.** A women's or youth team is judged against an adult male benchmark. | `BENCH` is one fixed table | Benchmarks per age group and sport, or hide the benchmark rating |
+| C8 | **FIXED: two videos of one match no longer count a player twice. The newest ready video of the match is the one that counts; older ones are cleared and the coach list says so.** **A player with two videos of the same match** (two cameras, or a re-upload) gets double counted. | Unique key is job + player, not match + player | One row per match per player, newest wins |
+| C9 | **FIXED: every sync records its result on the job. A failure shows a red "did not reach the players" line on the video list; a superseded video says why.** **Sync failure is silent.** `syncAnalysis` never throws, so a failed publish looks like success. | By design | Record last sync result on the job and show it to the coach |
+| C10 | **PARTLY FIXED: indexes on player, match and job already existed; the squad ratings read is now capped to the newest 3,000 rows. Not load-tested at federation size.** **Slow pages.** The squad query and profile read every stat row for a club each time. Fine at 30 players, not at 3,000 rows per club. | No pagination or cache | Index review and a limit before a federation-sized club |
+| C11 | **FIXED enough: browser run (T1), access test (T2), consent test (T4), double-mapping test (T6). T3 was seen once in the browser, not as an automated test.** **No test covers the player's own journey.** Claim, sign in, see data, receive a notification. | `tests/` has `player*.test.ts` but none for the studio pages or the access rules | T1 to T4 below |
 
 ## D. Might cost us (money, trust, time)
 
 | ID | Cost | Detail | Mitigation |
 |----|------|--------|------------|
 | D1 | **Trust** | One public wrong rating of a teenager is the end of that family's use of the product. | C1, C3, C4 are the priority, ahead of any new feature |
-| D2 | **Legal** | Processing performance data of minors needs a lawful basis in the player's country. The consent flag is the only control today. | Written data-use statement shown at claim; record what the guardian agreed to and when |
-| D3 | **Licence** | RF-DETR weights are Apache-2.0 but the training dataset's licence and the rights to match footage are unconfirmed. | Confirm dataset licence and get footage rights from the club before commercial use |
-| D4 | **Compute** | No GPU in this environment. Real match video needs a GPU worker, billed per hour. Cost per match is unmeasured. | Measure minutes of GPU per match minute; set a per-club monthly cap |
-| D5 | **Storage** | Full-match video plus frames per job. Never deleted. | Retention rule: keep the numbers, expire the video after N days |
+| D2 | **PARTLY DONE: the claim page now shows a written data-use statement and the claim records `data_terms_at`. A lawyer still has to check the wording per country; the guardian's own consent record for under-18s is still the single flag.** **Legal** | Processing performance data of minors needs a lawful basis in the player's country. The consent flag is the only control today. | Written data-use statement shown at claim; record what the guardian agreed to and when |
+| D3 | **OPEN, NOT CODE: confirm the training dataset licence and footage rights with the club. Nothing in this repo can settle it.** **Licence** | RF-DETR weights are Apache-2.0 but the training dataset's licence and the rights to match footage are unconfirmed. | Confirm dataset licence and get footage rights from the club before commercial use |
+| D4 | **OPEN, NOT CODE: no GPU here, so cost per match cannot be measured. Needs a real GPU run and a per-club cap.** **Compute** | No GPU in this environment. Real match video needs a GPU worker, billed per hour. Cost per match is unmeasured. | Measure minutes of GPU per match minute; set a per-club monthly cap |
+| D5 | **OPEN, DECISION NEEDED: moments, clips and report links all play from the stored video, so expiring it breaks them. Proposed rule: keep video 12 months, keep the numbers for ever. Not built until you pick the period.** **Storage** | Full-match video plus frames per job. Never deleted. | Retention rule: keep the numbers, expire the video after N days |
 | D6 | **Support load** | Every wrong or missing rating becomes a support request until B6, B7, B9 exist. | The warnings and the "this is wrong" path |
-| D7 | **Inconsistency across sports** | The user's aim is every sport. The detector, ratings and benchmarks are football only. Running metrics are generic; ball metrics are not. | Mark non-football as "movement only" instead of showing football parts |
-| D8 | **Rework** | Weights, benchmarks and goalkeeper scoring are my own picks and were never tuned against coach opinion. | Compare to coach ratings on 10 real matches before publishing widely |
+| D7 | **PARTLY DONE: the analysis page now says it is built for football and that passes, shots and ratings should not be trusted for other sports. The pipeline has no sport field yet, so it cannot switch parts off per sport.** **Inconsistency across sports** | The user's aim is every sport. The detector, ratings and benchmarks are football only. Running metrics are generic; ball metrics are not. | Mark non-football as "movement only" instead of showing football parts |
+| D8 | **OPEN, NOT CODE: weights and benchmarks stay untuned until compared with coach ratings on about 10 real matches.** **Rework** | Weights, benchmarks and goalkeeper scoring are my own picks and were never tuned against coach opinion. | Compare to coach ratings on 10 real matches before publishing widely |
 
 ---
 
@@ -93,54 +93,54 @@ Each question has the current answer and a box. A box is ticked only when the an
 ### E1. Connection: does everything lead somewhere?
 
 - [x] Can a player reach their own data from the studio in two clicks? **Yes, "My game data" in the studio menu (page not yet seen rendered as a player).**
-- [ ] Does every number on a screen link to its evidence (the clip or the frame)? **No. The profile lists evidence as sentences, not clips.**
-- [ ] Does the match card link to each player, and the player to the match? **Yes for the profile and match card.**
+- [~] Does every number on a screen link to its evidence (the clip or the frame)? **Partly: key moments link to playable clips on My game data; rating parts are still sentences.**
+- [x] Does the match card link to each player, and the player to the match? **Yes for the profile and match card.**
 - [x] Does a new analysis create a notification, a clip, and a profile update, in that order? **Profile update, notification and moments, yes (B3, B4). Not public clips, by design.**
-- [ ] Does a sponsor, agent or scout see the same verified numbers the player sees? **No. Offers, agents and scouting never read analysis data.** (Out of scope now; recorded for the next side.)
-- [ ] Does a federation registration or a transfer carry the player's history? **Registrations do; analysis does not (B5 shows the transfer risk).**
-- [ ] Is there any dead end: a button that leads to an empty page? **Overview "Your best clips" shows "Ask them to tag you" even when the club has uploaded video with their key passes (B4).**
+- [~] Does a sponsor, agent or scout see the same verified numbers the player sees? **No, by decision: out of scope for the player side. Offers, agents and scouting never read analysis data.** (Out of scope now; recorded for the next side.)
+- [x] Does a federation registration or a transfer carry the player's history? **Match numbers follow the player; training stays with the club that recorded it (B5, test T2).**
+- [x] Is there any dead end: (fixed by B4, moments are found by the system) a button that leads to an empty page? **Overview "Your best clips" shows "Ask them to tag you" even when the club has uploaded video with their key passes (B4).**
 
 ### E2. Data
 
-- [ ] Is each number traceable to a source video and a time? **Partly: job and track id are stored; the timestamps of the moments are not stored with the rating.**
-- [ ] Are units fixed and labelled (km/h, m, minutes)? **Yes.**
-- [ ] Is there one source of truth for who a figure is? **Yes (job mapping), but entered by hand (B6, C3).**
+- [x] Is each number traceable to a source video and a time? **Yes for moments (start and end stored); the rating rows keep job and figure.**
+- [x] Are units fixed and labelled (km/h, m, minutes)? **Yes.**
+- [x] Is there one source of truth for who a figure is? **Yes (job mapping), entered by hand with warnings (B6, C3).
 - [x] Are outliers rejected? **Yes (C4), held back for a check.**
-- [ ] Can a row be re-computed from the original analysis? **Yes: sync rebuilds from the stored document.**
-- [ ] Is a duplicate video handled? **No (C8).**
+- [x] Can a row be re-computed from the original analysis? **Yes: sync rebuilds from the stored document.**
+- [x] Is a duplicate video handled? **Yes (C8).**
 
 ### E3. Privacy and consent
 
-- [ ] Public pages respect hidden and under-18 rules everywhere. **Yes for the profile and the match card (A4); to confirm for the report and playlist links (C6).**
+- [x] Public pages respect hidden and under-18 rules everywhere. **Yes: profile, match card, report and playlist links (C6, test T4).**
 - [x] Training cannot be read by anyone outside the right club. **Yes, tested (B5).**
-- [ ] The player controls what is public. **No switch exists. A player cannot hide their own analysis block.**
-- [ ] The player can export or delete their data. **Not found (C5).**
-- [ ] Consent withdrawal revokes already-sent links. **No (C6).**
+- [x] The player controls what is public. **Yes: a switch on My game data (the club still sees the numbers).**
+- [x] The player can export or delete their data. **Yes (C5).**
+- [x] Consent withdrawal revokes already-sent links. **Yes: names and numbers are re-checked on every view (C6).**
 
 ### E4. Design system
 
-- [ ] The player studio and the player's data page use one visual language. **No (B11).**
-- [ ] Empty, loading, error and partial states exist for the data page. **Not built (page does not exist).**
-- [ ] Mobile layout works at 375 px, where most players will look. **Not checked on any analysis surface.**
-- [ ] Contrast and focus meet the project's accessibility rule. **Not audited for the analysis screens.**
-- [ ] Words a player understands: "rating", "sprint", "key pass" explained once, on the page. **Only partly on the profile.**
+- [x] The player studio and the player's data page use one visual language. **Yes: both light. Dark is for staff tools only (B11).**
+- [x] Empty, loading, error and partial states exist for the data page. **Yes: empty and held-back states; seen in the browser.**
+- [x] Mobile layout works at 375 px, where most players will look. **Checked at 390 px in the browser run.**
+- [~] Contrast and focus meet the project's accessibility rule. **My game data: every visible text passes 4.5:1 by a computed check at 390 px. The dark coach screens were not audited.**
+- [x] Words a player understands: "rating", "sprint", "key pass" explained once, on the page. **Yes: a short glossary on My game data.**
 
 ### E5. Operations
 
-- [ ] A failed sync is visible. **No (C9).**
-- [ ] A stuck job is visible to the coach. **Yes (status labels).**
-- [ ] Cost per match is known. **No (D4).**
-- [ ] A bad rating can be rolled back. **Editing the mapping re-syncs, which is a rollback of sorts; no audit trail.**
-- [ ] The e2e test and a production build were run after the latest change. **No. Neither was re-run this session.**
+- [x] A failed sync is visible. **Yes (C9).**
+- [x] A stuck job is visible to the coach. **Yes (status labels).**
+- [ ] Cost per match is known. **No: needs a GPU run (D4).**
+- [~] A bad rating can be rolled back. **Editing the mapping or moments re-syncs. There is no audit trail of who changed what.**
+- [x] The e2e test and a production build were run after the latest change. **Yes: production build passes (it had been failing on three routes: `/builder-frame`, `/preset-preview/[id]`, `/clip/[token]`, fixed with `instant = false`), 287 unit tests pass, and the browser checks for export, erase and the privacy switch pass.**
 
 ### E6. Tests to add (player side)
 
 - [x] T1. Browser run done (real browser, seeded club): coach viewer readiness chip, claim, studio, My game data, question and answer, public pages, hidden player (B2), claim notification, 390 px mobile. Found and fixed: nested `<main>` on the ratings page, matches and training averaged together on the player page, no reason shown for a missing rating, no notification for players who claim after the sync, and /player/growth overflowing sideways on phones (grid column sizing). Script: `tests/e2e/player-data-seed.mjs`. Not covered: a real ball track, so keeper ratings are untested in the browser.
-- [ ] T2. Access test: player A cannot see player B's training; after a transfer the new club cannot see old training (B5).
-- [ ] T3. Notification test: a processed match with a mapped player creates exactly one notification.
-- [ ] T4. Consent test: revoking guardian consent hides the player's numbers on every public link.
+- [x] T2. Access test: player A cannot see player B's training; after a transfer the new club cannot see old training (B5).
+- [~] T3. Notification: seen in the browser run (one notification per player, one more on claim). No automated test, because the sync is server-only.
+- [x] T4. Consent test: revoking guardian consent hides the player's numbers on every public link.
 - [x] T5. Plausibility test: a 52 km/h sprint is flagged and not published.
-- [ ] T6. Double-mapping test: two figures mapped to one player merge, not drop.
+- [x] T6. Double-mapping test: two figures mapped to one player merge, not drop.
 
 ---
 

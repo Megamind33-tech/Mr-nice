@@ -45,7 +45,7 @@ export function readinessText(r: Readiness): ReadyText {
     for (const u of r.unlinked.slice(0, 8)) lines.push(`Figure ${u.track}${u.goalkeeper ? " (goalkeeper)" : ""}: ${u.minutes} minutes`);
     if (r.unlinked.length > 8) lines.push(`and ${r.unlinked.length - 8} more`);
   }
-  if (r.doubled) lines.push(`${r.doubled} squad player${r.doubled === 1 ? " is" : "s are"} linked to two figures. Only the first one counts, so the rest of their time is lost.`);
+  if (r.doubled) lines.push(`${r.doubled} squad player${r.doubled === 1 ? " is" : "s are"} linked to two figures. Their time and counts are added together.`);
   if (!lines.length) return { level: "ok", short: `All ${r.total} linked`, lines: [`All ${r.total} players on your team are linked. Their numbers are shared automatically.`] };
   return { level: "warn", short: r.unlinked.length ? `${r.unlinked.length} of ${r.total} not linked` : "Check links", lines };
 }

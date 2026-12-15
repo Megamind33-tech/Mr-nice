@@ -87,6 +87,10 @@ export const players = pgTable("players", {
   claimExpiresAt: timestamp("claim_expires_at"),
   /** Hidden by a platform admin after a report. */
   hidden: boolean("hidden").notNull().default(false),
+  /** The player (or guardian) can turn off the public video-numbers block on their profile. Default on; the club still sees the numbers. */
+  analysisPublic: boolean("analysis_public").notNull().default(true),
+  /** When the player or guardian accepted the written data-use statement at claim time. */
+  dataTermsAt: timestamp("data_terms_at"),
   /**
    * Identity document (0054). Only a keyed hash (HMAC-SHA256 of country + the number, letters and digits only) and the
    * last 4 characters are kept, never the number itself. One player per document: the unique index stops duplicates.
@@ -2816,6 +2820,8 @@ export const analysisJobs = pgTable("analysis_jobs", {
   summary: jsonb("summary"),
   /** Whether the numbers will reach the players, and who is left out (see lib/analysis-readiness.ts). Set by the sync. */
   readiness: jsonb("readiness"),
+  /** How the last sync went: { at, ok, error? }. A failed sync must be visible to the coach. */
+  sync: jsonb("sync"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [index("analysis_jobs_club_idx").on(t.clubId, t.createdAt)]);

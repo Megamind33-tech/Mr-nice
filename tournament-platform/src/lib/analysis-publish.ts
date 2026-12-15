@@ -4,7 +4,7 @@
  */
 import { buildReport } from "./analysis-report.ts";
 import { readGame } from "./analysis-insights.ts";
-import { extractMetrics, implausible, rateMatch, roleMismatch, type Metrics, type Part } from "./player-rating.ts";
+import { extractMetrics, implausible, mergeMetrics, rateMatch, roleMismatch, type Metrics, type Part } from "./player-rating.ts";
 import type { AnalysisDoc } from "./analysis-lenses.ts";
 
 export type TeamNumbers = { possession: number | null; goals: number; shots: number; keyPasses: number; won: number; passes: number; distanceKm: number; sprints: number };
@@ -13,7 +13,7 @@ export type Publication = { rows: PlayerRow[]; us: TeamNumbers; them: TeamNumber
 
 export function buildPublication(input: {
   doc: AnalysisDoc; ownTeam: 0 | 1; halftimeSec: number | null; dismissed: readonly string[];
-  mapping: Record<string, string>; squad: { id: string; position: string }[];
+  mapping: Record<string, string>; squad: { id: string; position: string; benchmarkOk?: boolean }[];
 }): Publication | null {
   const { doc, ownTeam: own, dismissed, mapping, squad } = input;
   if (!doc.pitch) return null;
@@ -22,17 +22,24 @@ export function buildPublication(input: {
   const fr = doc.pitch.frames, ballSeen = fr.length ? fr.filter((f) => f.b != null).length / fr.length : null;
   // Below this the ball is lost too often for any ball number to mean something, so ball actions are left out of ratings.
   const hasBall = doc.pitch.possession[0] + doc.pitch.possession[1] > 0 && ours.some((e) => e.metrics.passes > 0) && (ballSeen === null || ballSeen >= 0.35);
-  const rows: PlayerRow[] = [], seen = new Set<string>();
+  // One row per player. A player linked to two figures (tracked again after leaving the frame) gets their time and counts added up.
+  const byPlayer = new Map<string, { p: { id: string; position: string; benchmarkOk?: boolean }; first: typeof ours[number]; metrics: Metrics; originals: Metrics[] }>();
   for (const e of ours) {
     const p = squad.find((s) => s.id === mapping[String(e.track)]);
-    if (!p || seen.has(p.id)) continue; // one row per player: the first linked figure wins
-    seen.add(p.id);
+    if (!p) continue;
+    const g = byPlayer.get(p.id);
+    if (!g) byPlayer.set(p.id, { p, first: e, metrics: e.metrics, originals: [e.metrics] });
+    else { g.metrics = mergeMetrics(g.metrics, e.metrics); g.originals.push(e.metrics); }
+  }
+  const rows: PlayerRow[] = [];
+  for (const { p, first, metrics, originals } of byPlayer.values()) {
+    const e = { ...first, metrics };
     const problem = implausible(e.metrics) ?? roleMismatch(e.goalkeeper, p.position);
     if (problem) { // never published and never rated: the club is asked to check the figure
       rows.push({ playerId: p.id, trackId: e.track, metrics: e.metrics, rating: null, parts: [], reason: `Needs a check: ${problem}.`, basis: null, needsReview: true, reviewNote: problem });
       continue;
     }
-    const r = rateMatch(e.metrics, outfield.filter((m) => m !== e.metrics), e.goalkeeper ? "Goalkeeper" : p.position, hasBall, ballSeen);
+    const r = rateMatch(e.metrics, outfield.filter((m) => !originals.includes(m)), e.goalkeeper ? "Goalkeeper" : p.position, hasBall, ballSeen, p.benchmarkOk !== false);
     rows.push({ playerId: p.id, trackId: e.track, metrics: e.metrics, rating: r.rating, parts: r.parts, reason: r.reason, basis: r.basis, needsReview: false, reviewNote: null });
   }
   const report = buildReport(doc, input.halftimeSec, dismissed);
@@ -56,4 +63,12 @@ export function mayShow(row: { matchId: string | null; matchStatus: string | nul
   if (row.needsReview && training === "none") return false; // numbers that look wrong are never public
   if (row.matchId === null) return training !== "none" && ("all" in training || training.clubId === row.jobClub);
   return row.matchStatus !== "disputed";
+}
+
+/** The one rule for whether a player's name or numbers may be on a public page: not hidden by the platform, not switched off by the player, and 18 or over (or with a guardian's consent). */
+export function publicOk(p: { hidden: boolean; analysisPublic?: boolean; dateOfBirth: string; guardianConsent: boolean }, today = new Date()): boolean {
+  if (p.hidden || p.analysisPublic === false) return false;
+  const d = new Date(p.dateOfBirth); let age = today.getFullYear() - d.getFullYear();
+  const m = today.getMonth() - d.getMonth(); if (m < 0 || (m === 0 && today.getDate() < d.getDate())) age--;
+  return age >= 18 || p.guardianConsent;
 }

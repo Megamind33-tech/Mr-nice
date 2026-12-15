@@ -22,6 +22,23 @@ export type Extracted = { track: number; team: number; goalkeeper: boolean; metr
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
+/** Two figures that are the same player (they left the frame and were tracked again): add their time and counts, keep the best top speed. */
+export function mergeMetrics(a: Metrics, b: Metrics): Metrics {
+  const sec = a.seconds + b.seconds, w = (x: number | null, y: number | null, wa: number, wb: number) =>
+    x == null ? y : y == null ? x : wa + wb > 0 ? r1((x * wa + y * wb) / (wa + wb)) : x;
+  const faced = a.faced == null && b.faced == null ? undefined : (a.faced ?? 0) + (b.faced ?? 0);
+  const conceded = a.conceded == null && b.conceded == null ? undefined : (a.conceded ?? 0) + (b.conceded ?? 0);
+  return {
+    seconds: sec, distanceM: a.distanceM + b.distanceM, avgKmh: r1(sec > 0 ? (a.avgKmh * a.seconds + b.avgKmh * b.seconds) / sec : a.avgKmh),
+    topKmh: Math.max(a.topKmh, b.topKmh), sprints: a.sprints + b.sprints, highIntensityM: a.highIntensityM + b.highIntensityM,
+    accelerations: a.accelerations + b.accelerations, decelerations: a.decelerations + b.decelerations,
+    powerWkg: w(a.powerWkg, b.powerWkg, a.seconds, b.seconds),
+    passes: a.passes + b.passes, forwardPct: w(a.forwardPct, b.forwardPct, a.passes, b.passes), won: a.won + b.won, lost: a.lost + b.lost,
+    lostOwnThird: a.lostOwnThird + b.lostOwnThird, shots: a.shots + b.shots, goals: a.goals + b.goals, keyPasses: a.keyPasses + b.keyPasses,
+    ...(faced === undefined ? {} : { faced }), ...(conceded === undefined ? {} : { conceded }),
+  };
+}
+
 /** Every tracked player's numbers for one analysed video. `dismissed` are moments the coach removed. */
 export function extractMetrics(doc: AnalysisDoc, dismissed: readonly string[] = []): Extracted[] {
   const pitch = doc.pitch;
@@ -136,10 +153,12 @@ function rateKeeper(m: Metrics, hasBall: boolean, ballSeen: number | null): Rate
  * A match rating from 3.0 to 9.9 for one player, from the analysis alone. It starts at 6.0 and every part adds or removes
  * points, so the result can always be explained. `peers` are the team's other outfield players in the same match.
  */
-export function rateMatch(m: Metrics, peers: Metrics[], position: string | null, hasBall = true, ballSeen: number | null = null): Rated {
+export function rateMatch(m: Metrics, peers: Metrics[], position: string | null, hasBall = true, ballSeen: number | null = null, benchmarkOk = true): Rated {
   if (m.seconds < MIN_SECONDS) return { rating: null, reason: "Seen for under five minutes, which is too little to rate.", parts: [], basis: null };
   if (isKeeper(position)) return rateKeeper(m, hasBall, ballSeen);
   const w = WEIGHT[groupOf(position)], ok = peers.filter((p) => p.seconds >= MIN_SECONDS);
+  // The fixed benchmark is for adult men. Without enough teammates to compare with, a youth or women's player gets no rating rather than an unfair one.
+  if (!benchmarkOk && ok.length < 4) return { rating: null, reason: "Too few teammates were measured to compare fairly. The built-in benchmark is for adult men, so it is not used for this player.", parts: [], basis: null };
   const min = m.seconds / 60, parts: Part[] = [];
   let basis: "team" | "benchmark" = "benchmark";
   const add = (key: string, label: string, points: number, evidence: string) => { if (Math.abs(points) >= 0.05) parts.push({ key, label, points: Math.round(points * 100) / 100, evidence }); };

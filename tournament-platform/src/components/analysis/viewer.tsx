@@ -633,6 +633,11 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
                         <span className="mt-1 block h-1 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full" style={{ width: `${r.st ? (r.st.distance_m / maxDist) * 100 : 0}%`, background: r.team === null ? NEUTRAL : TEAM_COLOR[r.team] }} /></span></span>
                       <span className="text-right"><span className={`${num} block text-lg font-bold leading-none`}>{r.st ? (r.st.distance_m / 1000).toFixed(2) : "-"}<span className="ml-0.5 text-[11px] font-semibold text-white/45">km</span></span>
                         <span className="text-[11px] text-white/45">top {r.st ? r.st.top_speed_kmh.toFixed(0) : "-"} · {r.st?.sprints ?? "-"} sprints</span></span></button></li>))}</ul>
+                  {sel !== null && doc && (
+                    <div className="flex items-center justify-between gap-2 text-xs text-white/60">
+                      <span>Check the picture before you link: the highlighted figure is {nameOf(sel)}.</span>
+                      <button type="button" className="shrink-0 font-semibold text-[#c9f53b] hover:underline" onClick={() => { const f = doc.frames.find((x) => x.tracks.some((r) => r[0] === sel)); if (f) { seek(f.t); setLoop(null); } }}>Show me where</button>
+                    </div>)}
                   {sel !== null && (
                     <label className="block text-[13px] font-semibold text-white/70">Who is {nameOf(sel)}?
                       <select className="mt-1.5 h-10 w-full rounded-[2px] border !bg-[#10141b] !text-white !border-white/15 px-2 text-sm text-white [color-scheme:dark]" value={mapping[String(sel)] ?? ""} onChange={async (e) => {
