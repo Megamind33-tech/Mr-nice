@@ -275,8 +275,39 @@ export const ticketEvents = pgTable("ticket_events", {
   priceCents: integer("price_cents").notNull(),
   capacity: integer("capacity"),
   active: boolean("active").notNull().default(true),
+  /** The ticket's artwork from the ticket designer (see src/lib/ticket-design.ts). Null: the default design. */
+  design: jsonb("design"),
+  /** draft: only the club sees it. published: on the club's website and the public ticket marketplace. */
+  status: text("status").notNull().default("published"),
+  publishedAt: timestamp("published_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (t) => [
+  check("ticket_events_status_chk", sql`${t.status} in ('draft','published')`),
+  index("ticket_events_public_idx").on(t.status, t.startsAt),
+]);
+
+/** A club's own reusable ticket designs ("club templates"), made in the ticket designer. */
+export const ticketDesigns = pgTable("ticket_designs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  design: jsonb("design").notNull(),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("ticket_designs_club_idx").on(t.clubId)]);
+
+/** A club's graphic from the graphics studio: the spec the server composites into a picture (see lib/graphics/spec.ts). */
+export const graphics = pgTable("graphics", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  spec: jsonb("spec").notNull(),
+  /** The news post this graphic was published to, if any. */
+  postId: uuid("post_id").references(() => posts.id, { onDelete: "set null" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [index("graphics_club_idx").on(t.clubId, t.updatedAt)]);
 
 /**
  * One admission. Issued when the club marks a ticket order paid (one per seat), voided if the order is cancelled.

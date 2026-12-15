@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { connection } from "next/server";
-import { redirect } from "next/navigation";
+import { requireSeat } from "@/lib/guard";
 import { EyeOff } from "lucide-react";
 import { AddPlayerForm } from "@/components/club-forms";
 import { ClaimLinkButton } from "@/components/org-forms";
@@ -11,8 +11,6 @@ import { createClaimLink } from "@/app/actions/player";
 import { removePlayer } from "@/app/actions/club";
 import { toggleOpenToOffers } from "@/app/actions/market";
 import { setPlayerTeam } from "@/app/actions/site";
-import { getUser } from "@/lib/auth";
-import { clubForUser } from "@/lib/club-studio";
 import { getSquad } from "@/lib/data";
 import { ageOn } from "@/lib/slug";
 import { BRAND } from "@/lib/brand";
@@ -24,9 +22,7 @@ const chip = "rounded-md px-2.5 py-1 text-xs font-semibold ring-1 ring-black/15 
 
 export default async function Squad({ searchParams }: PageProps<"/dashboard/squad">) {
   await connection();
-  const user = await getUser();
-  const ctx = user && await clubForUser(user.id);
-  if (!ctx) redirect("/login");
+  const ctx = await requireSeat("squad");
   const all = await getSquad(ctx.club.id);
   const raw = (await searchParams).team;
   const team = typeof raw === "string" && raw in TEAM ? raw : "";
@@ -55,16 +51,17 @@ export default async function Squad({ searchParams }: PageProps<"/dashboard/squa
                       <td className="px-3 py-2 font-semibold tabular-nums">{p.shirtNumber ?? "-"}</td>
                       <td className="px-3 py-2 tabular-nums">{age}</td>
                       <td className="px-3 py-2"><form action={setPlayerTeam.bind(null, p.id, next)}><button title={`Move to ${TEAM[next]}`} className={chip}>{TEAM[p.team] ?? p.team}</button></form></td>
-                      <td className="px-3 py-2"><form action={toggleOpenToOffers.bind(null, p.id, !p.openToOffers)}>
-                        <button className={p.openToOffers ? "rounded-md bg-[#c9f53b] px-2.5 py-1 text-xs font-semibold text-black" : chip}>{p.openToOffers ? "Open to offers" : "Not listed"}</button></form></td>
+                      <td className="px-3 py-2">{ctx.full ? <form action={toggleOpenToOffers.bind(null, p.id, !p.openToOffers)}>
+                        <button className={p.openToOffers ? "rounded-md bg-[#c9f53b] px-2.5 py-1 text-xs font-semibold text-black" : chip}>{p.openToOffers ? "Open to offers" : "Not listed"}</button></form>
+                        : <span className="text-xs text-black/60">{p.openToOffers ? "Open to offers" : "Not listed"}</span>}</td>
                       <td className="px-3 py-2">{p.userId ? <span className="text-xs font-medium text-emerald-800">Runs own channel</span> : <ClaimLinkButton act={createClaimLink.bind(null, p.id)} name={p.name} />}</td>
-                      <td className="px-3 py-2 text-right"><form action={removePlayer.bind(null, p.id)}><button className="text-xs text-black/50 underline hover:text-red-700">Remove</button></form></td>
+                      <td className="px-3 py-2 text-right">{ctx.full && <form action={removePlayer.bind(null, p.id)}><button className="text-xs text-black/50 underline hover:text-red-700">Remove</button></form>}</td>
                     </tr>);
                 })}</tbody>
               </table>
             </div>
           )}
-          <p className="mt-2 text-xs text-black/50">Click a team to move the player. &ldquo;Open to offers&rdquo; lists them in the transfer market so other clubs can enquire.</p>
+          <p className="mt-2 text-xs text-black/50">Click a team to move the player. &ldquo;Open to offers&rdquo; lists them in the transfer market so other clubs can enquire.{!ctx.full && " Transfer listing and removing players stay with the club owner and admins."}</p>
         </div>
         <Panel title="Add a player" className="self-start"><AddPlayerForm /></Panel>
       </div>

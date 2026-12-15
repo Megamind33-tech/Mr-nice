@@ -1,4 +1,5 @@
 import "server-only";
+import { areasFor, hasStudio, seatLabel } from "@/lib/club-access";
 import { and, desc, eq, ilike, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 import { getUser } from "@/lib/auth";
@@ -29,16 +30,26 @@ export async function myWorkspaces(userId: string): Promise<Workspace[]> {
     db.selectDistinct({ name: S.clubs.name, slug: S.clubs.slug, role: S.clubStaff.role }).from(S.clubs).innerJoin(S.clubStaff, eq(S.clubStaff.clubId, S.clubs.id)).where(eq(S.clubStaff.userId, userId)),
     db.select({ name: S.players.name, id: S.players.id }).from(S.players).where(eq(S.players.userId, userId)),
   ]);
-  // A treasurer (finance role, and nothing more) works from the treasurer's desk, not the club studio.
-  const onlyFinance = new Set(staffed.filter((c) => c.role === "finance").map((c) => c.slug).filter((slug) => !owned.some((o) => o.slug === slug) && !staffed.some((o) => o.slug === slug && o.role !== "finance")));
-  const clubs = [...new Map([...owned, ...staffed].filter((c) => !onlyFinance.has(c.slug)).map((c) => [c.slug, { name: c.name, slug: c.slug }])).values()];
-  const treasuries = [...new Map(staffed.filter((c) => onlyFinance.has(c.slug)).map((c) => [c.slug, c])).values()];
+  // Each club once, named by the seat the person holds there. A treasurer (finance role, and nothing more) works from
+  // the treasurer's desk and a gate steward from the gate screen, not from the club studio.
+  const seats = new Map<string, { name: string; slug: string; roles: string[] }>();
+  for (const c of [...owned.map((o) => ({ ...o, role: "owner" })), ...staffed]) {
+    const cur = seats.get(c.slug) ?? { name: c.name, slug: c.slug, roles: [] };
+    cur.roles.push(c.role); seats.set(c.slug, cur);
+  }
+  const clubSpaces = [...seats.values()].flatMap((c) => {
+    const areas = areasFor(c.roles), full = c.roles.some((r) => r === "owner" || r === "admin");
+    const out: Workspace[] = [];
+    if (hasStudio(areas)) out.push({ kind: "club", name: c.name, href: "/dashboard", sub: full ? "Club" : `Club · ${seatLabel(c.roles)}` });
+    if (!full && c.roles.includes("finance")) out.push({ kind: "club", name: c.name, href: "/treasury", sub: "Treasurer" });
+    if (!hasStudio(areas) && areas.includes("gate")) out.push({ kind: "club", name: c.name, href: "/gate", sub: "Gate steward" });
+    return out;
+  });
   return [
     ...agencies.map((a) => ({ kind: "agency" as const, name: a.name, href: `/agency/${a.slug}`, sub: a.kind === "scout" ? "Scouting" : a.kind === "agent" ? "Agent" : "Agent and scout" })),
     ...brands.map((b) => ({ kind: "brand" as const, name: b.name, href: `/brand/${b.slug}`, sub: "Sponsor" })),
     ...orgs.map((o) => ({ kind: "org" as const, name: o.name, href: `/org/${o.slug}`, sub: "Association" })),
-    ...clubs.map((c) => ({ kind: "club" as const, name: c.name, href: "/dashboard", sub: "Club" })),
-    ...treasuries.map((c) => ({ kind: "club" as const, name: c.name, href: "/treasury", sub: "Treasurer" })),
+    ...clubSpaces,
     ...player.map((p) => ({ kind: "player" as const, name: p.name, href: "/player", sub: "Player" })),
     { kind: "fan", name: "My home", href: "/me", sub: "Fan" },
   ];

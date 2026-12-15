@@ -24,7 +24,7 @@ const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 
 /** A club asks to register a player for one of its teams with an organisation for a season. */
 export async function registerPlayer(_p: FormState, fd: FormData): Promise<FormState> {
-  const club = await requireClub();
+  const club = await requireClub("competitions");
   const [playerId, teamId, affiliationId] = ["playerId", "teamId", "affiliationId"].map((k) => String(fd.get(k) ?? ""));
   if (![playerId, teamId, affiliationId].every((x) => UUID.test(x))) return { error: "Choose a season, a team and a player.", values: rawValues(fd) };
   const db = await getDb();

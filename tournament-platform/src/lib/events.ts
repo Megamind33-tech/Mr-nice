@@ -45,7 +45,7 @@ export async function upcomingEvents(f: EventFilter): Promise<EventRow[]> {
       union all
       select 'tickets', e.id, e.title, case when e.opponent is null then null else 'v ' || e.opponent end, e.venue, e.starts_at::text, 'football', '/clubs/' || c.slug || '/tickets/' || e.id, c.slug, null
       from ticket_events e join clubs c on c.id = e.club_id
-      where e.active and not c.suspended and e.starts_at >= current_date and e.starts_at < current_date + ${f.days}::int * interval '1 day'
+      where e.active and e.status = 'published' and not c.suspended and e.starts_at >= current_date and e.starts_at < current_date + ${f.days}::int * interval '1 day'
     )
     select * from ev
     where (${f.kind ?? null}::text is null or kind = ${f.kind ?? null})

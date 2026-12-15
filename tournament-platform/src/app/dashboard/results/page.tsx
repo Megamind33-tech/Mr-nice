@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { redirect } from "next/navigation";
+import { requireSeat } from "@/lib/guard";
 import { Empty, PageHead, Panel } from "@/components/workspace/ui";
 import { deleteMatch } from "@/app/actions/match";
-import { getUser } from "@/lib/auth";
-import { clubForUser } from "@/lib/club-studio";
 import { getClubMatches, getClubNames } from "@/lib/data";
 import { BRAND } from "@/lib/brand";
 
@@ -13,9 +11,7 @@ export const metadata: Metadata = { title: `Results | ${BRAND.name}` };
 
 export default async function Results() {
   await connection();
-  const user = await getUser();
-  const ctx = user && await clubForUser(user.id);
-  if (!ctx) redirect("/login");
+  const ctx = await requireSeat("matches");
   const { club } = ctx;
   const matches = await getClubMatches(club.id);
   const names = await getClubNames([...new Set([...matches.flatMap((m) => [m.clubId, m.opponentClubId])].filter(Boolean) as string[])]);
@@ -45,7 +41,7 @@ export default async function Results() {
                       <td className="px-3 py-2.5"><span className="flex items-center gap-2"><span className={`flex size-5 items-center justify-center rounded text-[10px] font-bold text-white ${res[1]}`}>{res[0]}</span><b className="tabular-nums">{a}-{b}</b></span></td>
                       <td className="px-3 py-2.5"><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${m.status === "confirmed" ? "bg-emerald-100 text-emerald-900" : m.status === "disputed" ? "bg-red-100 text-red-800" : "bg-black/5 text-black/60"}`}>{m.status === "confirmed" ? "Confirmed" : m.status === "disputed" ? "Disputed" : "Unverified"}</span></td>
                       <td className="px-3 py-2.5"><div className="flex justify-end gap-3 text-xs">
-                        {mine && <form action={deleteMatch.bind(null, m.id)}><button className="text-black/50 underline hover:text-red-700">Delete</button></form>}
+                        {mine && ctx.full && <form action={deleteMatch.bind(null, m.id)}><button className="text-black/50 underline hover:text-red-700">Delete</button></form>}
                       </div></td>
                     </tr>);
                 })}</tbody>

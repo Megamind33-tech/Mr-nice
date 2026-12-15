@@ -5,6 +5,7 @@ import { announceVideo } from "@/lib/notify";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { getUser } from "@/lib/auth";
+import { clubForArea } from "@/lib/club-studio";
 import { getClubByOwner, getMatch, getMatchVideos, videoIsPublic } from "@/lib/data";
 import { storage } from "@/lib/storage";
 
@@ -30,7 +31,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/matches/[id
 
   const user = await getUser();
   if (!user) return json({ error: "Sign in to upload." }, 401);
-  const club = await getClubByOwner(user.id);
+  const club = await clubForArea(user.id, "media");
   const match = await getMatch(id);
   if (!club || !match || match.clubId !== club.id) return json({ error: "Match not found." }, 404);
 
@@ -87,7 +88,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/matches/[i
   const { id } = await ctx.params;
   const user = await getUser();
   if (!user) return json({ error: "Sign in." }, 401);
-  const club = await getClubByOwner(user.id);
+  const club = await clubForArea(user.id, "media");
   const match = await getMatch(id);
   if (!club || !match || match.clubId !== club.id) return json({ error: "Not found." }, 404);
   const body = (await request.json().catch(() => null)) as { videoId?: string; title?: string; description?: string; durationSec?: number; thumbKey?: string } | null;

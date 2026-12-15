@@ -9,6 +9,7 @@ import { notifyFollowers } from "@/lib/notify";
 import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { requireClub } from "@/lib/guard";
+import type { ClubArea } from "@/lib/club-access";
 import { getUser } from "@/lib/auth";
 import { rawValues } from "@/lib/form";
 import { toCents } from "@/lib/site-data";
@@ -20,8 +21,8 @@ const key = z.string().regex(/^[a-f0-9-]{36}\.(jpg|png|webp)$/).or(z.literal("")
 const price = z.string().trim().regex(/^\d+(\.\d{1,2})?$/, "Enter a price such as 45 or 45.50.").refine((v) => Number(v) <= 100000, "Price is too high.");
 const url = z.string().trim().max(200).refine((v) => v === "" || /^https?:\/\//i.test(v), "Links must start with https://");
 
-async function run<T extends z.ZodType>(schemaT: T, fd: FormData, then: (club: Awaited<ReturnType<typeof requireClub>>, d: z.infer<T>) => Promise<void>): Promise<FormState> {
-  const club = await requireClub();
+async function run<T extends z.ZodType>(schemaT: T, fd: FormData, then: (club: Awaited<ReturnType<typeof requireClub>>, d: z.infer<T>) => Promise<void>, area: ClubArea = "manage"): Promise<FormState> {
+  const club = await requireClub(area);
   const parsed = schemaT.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0].message, values: rawValues(fd) };
   await then(club, parsed.data);
@@ -49,7 +50,7 @@ export async function addPost(_p: FormState, fd: FormData) {
     async (club, d) => {
       const [post] = await (await getDb()).insert(S.posts).values({ clubId: club.id, title: d.title, category: d.category, body: d.body, imageKey: d.imageKey || null }).returning({ id: S.posts.id });
       after(() => notifyFollowers(club.id, { kind: "post", title: `${club.name}: ${d.title}`, body: d.body.slice(0, 160), href: `/clubs/${club.slug}/news/${post.id}` }));
-    });
+    }, "media");
 }
 export async function addProduct(_p: FormState, fd: FormData) {
   return run(z.object({ name: z.string().trim().min(2, "Name the product.").max(100), description: z.string().trim().max(1500), price, sizes: z.string().trim().max(60), imageKey: key, playerId: z.string().regex(/^([0-9a-f-]{36})?$/i, "Choose a player.").optional() }), fd,
@@ -66,7 +67,8 @@ export async function addTicketEvent(_p: FormState, fd: FormData) {
       const when = new Date(d.startsAt);
       if (Number.isNaN(when.getTime())) throw new Error("Invalid date");
       await (await getDb()).insert(S.ticketEvents).values({ clubId: club.id, title: d.title, opponent: d.opponent || null, startsAt: when, venue: d.venue || null, priceCents: toCents(d.price), capacity: d.capacity ? Number(d.capacity) : null });
-    });
+      revalidatePath("/dashboard/tickets"); revalidatePath("/tickets");
+    }, "tickets");
 }
 export async function addCampaign(_p: FormState, fd: FormData) {
   return run(z.object({ title: z.string().trim().min(3, "Name the campaign.").max(100), description: z.string().trim().min(20, "Explain what the money is for.").max(3000), goal: z.string().trim().regex(/^(\d+(\.\d{1,2})?)?$/, "Goal must be a number."), imageKey: key, category: z.enum(["general", "infrastructure", "equipment", "travel", "development", "medical"]).default("general") }), fd,
@@ -78,8 +80,11 @@ export async function addSponsor(_p: FormState, fd: FormData) {
 }
 
 const tables = { posts: S.posts, products: S.products, events: S.ticketEvents, campaigns: S.campaigns, sponsors: S.sponsors } as const;
+/** Staff remove only what their area publishes: media its news, ticket staff the club's events. */
+const REMOVE_AREA: Record<keyof typeof tables, ClubArea> = { posts: "media", events: "tickets", products: "manage", campaigns: "manage", sponsors: "manage" };
 export async function removeItem(kind: keyof typeof tables, id: string) {
-  const club = await requireClub();
+  if (!(kind in tables)) return;
+  const club = await requireClub(REMOVE_AREA[kind]);
   const t = tables[kind];
   if (kind === "campaigns") {
     // A campaign that has taken money stays on record with its spending; the club can close it instead.
@@ -88,6 +93,7 @@ export async function removeItem(kind: keyof typeof tables, id: string) {
   }
   await (await getDb()).delete(t).where(and(eq(t.id, id), eq(t.clubId, club.id)));
   revalidatePath("/dashboard/site");
+  if (kind === "events") { revalidatePath("/dashboard/tickets"); revalidatePath("/tickets"); }
 }
 export async function setOrderStatus(id: string, status: "requested" | "paid" | "fulfilled" | "cancelled") {
   const club = await requireClub();
@@ -99,7 +105,8 @@ export async function setOrderStatus(id: string, status: "requested" | "paid" | 
   revalidatePath("/dashboard/site");
 }
 export async function setPlayerTeam(playerId: string, team: "first" | "women" | "academy") {
-  const club = await requireClub();
+  if (!["first", "women", "academy"].includes(team)) return;
+  const club = await requireClub("squad");
   await (await getDb()).update(S.players).set({ team }).where(and(eq(S.players.id, playerId), eq(S.players.clubId, club.id)));
   revalidatePath("/dashboard");
 }
@@ -136,7 +143,7 @@ export async function placeOrder(clubId: string, kind: "product" | "ticket" | "d
     if (sizes.length && (!size || !sizes.includes(size))) return fail("Choose a size.");
     name = p.name; amount = p.priceCents * qty;
   } else if (kind === "ticket") {
-    const [e] = await db.select().from(S.ticketEvents).where(and(eq(S.ticketEvents.id, itemId), eq(S.ticketEvents.clubId, clubId), eq(S.ticketEvents.active, true)));
+    const [e] = await db.select().from(S.ticketEvents).where(and(eq(S.ticketEvents.id, itemId), eq(S.ticketEvents.clubId, clubId), eq(S.ticketEvents.active, true), eq(S.ticketEvents.status, "published")));
     if (!e) return fail("This event is no longer available.");
     if (e.capacity != null) {
       const { getTicketEvent } = await import("@/lib/site-data");
@@ -179,7 +186,7 @@ export async function placeOrder(clubId: string, kind: "product" | "ticket" | "d
 }
 
 export async function setPlayerPhoto(playerId: string, photoKey: string) {
-  const club = await requireClub();
+  const club = await requireClub("squad");
   if (photoKey && !/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(photoKey)) return;
   await (await getDb()).update(S.players).set({ photoKey: photoKey || null }).where(and(eq(S.players.id, playerId), eq(S.players.clubId, club.id)));
   revalidatePath("/dashboard");

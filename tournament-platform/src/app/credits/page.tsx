@@ -20,6 +20,8 @@ const UNSPLASH = [
   { src: "/img/sports/basketball.jpg", what: "Basketball", by: "JC Gellidon", id: "XmYSlYrupL8" },
   { src: "/img/sports/rugby.jpg", what: "Rugby scrum", by: "Olga Guryanova", id: "ft7vJxwl2RY" },
   { src: "/img/sports/volleyball.jpg", what: "Volleyball", by: "Vince Fleming", id: "aZVpxRydiJk" },
+  { src: "/graphics/fx/embers.jpg", what: "Embers in the night (graphics studio sparks)", by: "Peter Yost", id: "ah9tydIdlKA" },
+  { src: "/graphics/fx/smoke.jpg", what: "Wispy smoke on black (graphics studio smoke)", by: "Kristin O Karlsen", id: "uZvgUfNmW8I" },
 ];
 const PEXELS = [
   { src: "/img/crowd-10463656.jpg", what: "Crowd in a stadium", id: "10463656" },
@@ -53,6 +55,8 @@ export default function Credits() {
       </Sec>
       <Sec id="software" n={4} t="Open-source software">
         <p>{BRAND.name} runs on open-source software, including Next.js, React, PostgreSQL, Drizzle ORM, Tailwind CSS, Lucide icons and Zod, each used under its own open-source licence.</p>
+        <p className="mt-3">The ticket studio is built on <a href="https://github.com/vipinyadav01/lumio-design-studio" className="underline" target="_blank" rel="noopener noreferrer">Lumio Design Studio</a>, copyright 2026 Vipin Yadav, used and adapted under the MIT License, and draws with <a href="https://fabricjs.com" className="underline" target="_blank" rel="noopener noreferrer">Fabric.js</a> (MIT). Ticket typefaces (Inter, Poppins, Montserrat, Space Grotesk, Saira Condensed, Oswald, Teko, Bebas Neue, Anton, Archivo Black, Russo One, Black Ops One, Playfair Display, Roboto Slab, Lobster and Dancing Script) come from Fontsource under the SIL Open Font License.</p>
+        <p className="mt-3">The graphics studio removes photo backgrounds with <a href="https://github.com/ZhengPeng7/BiRefNet" className="underline" target="_blank" rel="noopener noreferrer">BiRefNet</a> (MIT License, Zheng Peng and contributors, in the ONNX build by the Transformers.js community), with <a href="https://github.com/ZHKKKe/MODNet" className="underline" target="_blank" rel="noopener noreferrer">MODNet</a> (Apache 2.0) as a backup, run with <a href="https://github.com/huggingface/transformers.js" className="underline" target="_blank" rel="noopener noreferrer">Transformers.js</a> (Apache 2.0). Graphics are drawn with node-canvas and sharp.</p>
       </Sec>
       <Sec id="brand" n={5} t="The GSN name and logo">
         <p>The {BRAND.fullName} name and logo belong to {BRAND.name} and may not be used without permission. Club names, crests and kits belong to their clubs.</p>

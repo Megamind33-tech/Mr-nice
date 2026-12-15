@@ -21,7 +21,7 @@ export default async function Staff() {
   const [staff, [owner]] = await Promise.all([clubStaffList(club.id), (await getDb()).select({ email: S.users.email }).from(S.users).where(eq(S.users.id, club.ownerId))]);
   return (
     <>
-      <PageHead title="Staff" sub="People who help run the club. Admins can do everything the owner can; finance staff can answer sponsorship offers. Other roles are recorded but do not give access yet." />
+      <PageHead title="Staff" sub="People who help run the club. Each role opens only its own part of the studio: a coach sees the squad and results, never the club's money. Admins can do everything the owner can." />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <Panel pad={false} title={`Team (${staff.length + 1})`}>
           <ul className="divide-y divide-black/5">
@@ -34,7 +34,7 @@ export default async function Staff() {
           </ul>
         </Panel>
         <Panel title="Add someone" className="self-start">
-          <WsForm action={addStaff} submit="Add to staff" saved="Added. They will see the club in their workspace switcher.">
+          <WsForm action={addStaff} submit="Add to staff" saved="Added. They see the club in their workspace switcher, with only the areas their role covers.">
             <WsField label="Their email" name="email" type="email" required hint="They need an account already." />
             <WsSelect label="Role" name="role" options={Object.entries(STAFF_ROLES)} defaultValue="media" />
           </WsForm>

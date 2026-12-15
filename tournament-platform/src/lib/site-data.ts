@@ -32,7 +32,7 @@ export async function getProduct(clubId: string, id: string) {
 }
 export async function getTicketEvents(clubId: string, includePast = false) {
   const db = await getDb();
-  const cond = includePast ? eq(S.ticketEvents.clubId, clubId) : and(eq(S.ticketEvents.clubId, clubId), eq(S.ticketEvents.active, true), gte(S.ticketEvents.startsAt, new Date(Date.now() - 864e5)));
+  const cond = includePast ? eq(S.ticketEvents.clubId, clubId) : and(eq(S.ticketEvents.clubId, clubId), eq(S.ticketEvents.active, true), eq(S.ticketEvents.status, "published"), gte(S.ticketEvents.startsAt, new Date(Date.now() - 864e5)));
   const rows = await db.select().from(S.ticketEvents).where(cond).orderBy(asc(S.ticketEvents.startsAt));
   const sold = await db.select({ id: S.orders.itemId, n: sql<number>`coalesce(sum(${S.orders.quantity}),0)::int` }).from(S.orders)
     .where(and(eq(S.orders.clubId, clubId), eq(S.orders.kind, "ticket"), sql`${S.orders.status} <> 'cancelled'`)).groupBy(S.orders.itemId);
