@@ -8,7 +8,7 @@ import { attackDirection, type AnalysisDoc } from "./analysis-lenses.ts";
 
 export const EVENT_KINDS = ["shot", "goal", "corner", "throw_in", "goal_kick", "free_kick", "penalty", "kick_off"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
-export type GameEvent = { id: string; kind: EventKind; t: number; team: number | null; x: number; y: number; confidence: number; note: string };
+export type GameEvent = { id: string; kind: EventKind; t: number; team: number | null; x: number; y: number; confidence: number; note: string; by?: number | null };
 export const EVENT_LABEL: Record<EventKind, string> = { shot: "Shot", goal: "Goal", corner: "Corner", throw_in: "Throw-in", goal_kick: "Goal kick", free_kick: "Free kick", penalty: "Penalty", kick_off: "Kick-off" };
 
 type S = { i: number; t: number; x: number; y: number };
@@ -72,11 +72,12 @@ export function detectEvents(doc: AnalysisDoc, from = 0, to = Infinity): GameEve
       for (const tm of [0, 1]) {
         const gx = dir[tm] === 1 ? L : 0, progress = dir[tm] * (ball[n].x - ball[m].x);
         if (progress < 14 || speed < 11 || Math.abs(gx - ball[m].x) > 36 || Math.abs(gx - ball[n].x) > 9 || Math.abs(ball[n].y - mid) > 15) continue;
-        const carrierTeam = teamOf(pitch.frames[ball[m].i].c ?? pitch.frames[Math.max(0, ball[m].i - 1)].c);
+        const taker = pitch.frames[ball[m].i].c ?? pitch.frames[Math.max(0, ball[m].i - 1)].c ?? null;
+        const carrierTeam = teamOf(taker);
         if (carrierTeam >= 0 && carrierTeam !== tm) continue;
         const last = shots[shots.length - 1];
         if (last && Math.abs(last.t - ball[m].t) < 5 && last.team === tm) continue;
-        shots.push({ id: `shot-${Math.round(ball[m].t * 10)}`, kind: "shot", t: ball[m].t, team: tm, x: ball[m].x, y: ball[m].y, confidence: Math.round(clamp(0.4 + (speed - 11) / 20, 0.4, 0.9) * (carrierTeam >= 0 ? 1 : 0.8) * 100) / 100, note: `Struck at about ${Math.round(speed * 3.6)} km/h towards goal` });
+        shots.push({ id: `shot-${Math.round(ball[m].t * 10)}`, kind: "shot", t: ball[m].t, team: tm, by: carrierTeam === tm ? taker : null, x: ball[m].x, y: ball[m].y, confidence: Math.round(clamp(0.4 + (speed - 11) / 20, 0.4, 0.9) * (carrierTeam >= 0 ? 1 : 0.8) * 100) / 100, note: `Struck at about ${Math.round(speed * 3.6)} km/h towards goal` });
       }
     }
   }
@@ -87,12 +88,12 @@ export function detectEvents(doc: AnalysisDoc, from = 0, to = Infinity): GameEve
   for (const sh of shots) {
     const gx = dir[sh.team!] === 1 ? L : 0;
     const inMouth = ball.some((b) => b.t > sh.t && b.t - sh.t <= 3 && Math.abs(b.x - gx) <= 1.2 && Math.abs(b.y - mid) <= GOAL_HALF + 0.8);
-    if (inMouth) { goalFor.add(sh.id); out.push({ id: `goal-${Math.round(sh.t * 10)}`, kind: "goal", t: sh.t, team: sh.team, x: gx, y: mid, confidence: 0.7, note: "The ball reached the goal" }); }
+    if (inMouth) { goalFor.add(sh.id); out.push({ id: `goal-${Math.round(sh.t * 10)}`, kind: "goal", t: sh.t, team: sh.team, by: sh.by ?? null, x: gx, y: mid, confidence: 0.7, note: "The ball reached the goal" }); }
   }
   for (const ko of kickoffs) {
     if (ko.t < 20) continue; // the start of the match is not a restart after a goal
     const sh = [...shots].reverse().find((s) => s.t < ko.t - 2 && ko.t - s.t <= 90);
-    if (sh && !goalFor.has(sh.id)) { goalFor.add(sh.id); out.push({ id: `goal-${Math.round(sh.t * 10)}`, kind: "goal", t: sh.t, team: sh.team, x: sh.x, y: sh.y, confidence: 0.6, note: "Play restarted from the centre after this shot" }); }
+    if (sh && !goalFor.has(sh.id)) { goalFor.add(sh.id); out.push({ id: `goal-${Math.round(sh.t * 10)}`, kind: "goal", t: sh.t, team: sh.team, by: sh.by ?? null, x: sh.x, y: sh.y, confidence: 0.6, note: "Play restarted from the centre after this shot" }); }
   }
   return out.filter((e) => e.t >= from && e.t < to).sort((p, q) => p.t - q.t);
 }

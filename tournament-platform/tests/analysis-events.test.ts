@@ -58,3 +58,11 @@ test("a removed goal drops out of the read of the game", async () => {
   const r = readGame(doc, 0, Infinity, ids);
   assert.ok(r && !r.findings.some((f) => /Scored|Conceded/.test(f.title)));
 });
+
+test("a shot and goal are credited to the player who had the ball", () => {
+  const doc = build([[60, 35], [80, 35], [105, 35], [119.5, 35], [119.5, 35], [119.5, 35]]) as { pitch: { frames: { c: number | null }[] } };
+  doc.pitch.frames[1].c = 4;
+  const ev = detectEvents(doc as never);
+  assert.equal(ev.find((e) => e.kind === "shot")?.by, 4);
+  assert.equal(ev.find((e) => e.kind === "goal")?.by, 4);
+});
