@@ -5,7 +5,8 @@ import { ArrowLeft } from "lucide-react";
 import { requireSeat } from "@/lib/guard";
 import { getUser } from "@/lib/auth";
 import { trainingScope } from "@/lib/club-studio";
-import { getSquadRatings } from "@/lib/analysis-data";
+import { getOpenChallenges, getSquadRatings } from "@/lib/analysis-data";
+import { answerChallenge } from "@/app/actions/analysis-challenge";
 
 export const metadata: Metadata = { title: "Squad ratings from video" };
 
@@ -17,7 +18,7 @@ export default async function SquadRatings() {
   const seat = await requireSeat("squad");
   const user = await getUser();
   const scope = user ? await trainingScope(user.id, seat.club.id) : { all: false as const, teamIds: [] as string[] };
-  const rows = await getSquadRatings(seat.club.id, scope.all ? null : scope.teamIds);
+  const [rows, asked] = await Promise.all([getSquadRatings(seat.club.id, scope.all ? null : scope.teamIds), getOpenChallenges(seat.club.id)]);
   return (
     <div className="fixed inset-0 z-40 overflow-auto bg-[#04060a] text-white">
       <header className="sticky top-0 z-30 flex items-center gap-6 border-b border-white/10 bg-[#04060a]/90 px-4 py-3 backdrop-blur lg:px-6">
@@ -26,6 +27,21 @@ export default async function SquadRatings() {
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 lg:px-6">
         <p className="max-w-2xl text-sm text-white/65">Ratings come from tracked movement and ball involvement, never from opinion. Match and training are kept apart: only match numbers reach the public profile and match card. Training stays inside the club{scope.all ? "" : ", and you see the players on your team"}.</p>
+        {asked.length > 0 && (
+          <section className="mt-6 border border-amber-300/50 bg-amber-300/[.06] p-4">
+            <h2 className="text-sm font-black uppercase tracking-[.16em] text-amber-200">Players questioning their numbers ({asked.length})</h2>
+            <ul className="mt-3 grid gap-4">{asked.map((q) => (
+              <li key={q.id} className="text-sm">
+                <p><b>{q.player}</b> · <Link href={`/dashboard/analysis/${q.jobId}`} className="text-[#c9f53b] hover:underline">{q.jobTitle}</Link></p>
+                <p className="mt-1 text-white/80">&ldquo;{q.note}&rdquo;</p>
+                <form action={answerChallenge.bind(null, q.id)} className="mt-2 flex flex-wrap gap-2">
+                  <input name="reply" required minLength={2} maxLength={300} aria-label={`Your answer to ${q.player}`} placeholder="What you checked or changed" className="h-9 min-w-[16rem] flex-1 border border-white/15 !bg-[#10141b] px-3 text-sm !text-white [color-scheme:dark]" />
+                  <button className="h-9 bg-[#c9f53b] px-4 text-[12px] font-bold uppercase tracking-wider text-black hover:bg-[#d8ff55]">Answer</button>
+                </form>
+              </li>))}</ul>
+            <p className="mt-3 text-xs text-white/55">If the figure was linked to the wrong player, fix it in the video first; the numbers update by themselves. Then say what you did.</p>
+          </section>
+        )}
         {rows.length === 0 ? (
           <p className="mt-8 border border-white/10 bg-white/[.03] p-6 text-sm text-white/70">No player numbers yet. They appear here once a video is processed, your team is picked and figures are linked to players.</p>
         ) : (

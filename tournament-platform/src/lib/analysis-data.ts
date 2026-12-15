@@ -168,7 +168,7 @@ export async function getPlayerAnalysis(playerId: string, training: TrainingAcce
   const lines = rows
     .filter((r) => mayShow({ matchId: r.stat.matchId, matchStatus: r.status, jobClub: r.jobClub, needsReview: r.stat.needsReview }, training))
     .map((r) => ({
-      matchId: r.stat.matchId, training: !r.stat.matchId, needsReview: r.stat.needsReview, reviewNote: r.stat.reviewNote, playedOn: r.playedOn ?? r.stat.playedOn ?? "", opponent: r.opponent ?? r.stat.label ?? "Training",
+      statId: r.stat.id, matchId: r.stat.matchId, training: !r.stat.matchId, needsReview: r.stat.needsReview, reviewNote: r.stat.reviewNote, playedOn: r.playedOn ?? r.stat.playedOn ?? "", opponent: r.opponent ?? r.stat.label ?? "Training",
       metrics: r.stat.metrics as import("@/lib/player-rating").Metrics, rating: r.stat.rating, parts: (r.stat.ratingParts as import("@/lib/player-rating").Part[] | null) ?? [], reason: r.stat.ratingReason,
     }))
     .sort((a, b) => a.playedOn.localeCompare(b.playedOn));
@@ -287,4 +287,38 @@ export async function getPlayerMoment(id: string, playerId: string) {
   if (!row || row.tag.trackId === null) return null;
   if (((row.job.mapping as Record<string, string> | null) ?? {})[String(row.tag.trackId)] !== playerId) return null;
   return (await ok(row.job.id)) ? { tag: { id: row.tag.id, label: row.tag.label, note: row.tag.note, startSec: row.tag.startSec, endSec: row.tag.endSec }, job: row.job } : null;
+}
+
+/** This player's questions about their numbers, by the row of numbers they are about. */
+export async function getPlayerChallenges(playerId: string) {
+  const db = await getDb();
+  const rows = await db.select().from(schema.analysisChallenges).where(eq(schema.analysisChallenges.playerId, playerId)).orderBy(desc(schema.analysisChallenges.createdAt));
+  const out = new Map<string, { status: string; note: string; reply: string | null }>();
+  for (const r of rows) if (!out.has(r.statId) || r.status === "open") out.set(r.statId, { status: r.status, note: r.note, reply: r.reply });
+  return out;
+}
+
+/** Questions waiting for an answer at this club, oldest first. */
+export async function getOpenChallenges(clubId: string) {
+  const db = await getDb(), C = schema.analysisChallenges;
+  return db.select({ id: C.id, note: C.note, createdAt: C.createdAt, player: schema.players.name, jobTitle: J.title, jobId: J.id })
+    .from(C).innerJoin(schema.analysisPlayerStats, eq(schema.analysisPlayerStats.id, C.statId)).innerJoin(J, eq(J.id, schema.analysisPlayerStats.jobId))
+    .innerJoin(schema.players, eq(schema.players.id, C.playerId)).where(and(eq(J.clubId, clubId), eq(C.status, "open"))).orderBy(asc(C.createdAt));
+}
+
+/** A few numbers for the player's overview: latest and average match rating, moments found, questions open. */
+export async function getPlayerGameSummary(playerId: string) {
+  const a = await getPlayerAnalysis(playerId, { all: true });
+  const db = await getDb();
+  const [{ n: moments }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.analysisMoments).where(eq(schema.analysisMoments.playerId, playerId));
+  const [{ n: open }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.analysisChallenges).where(and(eq(schema.analysisChallenges.playerId, playerId), eq(schema.analysisChallenges.status, "open")));
+  const m = (a?.lines ?? []).filter((l) => !l.training && !l.needsReview);
+  const rated = m.filter((l) => l.rating !== null);
+  const latest = [...rated].pop() ?? null;
+  return {
+    matches: m.length, sessions: (a?.lines ?? []).filter((l) => l.training && !l.needsReview).length,
+    latest: latest ? { rating: latest.rating as number, opponent: latest.opponent, playedOn: latest.playedOn } : null,
+    average: rated.length ? Math.round(rated.reduce((s, l) => s + (l.rating as number), 0) / rated.length) : null,
+    moments, open,
+  };
 }

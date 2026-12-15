@@ -2869,6 +2869,24 @@ export const analysisMoments = pgTable("analysis_moments", {
   check("analysis_moments_len_chk", sql`${t.endSec} > ${t.startSec}`),
 ]);
 
+/** A player questioning one of their video numbers. The coach answers; one open question per row of numbers. */
+export const analysisChallenges = pgTable("analysis_challenges", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  statId: uuid("stat_id").notNull().references(() => analysisPlayerStats.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  note: text("note").notNull(),
+  status: text("status").notNull().default("open"), // open | answered
+  reply: text("reply"),
+  answeredBy: uuid("answered_by").references(() => users.id, { onDelete: "set null" }),
+  answeredAt: timestamp("answered_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("analysis_challenges_one_open_idx").on(t.statId).where(sql`${t.status} = 'open'`),
+  index("analysis_challenges_player_idx").on(t.playerId),
+  check("analysis_challenges_status_chk", sql`${t.status} in ('open','answered')`),
+  check("analysis_challenges_note_chk", sql`char_length(${t.note}) between 3 and 300`),
+]);
+
 export const analysisTags = pgTable("analysis_tags", {
   id: uuid("id").primaryKey().defaultRandom(),
   jobId: uuid("job_id").notNull().references(() => analysisJobs.id, { onDelete: "cascade" }),

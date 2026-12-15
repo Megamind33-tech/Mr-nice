@@ -40,3 +40,17 @@ test("training numbers need a day instead of a match, and a row needs one or the
   await pg.query(`insert into analysis_player_stats (job_id,player_id,track_id,metrics,played_on,label) values ($1,$2,5,'{}','2026-05-02','Drill')`, [job3, player]);
   await assert.rejects(pg.query(`insert into analysis_player_stats (job_id,player_id,track_id,metrics) values ($1,$2,6,'{}')`, [job3, club]), "neither a match nor a day");
 });
+
+test("a player's question: one open at a time per row of numbers, a short note is refused, a new one is allowed after an answer", async () => {
+  const j = (await one(`insert into analysis_jobs (club_id,title,video_key,video_mime,size_bytes) values ($1,'Q','kq','video/mp4',10) returning id`, [club])).id;
+  const stat = (await one(`insert into analysis_player_stats (job_id,player_id,track_id,metrics,played_on,label) values ($1,$2,1,'{}','2026-05-03','Q') returning id`, [j, player])).id;
+  await pg.query(`insert into analysis_challenges (stat_id,player_id,note) values ($1,$2,'Top speed looks too high')`, [stat, player]);
+  await assert.rejects(pg.query(`insert into analysis_challenges (stat_id,player_id,note) values ($1,$2,'Again')`, [stat, player]), "only one open question per row");
+  const j2 = (await one(`insert into analysis_jobs (club_id,title,video_key,video_mime,size_bytes) values ($1,'Q2','kq2','video/mp4',10) returning id`, [club])).id;
+  const stat2 = (await one(`insert into analysis_player_stats (job_id,player_id,track_id,metrics,played_on,label) values ($1,$2,2,'{}','2026-05-04','Q2') returning id`, [j2, player])).id;
+  await assert.rejects(pg.query(`insert into analysis_challenges (stat_id,player_id,note) values ($1,$2,'x')`, [stat2, player]), "a note needs a few words");
+  await pg.query(`update analysis_challenges set status = 'answered', reply = 'Fixed the link' where stat_id = $1`, [stat]);
+  await pg.query(`insert into analysis_challenges (stat_id,player_id,note) values ($1,$2,'Still looks off')`, [stat, player]);
+  await pg.query(`delete from analysis_player_stats where id = $1`, [stat]);
+  assert.equal(Number((await one(`select count(*)::int c from analysis_challenges`)).c), 0, "removing the numbers removes the questions");
+});

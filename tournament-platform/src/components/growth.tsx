@@ -1,6 +1,9 @@
 /** A player's growth: match stats by season, audience over time and, for the people allowed, tests and coach reports. */
 import { Bars, Empty, Panel, Trend } from "@/components/workspace/ui";
 import { audienceGrowth, playerAssessments, playerTests, seasonStats } from "@/lib/talent-data";
+import Link from "next/link";
+import { getPlayerAnalysis } from "@/lib/analysis-data";
+import { playerProfile } from "@/lib/player-rating";
 import { AREAS, improvement, PHYSICAL_TESTS, type PhysicalTest } from "@/lib/talent";
 
 const num = (v: number) => Number(v.toFixed(2)).toString();
@@ -77,10 +80,27 @@ export async function AssessmentsPanel({ playerId }: { playerId: string }) {
 }
 
 /** Everything, for the player, their club and their agent. */
-export function GrowthSections({ playerId, privateData, removeTest }: { playerId: string; privateData: boolean; removeTest?: (id: string) => React.ReactNode }) {
+/** Match rating by match and what the video numbers say about the trend. Matches only: training is kept apart and lives in My game data. */
+export async function VideoGrowthPanel({ playerId }: { playerId: string }) {
+  const a = await getPlayerAnalysis(playerId, { all: true });
+  const lines = (a?.lines ?? []).filter((l) => !l.training && !l.needsReview);
+  const profile = playerProfile(lines.map((l) => ({ matchId: l.matchId ?? "", playedOn: l.playedOn, opponent: l.opponent, metrics: l.metrics, rating: l.rating })), a?.squadMPerMin ?? null);
+  const rated = lines.filter((l) => l.rating !== null).slice(-12);
+  if (!profile) return <Empty title="No video numbers yet" body="Once your club analyses a match you played in and links you to your figure, your rating and your speed and distance by match appear here." />;
+  return (
+    <div className="grid gap-4">
+      {rated.length > 1 && <Bars label="Match rating by match, out of 10" data={rated.map((l) => ({ label: l.playedOn.slice(5), value: l.rating as number, title: `${l.playedOn} v ${l.opponent}: ${((l.rating as number) / 10).toFixed(1)}` }))} />}
+      <ul className="grid gap-1.5 text-sm">{profile.evidence.map((e, i) => <li key={i} className="flex gap-2"><span className="mt-2 size-1.5 shrink-0 bg-black" /><span>{e}</span></li>)}</ul>
+      <Link href="/player/data" className="text-sm font-semibold underline">Every match, the evidence behind each rating, and your training</Link>
+    </div>
+  );
+}
+
+export function GrowthSections({ playerId, privateData, removeTest, video }: { playerId: string; privateData: boolean; video?: boolean; removeTest?: (id: string) => React.ReactNode }) {
   return (
     <div className="grid gap-6">
       <Panel title="Match stats by season"><SeasonTable playerId={playerId} /></Panel>
+      {video && <Panel title="From your match video"><VideoGrowthPanel playerId={playerId} /></Panel>}
       <Panel title="Audience over the last 12 weeks"><AudiencePanel playerId={playerId} /></Panel>
       {privateData && <>
         <Panel title="Physical tests"><TestsPanel playerId={playerId} remove={removeTest} /></Panel>

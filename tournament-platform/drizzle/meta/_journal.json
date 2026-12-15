@@ -547,6 +547,13 @@
       "when": 1797600000015,
       "tag": "0077_analysis_readiness",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797600000016,
+      "tag": "0078_analysis_challenges",
+      "breakpoints": true
     }
   ]
 }
