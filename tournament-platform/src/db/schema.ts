@@ -2831,7 +2831,9 @@ export const awardVotes = pgTable("award_votes", {
  */
 export const analysisJobs = pgTable("analysis_jobs", {
   id: uuid("id").primaryKey().defaultRandom(),
-  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  /** A club's video, or a player's own footage (then clubId is null and ownerPlayerId is set): exactly one of the two. */
+  clubId: uuid("club_id").references(() => clubs.id, { onDelete: "cascade" }),
+  ownerPlayerId: uuid("owner_player_id").references(() => players.id, { onDelete: "cascade" }),
   matchId: uuid("match_id").references(() => matches.id, { onDelete: "set null" }),
   title: text("title").notNull(),
   videoKey: text("video_key").notNull(),

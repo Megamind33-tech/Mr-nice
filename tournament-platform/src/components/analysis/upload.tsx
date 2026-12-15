@@ -6,7 +6,7 @@ import { Film, UploadCloud } from "lucide-react";
 const field = "normal-case tracking-normal font-normal h-11 w-full rounded-[2px] border !bg-[#10141b] !text-white !border-white/15 px-3 text-sm text-white placeholder:text-white/35 [color-scheme:dark] focus-visible:outline-2 focus-visible:outline-[#c9f53b]";
 
 /** Drop a video, name it, send it. The raw file streams straight to storage with a live progress bar. */
-export function AnalysisUpload({ matches }: { matches: { id: string; label: string }[] }) {
+export function AnalysisUpload({ matches, personal = false }: { matches: { id: string; label: string }[]; personal?: boolean }) {
   const router = useRouter();
   const file = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<File | null>(null);
@@ -19,7 +19,7 @@ export function AnalysisUpload({ matches }: { matches: { id: string; label: stri
 
   function send() {
     if (!picked) { setError("Choose a video first."); return; }
-    if (!rights) { setError("Confirm that you have the right to film and analyse this match."); return; }
+    if (!rights) { setError("Confirm that you have the right to film and analyse this video."); return; }
     setError(""); setPct(0);
     const q = new URLSearchParams({ title: title.trim() || picked.name.replace(/\.[^.]+$/, "") });
     if (matchId) q.set("matchId", matchId);
@@ -50,14 +50,14 @@ export function AnalysisUpload({ matches }: { matches: { id: string; label: stri
       </div>
       <div className="flex flex-col gap-3">
         <label className="text-[11px] font-bold uppercase tracking-[.14em] text-white/60">Name<input className={`${field} mt-1.5`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Lions v Rovers, second half" maxLength={120} /></label>
-        <label className="text-[11px] font-bold uppercase tracking-[.14em] text-white/60">Which match is this? (leave empty for training)
+        {personal ? <p className="text-[12px] normal-case tracking-normal text-white/60">This is your own footage. Only you can see it and its numbers. You will tell us which figure on the pitch is you before any number is made.</p> : <label className="text-[11px] font-bold uppercase tracking-[.14em] text-white/60">Which match is this? (leave empty for training)
           <select className={`${field} mt-1.5`} value={matchId} onChange={(e) => setMatchId(e.target.value)}>
             <option value="">Training (stays inside your club)</option>
             {matches.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
           <span className="mt-1.5 block text-[12px] font-normal normal-case tracking-normal text-white/50">Official matches, friendlies and exhibitions share their numbers with the match card and the players&apos; profiles by themselves. Training never does.</span>
-        </label>
-        <label className="flex items-start gap-2 text-[12px] font-normal normal-case tracking-normal text-white/70"><input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} className="mt-0.5 size-4 accent-[#c9f53b]" />I have the right to film and analyse this match (permission from the venue, league and, for youth players, their guardians where needed).</label>
+        </label>}
+        <label className="flex items-start gap-2 text-[12px] font-normal normal-case tracking-normal text-white/70"><input type="checkbox" checked={rights} onChange={(e) => setRights(e.target.checked)} className="mt-0.5 size-4 accent-[#c9f53b]" />{personal ? "I have the right to use this video, and anyone filmed has agreed where needed (for children, their parents or guardians)." : "I have the right to film and analyse this match (permission from the venue, league and, for youth players, their guardians where needed)."}</label>
         <div className="mt-auto flex items-center gap-3">
           <button type="button" onClick={send} disabled={pct !== null} className="inline-flex h-11 items-center justify-center gap-2 rounded-[2px] bg-[#c9f53b] px-5 text-sm font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-60">{pct === null ? "Upload and analyse" : `Uploading ${pct}%`}</button>
           {pct !== null && <div className="h-2 flex-1 overflow-hidden rounded-none bg-white/10" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-none bg-[#c9f53b] transition-[width]" style={{ width: `${pct}%` }} /></div>}

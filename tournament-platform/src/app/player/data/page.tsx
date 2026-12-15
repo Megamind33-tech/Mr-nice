@@ -32,7 +32,7 @@ export default async function PlayerData() {
       {measured && usable ? (
         <PlayerDataProfile lines={measured.lines} squadMPerMin={measured.squadMPerMin} firstName={me.p.name.split(" ")[0]} clubView own />
       ) : (
-        <Empty title="No numbers yet" body="Your numbers appear after your club uploads a match or training video, finishes the analysis and links you to your figure in the video. You need at least five minutes on the pitch in a video for a rating. Ask your coach if a video you played in has not shown up." />
+        <Empty title="No numbers yet" body="Your numbers appear after a video you played in is analysed and you are linked to your figure in it. Your club can send one, or you can send your own on My footage. You need at least five minutes on the pitch in a video for a rating. Ask your coach if a video you played in has not shown up." />
       )}
       {measured && measured.lines.length > 0 && (
         <div className="mt-8"><Panel title="Think a number is wrong?" pad={false}>

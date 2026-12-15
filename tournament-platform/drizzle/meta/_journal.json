@@ -589,6 +589,13 @@
       "when": 1797600000030,
       "tag": "0083_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1797600000040,
+      "tag": "0084_player_footage",
+      "breakpoints": true
     }
   ]
 }

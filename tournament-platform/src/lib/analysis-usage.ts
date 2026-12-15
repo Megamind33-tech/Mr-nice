@@ -8,6 +8,8 @@ const J = schema.analysisJobs;
 export const retentionDays = () => { const n = Number(process.env.ANALYSIS_VIDEO_RETENTION_DAYS); return Number.isFinite(n) && n >= 30 ? Math.floor(n) : 365; };
 /** Video minutes a club may analyse in one calendar month. Set ANALYSIS_MONTHLY_VIDEO_MINUTES; 0 or unset means no cap. */
 export const monthlyCapMinutes = () => { const n = Number(process.env.ANALYSIS_MONTHLY_VIDEO_MINUTES); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
+/** How many videos one player account may send in a calendar month. Set ANALYSIS_PLAYER_MONTHLY_VIDEOS; default 4. */
+export const playerMonthlyVideos = () => { const n = Number(process.env.ANALYSIS_PLAYER_MONTHLY_VIDEOS); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 4; };
 /** What an hour of GPU costs us, for the cost estimate. Set ANALYSIS_GPU_USD_PER_HOUR; unset means cost is not estimated. */
 export const gpuUsdPerHour = () => { const n = Number(process.env.ANALYSIS_GPU_USD_PER_HOUR); return Number.isFinite(n) && n > 0 ? n : null; };
 
@@ -42,6 +44,13 @@ export async function runRetention(now = new Date()): Promise<{ warned: number; 
   }
   const dueWarning = await db.select().from(J).where(and(isNull(J.videoRemovedAt), isNull(J.retentionWarnedAt), lt(J.createdAt, new Date(now.getTime() - (days - 30) * day))));
   for (const j of dueWarning) {
+    if (!j.clubId) { // a player's own footage: tell the player
+      const [pl] = j.ownerPlayerId ? await db.select({ u: schema.players.userId }).from(schema.players).where(eq(schema.players.id, j.ownerPlayerId)) : [];
+      const when = new Date(j.createdAt.getTime() + days * day).toISOString().slice(0, 10);
+      if (pl?.u) await notifyUser(pl.u, { kind: "analysis", title: `Your video "${j.title}" will be deleted on ${when}`, body: "Your numbers and moments stay. Clips that play from the video will stop. Download the video first if you need it.", href: `/player/footage/${j.id}` });
+      await db.update(J).set({ retentionWarnedAt: now }).where(eq(J.id, j.id));
+      continue;
+    }
     const staff = await db.select({ userId: schema.clubStaff.userId }).from(schema.clubStaff).where(and(eq(schema.clubStaff.clubId, j.clubId), inArray(schema.clubStaff.role, ["admin", "coach", "team_manager"])));
     const [club] = await db.select({ owner: schema.clubs.ownerId }).from(schema.clubs).where(eq(schema.clubs.id, j.clubId));
     const when = new Date(j.createdAt.getTime() + days * day).toISOString().slice(0, 10);

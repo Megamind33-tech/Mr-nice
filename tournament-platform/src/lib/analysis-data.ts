@@ -21,6 +21,34 @@ export async function getJob(clubId: string, id: string) {
   return row ?? null;
 }
 
+/**
+ * The job a signed-in person may work on: a club job for someone with a squad seat at that club, or their own footage for a player.
+ * `club` is set for a club job and `player` for a player's own footage. Never grants access by id alone.
+ */
+export async function jobForUser(userId: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const { clubForArea } = await import("@/lib/club-studio");
+  const club = await clubForArea(userId, "squad");
+  if (club) { const job = await getJob(club.id, id); if (job) return { job, club, player: null }; }
+  const db = await getDb();
+  const [pl] = await db.select().from(schema.players).where(eq(schema.players.userId, userId));
+  if (!pl) return null;
+  const [job] = await db.select().from(J).where(and(eq(J.id, id), eq(J.ownerPlayerId, pl.id)));
+  return job ? { job, club: null, player: pl } : null;
+}
+
+export async function listOwnJobs(playerId: string) {
+  const db = await getDb();
+  return db.select().from(J).where(eq(J.ownerPlayerId, playerId)).orderBy(desc(J.createdAt));
+}
+
+/** The people a figure can be linked to: a club's squad, or just the player who owns the footage. */
+export async function squadFor(job: { clubId: string | null; ownerPlayerId: string | null }) {
+  if (job.clubId) { const { getSquad } = await import("@/lib/data"); return getSquad(job.clubId); }
+  if (!job.ownerPlayerId) return [];
+  return (await getDb()).select().from(schema.players).where(eq(schema.players.id, job.ownerPlayerId));
+}
+
 export async function getTags(jobId: string) {
   const db = await getDb();
   return db.select().from(schema.analysisTags).where(eq(schema.analysisTags.jobId, jobId)).orderBy(asc(schema.analysisTags.startSec));
@@ -124,9 +152,8 @@ export async function readAnalysisDoc(job: typeof J.$inferSelect): Promise<unkno
  * publicly: not hidden, and 18 or over or with guardian consent. Everyone else is just their shirt number or "A player".
  */
 export async function publicNames(job: typeof J.$inferSelect): Promise<(trackId: number) => string> {
-  const { getSquad } = await import("@/lib/data");
   const { ageOn } = await import("@/lib/slug");
-  const squad = await getSquad(job.clubId);
+  const squad = await squadFor(job);
   const mapping = (job.mapping as Record<string, string> | null) ?? {};
   return (trackId) => {
     const p = squad.find((s) => s.id === mapping[String(trackId)]);

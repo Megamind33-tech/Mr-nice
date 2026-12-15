@@ -4,21 +4,23 @@ import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { getDb, schema } from "@/db";
-import { requireSeat } from "@/lib/guard";
+import { getUser } from "@/lib/auth";
 import { checkCalibration, tagSchema } from "@/lib/analysis";
 import { z } from "zod";
 import { drawingsSchema } from "@/lib/analysis-draw";
-import { getJob, publicNames, removeJobFiles } from "@/lib/analysis-data";
+import { jobForUser, publicNames, removeJobFiles } from "@/lib/analysis-data";
 import { syncAnalysis } from "@/lib/analysis-sync";
 
 const J = schema.analysisJobs;
 type Result = { ok: true } | { ok: false; error: string };
 const fail = (error: string): Result => ({ ok: false, error });
 
+/** The job this person may change: their club's video, or a player's own footage. `club` is null for a player's own footage. */
 async function mine(id: string) {
-  const { club } = await requireSeat("squad");
-  const job = await getJob(club.id, id);
-  return job ? { club, job } : null;
+  const user = await getUser();
+  if (!user) return null;
+  const r = await jobForUser(user.id, id);
+  return r ? { club: r.club, player: r.player, job: r.job } : null;
 }
 
 /** Saves the pitch landmarks and queues the metre projection. Allowed once tracking exists. */
@@ -30,7 +32,7 @@ export async function saveCalibration(jobId: string, calibration: unknown): Prom
   const checked = checkCalibration(calibration);
   if (!checked.ok) return fail(checked.error);
   await (await getDb()).update(J).set({ calibration: checked.value, status: "project_queued", progress: 0, error: null, updatedAt: new Date() }).where(eq(J.id, jobId));
-  revalidatePath(`/dashboard/analysis/${jobId}`);
+  revalidatePath(`/dashboard/analysis/${jobId}`); revalidatePath(`/player/footage/${jobId}`);
   return { ok: true };
 }
 
@@ -40,14 +42,14 @@ export async function addTag(jobId: string, input: unknown): Promise<Result & { 
   const t = tagSchema.safeParse(input);
   if (!t.success) return fail(t.error.issues[0].message);
   const [row] = await (await getDb()).insert(schema.analysisTags).values({ jobId, ...t.data }).returning({ id: schema.analysisTags.id });
-  revalidatePath(`/dashboard/analysis/${jobId}`);
+  revalidatePath(`/dashboard/analysis/${jobId}`); revalidatePath(`/player/footage/${jobId}`);
   return { ok: true, id: row.id };
 }
 
 export async function deleteTag(jobId: string, tagId: string): Promise<Result> {
   if (!(await mine(jobId))) return fail("Video not found.");
   await (await getDb()).delete(schema.analysisTags).where(and(eq(schema.analysisTags.id, tagId), eq(schema.analysisTags.jobId, jobId)));
-  revalidatePath(`/dashboard/analysis/${jobId}`);
+  revalidatePath(`/dashboard/analysis/${jobId}`); revalidatePath(`/player/footage/${jobId}`);
   return { ok: true };
 }
 
@@ -59,14 +61,16 @@ export async function mapTrack(jobId: string, trackId: number, playerId: string 
   const map = { ...((own.job.mapping as Record<string, string> | null) ?? {}) };
   if (playerId) {
     const db = await getDb();
-    const [p] = await db.select({ id: schema.players.id }).from(schema.players).where(and(eq(schema.players.id, playerId), eq(schema.players.clubId, own.club.id)));
-    if (!p) return fail("That player is not in your squad.");
+    const [p] = own.club
+      ? await db.select({ id: schema.players.id }).from(schema.players).where(and(eq(schema.players.id, playerId), eq(schema.players.clubId, own.club.id)))
+      : own.player && own.player.id === playerId ? [{ id: playerId }] : []; // your own footage: the only person you can link is yourself
+    if (!p) return fail(own.club ? "That player is not in your squad." : "In your own footage you can only mark yourself.");
     for (const k of Object.keys(map)) if (map[k] === playerId) delete map[k]; // a player is one figure at a time
     map[String(trackId)] = playerId;
   } else delete map[String(trackId)];
   await (await getDb()).update(J).set({ mapping: map, updatedAt: new Date() }).where(eq(J.id, jobId));
   after(() => syncAnalysis(jobId));
-  revalidatePath(`/dashboard/analysis/${jobId}`);
+  revalidatePath(`/dashboard/analysis/${jobId}`); revalidatePath(`/player/footage/${jobId}`);
   return { ok: true };
 }
 
@@ -75,7 +79,7 @@ export async function setOwnTeam(jobId: string, team: 0 | 1 | null): Promise<Res
   if (team !== null && team !== 0 && team !== 1) return fail("Pick side 0 or 1.");
   await (await getDb()).update(J).set({ ownTeam: team, updatedAt: new Date() }).where(eq(J.id, jobId));
   after(() => syncAnalysis(jobId));
-  revalidatePath(`/dashboard/analysis/${jobId}`);
+  revalidatePath(`/dashboard/analysis/${jobId}`); revalidatePath(`/player/footage/${jobId}`);
   return { ok: true };
 }
 
@@ -84,7 +88,7 @@ export async function renameJob(jobId: string, title: string): Promise<Result> {
   const t = title.trim().slice(0, 120);
   if (!t) return fail("Give it a name.");
   await (await getDb()).update(J).set({ title: t, updatedAt: new Date() }).where(eq(J.id, jobId));
-  revalidatePath("/dashboard/analysis");
+  revalidatePath("/dashboard/analysis"); revalidatePath("/player/footage");
   return { ok: true };
 }
 
@@ -93,7 +97,7 @@ export async function deleteJob(jobId: string): Promise<Result> {
   if (!own) return fail("Video not found.");
   await (await getDb()).delete(J).where(eq(J.id, jobId));
   await removeJobFiles(own.job);
-  revalidatePath("/dashboard/analysis");
+  revalidatePath("/dashboard/analysis"); revalidatePath("/player/footage");
   return { ok: true };
 }
 
@@ -107,7 +111,7 @@ export async function shareTag(jobId: string, tagId: string, forTrack?: number):
   if (tag.shareToken) { if (name) await db.update(T).set({ forPlayer: name }).where(eq(T.id, tagId)); return { ok: true, token: tag.shareToken }; }
   const token = randomBytes(18).toString("base64url");
   await db.update(T).set({ shareToken: token, forPlayer: name }).where(eq(T.id, tagId));
-  revalidatePath(`/dashboard/analysis/${jobId}`);
+  revalidatePath(`/dashboard/analysis/${jobId}`); revalidatePath(`/player/footage/${jobId}`);
   return { ok: true, token };
 }
 
@@ -115,7 +119,7 @@ export async function unshareTag(jobId: string, tagId: string): Promise<Result> 
   if (!(await mine(jobId))) return fail("Video not found.");
   const T = schema.analysisTags;
   await (await getDb()).update(T).set({ shareToken: null }).where(and(eq(T.id, tagId), eq(T.jobId, jobId)));
-  revalidatePath(`/dashboard/analysis/${jobId}`);
+  revalidatePath(`/dashboard/analysis/${jobId}`); revalidatePath(`/player/footage/${jobId}`);
   return { ok: true };
 }
 
@@ -129,7 +133,7 @@ export async function sharePlaylist(jobId: string, tagIds: unknown, forTrack?: n
   if (own.length !== new Set(ids.data).size) return fail("Some clips were not found.");
   const token = randomBytes(18).toString("base64url");
   await db.update(T).set({ playlistToken: token, forPlayer: await playerFor(jobId, forTrack) }).where(and(eq(T.jobId, jobId), inArray(T.id, ids.data)));
-  revalidatePath(`/dashboard/analysis/${jobId}`);
+  revalidatePath(`/dashboard/analysis/${jobId}`); revalidatePath(`/player/footage/${jobId}`);
   return { ok: true, token };
 }
 
@@ -138,7 +142,7 @@ export async function unsharePlaylist(jobId: string, token: string): Promise<Res
   if (!(await mine(jobId))) return fail("Video not found.");
   const T = schema.analysisTags;
   await (await getDb()).update(T).set({ playlistToken: null }).where(and(eq(T.jobId, jobId), eq(T.playlistToken, token)));
-  revalidatePath(`/dashboard/analysis/${jobId}`);
+  revalidatePath(`/dashboard/analysis/${jobId}`); revalidatePath(`/player/footage/${jobId}`);
   return { ok: true };
 }
 
@@ -148,7 +152,7 @@ export async function setHalftime(jobId: string, sec: number | null): Promise<Re
   if (sec !== null && (!Number.isFinite(sec) || sec < 0 || sec > 36000)) return fail("That time is not valid.");
   await (await getDb()).update(J).set({ halftimeSec: sec, updatedAt: new Date() }).where(eq(J.id, jobId));
   after(() => syncAnalysis(jobId));
-  revalidatePath(`/dashboard/analysis/${jobId}`);
+  revalidatePath(`/dashboard/analysis/${jobId}`); revalidatePath(`/player/footage/${jobId}`);
   return { ok: true };
 }
 
@@ -190,7 +194,7 @@ export async function shareReport(jobId: string): Promise<Result & { token?: str
   if (job.reportToken) return { ok: true, token: job.reportToken };
   const token = randomBytes(18).toString("base64url");
   await db.update(J).set({ reportToken: token }).where(eq(J.id, jobId));
-  revalidatePath(`/dashboard/analysis/${jobId}`);
+  revalidatePath(`/dashboard/analysis/${jobId}`); revalidatePath(`/player/footage/${jobId}`);
   return { ok: true, token };
 }
 
@@ -198,6 +202,6 @@ export async function shareReport(jobId: string): Promise<Result & { token?: str
 export async function unshareReport(jobId: string): Promise<Result> {
   if (!(await mine(jobId))) return fail("Video not found.");
   await (await getDb()).update(J).set({ reportToken: null }).where(eq(J.id, jobId));
-  revalidatePath(`/dashboard/analysis/${jobId}`);
+  revalidatePath(`/dashboard/analysis/${jobId}`); revalidatePath(`/player/footage/${jobId}`);
   return { ok: true };
 }

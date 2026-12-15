@@ -60,7 +60,7 @@ function Kpi({ label, value, unit, col }: { label: string; value: React.ReactNod
   );
 }
 
-export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; tags: Tag[]; squad: Squad[] }) {
+export function AnalysisViewer({ job, tags: initialTags, squad, backHref = "/dashboard/analysis" }: { job: Job; tags: Tag[]; squad: Squad[]; backHref?: string }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const radar = useRef<HTMLCanvasElement>(null);
@@ -478,7 +478,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
   return (
     <div className="fixed inset-0 z-40 overflow-auto bg-[#04060a] text-white" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px), radial-gradient(1400px 600px at 15% -15%, rgba(201,245,59,.10), transparent 60%)", backgroundSize: "48px 48px, 48px 48px, auto" }}>
       <header className="sticky top-0 z-30 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-white/10 bg-[#04060a]/90 px-4 py-3 backdrop-blur lg:px-6">
-        <Link href="/dashboard/analysis" className="inline-flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-[.16em] text-white/55 hover:text-white"><ArrowLeft className="size-4" />Exit</Link>
+        <Link href={backHref} className="inline-flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-[.16em] text-white/55 hover:text-white"><ArrowLeft className="size-4" />Exit</Link>
         <span className="h-6 w-px bg-white/15" />
         <span className="inline-block -skew-x-12 bg-[#c9f53b] px-3 py-1 font-[family-name:var(--font-display)] text-sm font-extrabold uppercase tracking-[.14em] text-black">Match analysis</span>
         <h1 className="min-w-0 flex-1 truncate font-[family-name:var(--font-display)] text-[28px] font-bold uppercase leading-none tracking-wide sm:text-[34px]">{job.title}</h1>

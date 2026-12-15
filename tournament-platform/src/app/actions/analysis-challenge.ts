@@ -25,6 +25,7 @@ export async function challengeRating(statId: string, fd: FormData): Promise<voi
   if (!row) return;
   const made = await db.insert(C).values({ statId, playerId: me.p.id, note }).onConflictDoNothing().returning({ id: C.id });
   if (!made.length) return; // there is already an open question on these numbers
+  if (!row.job.clubId) { revalidatePath("/player/data"); return; } // the player's own footage: there is no coach to answer
   const staff = await db.select({ userId: S.clubStaff.userId }).from(S.clubStaff)
     .where(and(eq(S.clubStaff.clubId, row.job.clubId), inArray(S.clubStaff.role, ["admin", "coach", "team_manager"])));
   const [club] = await db.select({ owner: S.clubs.ownerId }).from(S.clubs).where(eq(S.clubs.id, row.job.clubId));

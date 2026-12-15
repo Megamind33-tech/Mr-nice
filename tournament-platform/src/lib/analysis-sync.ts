@@ -2,10 +2,9 @@ import "server-only";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
-import { getSquad } from "@/lib/data";
 import { ageOn } from "@/lib/slug";
 import { notifyUser } from "@/lib/notify";
-import { readAnalysisDoc } from "@/lib/analysis-data";
+import { readAnalysisDoc, squadFor } from "@/lib/analysis-data";
 import { buildPublication } from "@/lib/analysis-publish";
 import { buildMoments } from "@/lib/analysis-moments";
 import { figuresOf, readiness } from "@/lib/analysis-readiness";
@@ -32,7 +31,7 @@ export async function syncAnalysis(jobId: string): Promise<void> {
     if (!doc?.pitch) return;
     const last = doc.frames.length ? doc.frames[doc.frames.length - 1].t : 0;
     if (last > 0 && job.videoSeconds == null) await db.update(J).set({ videoSeconds: last }).where(eq(J.id, jobId)); // match length, for usage and cost
-    const squad = await getSquad(job.clubId);
+    const squad = await squadFor(job);
     const mapping = (job.mapping as Record<string, string> | null) ?? {};
     // Say, for the coach, whether these numbers will reach the players and who is left out (also when no team is chosen yet).
     const ready = readiness(figuresOf(doc), job.ownTeam, mapping, new Set(squad.map((p) => p.id)));
@@ -46,7 +45,7 @@ export async function syncAnalysis(jobId: string): Promise<void> {
     }
     // Two videos of one match (two cameras, or a re-upload) must not count a player twice: the newest video wins, older ones step aside.
     if (job.matchId) {
-      const others = await db.select({ id: J.id, createdAt: J.createdAt }).from(J).where(and(eq(J.matchId, job.matchId), eq(J.clubId, job.clubId), ne(J.id, jobId), eq(J.status, "ready")));
+      const others = await db.select({ id: J.id, createdAt: J.createdAt }).from(J).where(and(eq(J.matchId, job.matchId), job.clubId ? eq(J.clubId, job.clubId) : eq(J.ownerPlayerId, job.ownerPlayerId!), ne(J.id, jobId), eq(J.status, "ready")));
       const chosen = others.filter((o) => o.createdAt > job.createdAt);
       if (chosen.length) {
         await db.delete(P).where(eq(P.jobId, jobId));
@@ -82,7 +81,7 @@ export async function syncAnalysis(jobId: string): Promise<void> {
     await db.delete(schema.analysisMoments).where(eq(schema.analysisMoments.jobId, jobId));
     if (moments.length) await db.insert(schema.analysisMoments).values(moments.map((m) => ({ jobId, ...m })));
     // Only a match shows on the match card. Training keeps no public summary.
-    await db.update(J).set(job.matchId ? { publishedAt: new Date(), summary: { clubId: job.clubId, us: pub.us, them: pub.them }, readiness: ready, sync: { at: new Date().toISOString(), ok: true } } : { publishedAt: null, summary: null, readiness: ready, sync: { at: new Date().toISOString(), ok: true } }).where(eq(J.id, jobId));
+    await db.update(J).set(job.matchId ? { publishedAt: new Date(), summary: { clubId: job.clubId ?? "", us: pub.us, them: pub.them }, readiness: ready, sync: { at: new Date().toISOString(), ok: true } } : { publishedAt: null, summary: null, readiness: ready, sync: { at: new Date().toISOString(), ok: true } }).where(eq(J.id, jobId));
     if (job.matchId) revalidatePath(`/matches/${job.matchId}`);
     revalidatePath(`/dashboard/analysis/${jobId}`);
     revalidatePath("/dashboard/analysis");

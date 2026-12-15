@@ -39,6 +39,10 @@ export async function eraseMyVideoData(fd: FormData): Promise<void> {
       await db.update(S.analysisJobs).set({ mapping: m }).where(eq(S.analysisJobs.id, j.id));
     }
   }
+  // The player's own uploaded footage is theirs to erase too: the video files go with it.
+  const own = await db.select().from(S.analysisJobs).where(eq(S.analysisJobs.ownerPlayerId, me.p.id));
+  const { removeJobFiles } = await import("@/lib/analysis-data");
+  for (const j of own) { await removeJobFiles(j); await db.delete(S.analysisJobs).where(eq(S.analysisJobs.id, j.id)); }
   await db.delete(S.analysisChallenges).where(eq(S.analysisChallenges.playerId, me.p.id));
   await db.delete(S.analysisMoments).where(eq(S.analysisMoments.playerId, me.p.id));
   await db.delete(P).where(eq(P.playerId, me.p.id));
