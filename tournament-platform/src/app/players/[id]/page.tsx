@@ -16,6 +16,7 @@ import { initials } from "@/components/player-tile";
 import { ReportButton } from "@/components/report-button";
 import { getUser } from "@/lib/auth";
 import { getClubByOwner, getPlayerById, getPlayerClips } from "@/lib/data";
+import { clubSeat } from "@/lib/club-studio";
 import { connection } from "next/server";
 import { FollowPlayerButton } from "@/components/follow-player";
 import { getChannelExtras } from "@/lib/player-channel";
@@ -53,7 +54,10 @@ async function Profile({ params }: Props) {
   const user = await getUser();
   const [clips, me, x, shorts] = await Promise.all([getPlayerClips(p.id), user ? getClubByOwner(user.id) : null, getChannelExtras(p.id, p.clubId, user?.id ?? null), getPlayerFeedClips(p.id, user?.id ?? null, 24)]);
   const agency = await playerAgency(p.id);
-  const measured = await getPlayerAnalysis(p.id, !!me && me.id === p.clubId);
+  // Training is for the club's own people: the owner, or staff whose role opens the squad area (coaches, team managers, admins).
+  const seat = user ? await clubSeat(user.id) : null;
+  const inClub = (!!me && me.id === p.clubId) || (!!seat && seat.club.id === p.clubId && seat.areas.includes("squad"));
+  const measured = await getPlayerAnalysis(p.id, inClub);
   const myClub = p.freeAgent && user ? await clubForUser(user.id) : null;
   const sent = myClub ? await approachesFromClubTo(myClub.club.id, p.id) : [];
   const pin = shorts.findIndex((c) => c.id === x.pinnedClipId);
@@ -125,7 +129,7 @@ async function Profile({ params }: Props) {
 
       <ExperienceOffers playerId={p.id} firstName={p.name.split(" ")[0]} />
       <PlayerSupport playerId={p.id} />
-      {measured && <PlayerDataProfile lines={measured.lines} squadMPerMin={measured.squadMPerMin} firstName={p.name.split(" ")[0]} clubView={!!me && me.id === p.clubId} />}
+      {measured && <PlayerDataProfile lines={measured.lines} squadMPerMin={measured.squadMPerMin} firstName={p.name.split(" ")[0]} clubView={inClub} />}
       <section aria-label="Season stats" className="mx-auto max-w-6xl px-5 pt-12"><h2 className="mk-h mb-4 text-4xl">Season by season</h2><SeasonTable playerId={p.id} /></section>
 
       <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 lg:grid-cols-[1.4fr_1fr]">
