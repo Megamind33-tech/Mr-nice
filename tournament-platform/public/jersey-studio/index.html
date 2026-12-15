@@ -402,7 +402,7 @@ if(['socks','all'].includes(new URLSearchParams(location.search).get('kind'))){
  fg.computeVertexNormals();{const Pp=fg.attributes.position,Nn=fg.attributes.normal;for(let i=0;i<Pp.count;i++){const o=(Math.abs(Pp.getX(i))>0.1&&Pp.getZ(i)>0.12)?0.009:OFF;Pp.setXYZ(i,Pp.getX(i)+Nn.getX(i)*o,Pp.getY(i)+Nn.getY(i)*o,Pp.getZ(i)+Nn.getZ(i)*o)}}
  const col=new URLSearchParams(location.search).get('foot')||KIT.sock;
  const fm=new T.MeshStandardMaterial({color:new T.Color(col).multiplyScalar(.82),roughness:.92,side:T.DoubleSide});
- window.__foot=fm;const foot=new T.Mesh(fg,fm);foot.castShadow=foot.receiveShadow=true;s.add(foot);
+ window.__foot=fm;const foot=new T.Mesh(fg,fm);foot.castShadow=foot.receiveShadow=true;s.add(foot);window.__footMesh=foot;
 }
 // ===== Guided design studio UI (?ui=1): FashionCraft look — graphite panels, fuchsia accent, tool rail, inspector =====
 if(Q.get('ui')==='1'){(()=>{
@@ -469,11 +469,12 @@ const menu=mk('div','gs-menu','<button id="m-mock">Mockup picture (PNG)</button>
 const cv=r.domElement;cv.className='gl';document.getElementById('gs-cvw').prepend(cv);
 const toast=m=>{document.getElementById('gs-msg').textContent=m;clearTimeout(toast.h);toast.h=setTimeout(()=>document.getElementById('gs-msg').textContent='Ready',3500)};
 // ---- camera, background ----
-const cam0=new T.PerspectiveCamera(30,1,.05,50);let az=0,el=.06,dist=3.5,ty=.9;const tx=c.x,tz=c.z;let dirty=1;
+const cam0=new T.PerspectiveCamera(30,1,.05,50);let az=0,el=.06,dist=3.5,ty=.9;const TX0=c.x;let tx=c.x;const tz=c.z;let dirty=1;
 const place=()=>{cam0.position.set(tx+Math.sin(az)*Math.cos(el)*dist,ty+Math.sin(el)*dist,tz+Math.cos(az)*Math.cos(el)*dist);cam0.lookAt(tx,ty,tz)};
 const resize=()=>{const w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight;if(!w||!h)return;r.setPixelRatio(Math.min(2,devicePixelRatio||1));r.setSize(w,h,false);cam0.aspect=w/h;cam0.updateProjectionMatrix();dirty=1};
 addEventListener('resize',resize);
-let bgm='dark';const setBg=m=>{bgm=m;s.background=new T.Color(m==='dark'?0x45484e:0xcfd2d6);g0.material.color.set(m==='dark'?0x3e4046:0xcfd2d6);dirty=1;vh()};
+const MK={scene:'plain',shot:'front',ghost:false,hanger:false,fin:'matte'};
+let bgm='dark';const setBg=m=>{bgm=m;MK.scene='plain';g0.visible=!MK.ghost;s.background=new T.Color(m==='dark'?0x45484e:0xcfd2d6);g0.material.color.set(m==='dark'?0x3e4046:0xcfd2d6);dirty=1;vh()};
 (function loop(){if(dirty){place();r.render(s,cam0);dirty=0}requestAnimationFrame(loop)})();
 // ---- state, undo / redo ----
 const snapState=()=>JSON.stringify({KIT:{...KIT},DS:{...DS}});
@@ -650,7 +651,7 @@ function doRedo(){const j=redo.pop();if(j){undo.push(snapState());restore(j)}els
 // ---- properties (Part / Element / Kit) ----
 function roleRow(lab,cur,set){const r=document.createElement('div');r.className='r';r.innerHTML=`<span>${lab}</span>`;const w=document.createElement('div');w.className='chips';[['main','Main'],['second','Second'],['trim','Trim']].forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',cur===k);b.onclick=()=>{snap();set(k);full()};w.append(b)});const ci=document.createElement('input');ci.type='color';ci.value=hex6(ROLE(cur));ci.setAttribute('aria-label',lab);ci.onchange=e=>{snap();set(e.target.value);full()};w.append(ci);r.append(w);return r}
 function inspector(){window.__itab=itab;const tb=document.getElementById('gs-itabs'),bd=document.getElementById('gs-ib');tb.innerHTML='';
- ['Part','Element','Kit'].forEach(n=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('role','tab');b.setAttribute('aria-pressed',n===itab);b.onclick=()=>{itab=n;inspector()};tb.append(b)});
+ ['Part','Element','Kit','Mockup'].forEach(n=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('role','tab');b.setAttribute('aria-pressed',n===itab);b.onclick=()=>{itab=n;inspector()};tb.append(b)});
  const q=i=>document.getElementById(i);
  if(itab==='Part'){const ls=DS.layers[selPart]||[];
   bd.innerHTML=`<div class="chips" id="p-chips"></div><div class="hint">Click the jersey, shorts or socks to choose a part, then change it here or drop tiles on it.</div>
@@ -678,6 +679,7 @@ function inspector(){window.__itab=itab;const tb=document.getElementById('gs-ita
   q('i-s').onpointerdown=q('i-r').onpointerdown=()=>snap();q('i-s').oninput=e=>{d.s=+e.target.value;fast()};q('i-r').oninput=e=>{d.r=+e.target.value;fast()};if(q('i-text'))q('i-text').oninput=e=>{d.text=e.target.value;fast()};
   q('i-slot').onchange=e=>{if(e.target.value)moveToSlot(e.target.value)};
   q('i-del').onclick=delSel;q('i-dup').onclick=()=>{snap();DS.decals.push({...d,u:d.u+.03,v:d.v+.03});DS.sel=DS.decals.length-1;full()}}
+ else if(itab==='Mockup'){mockPanel(bd)}
  else{bd.innerHTML=`<div class="r"><label><input type="checkbox" id="k-whole" ${WHOLE?'checked':''}> Jersey body and sleeves change together</label></div>
   <div class="r"><label><input type="checkbox" id="k-crest" ${DS.hideCrest?'':'checked'}> Show the GSN crest</label></div>
   <div class="r"><label><input type="checkbox" id="k-num" ${DS.hideNum?'':'checked'}> Show the sample back number and name</label></div>
@@ -685,11 +687,72 @@ function inspector(){window.__itab=itab;const tb=document.getElementById('gs-ita
   ${GSN?'<div class="gs-h">Save to your club</div><label class="hint" for="k-name">Design name</label><input id="k-name" maxlength="60" placeholder="e.g. Home kit 2027" value="'+(DNAME||'').replace(/"/g,'&quot;')+'"><div class="hint">Saved designs open from your Jerseys page and attach to your print order.</div>':''}<div class="gs-h">Shirt shape</div><div class="chips" id="k-neck"></div><div class="chips" id="k-slv"></div><div class="gs-h">How the shirt is worn</div><div class="chips" id="k-tuck"></div><div class="hint">Your design is kept when you switch.</div><div class="hint">Colours live in the Colours tab: Main, Second and Trim recolour every style and layer that uses them. Collar and cuff colours are read when the kit loads.</div>`;
   [['k-tuck',[['Tucked in','tucked'],['Untucked','untucked']],CLOTH,v=>goKit(v,NECK,SLV)],['k-neck',[['V-neck','v'],['Crew neck','crew']],NECK,v=>goKit(CLOTH,v,SLV)],['k-slv',[['Short sleeve','short'],['Long sleeve','long']],SLV,v=>goKit(CLOTH,NECK,v)]].forEach(([id,opts,cur,go])=>opts.forEach(([n,v])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',cur===v);b.onclick=()=>{if(cur!==v)go(v)};q(id).append(b)}));
   q('k-whole').onchange=e=>{WHOLE=e.target.checked};q('k-crest').onchange=e=>{snap();DS.hideCrest=!e.target.checked;full()};q('k-num').onchange=e=>{snap();DS.hideNum=!e.target.checked;full()};q('k-guides').onchange=e=>{DS.guides=e.target.checked;full()}}}
+
+// ---- mockup: scenes, shots, shirt-only hanger view, fabric finish, 1600 x 2000 export ----
+const SCENES=[['plain','Studio grey'],['silk','Black silk'],['gold','Black and gold'],['cream','Cream drape'],['neon','Blue neon'],['club','Club colour']];
+const SHOTS=[['front','Front'],['three','Three-quarter'],['crest','Crest'],['collar','Collar'],['cuff','Sleeve cuff'],['back','Back neck']];
+const FINS=[['matte','Matte knit'],['satin','Satin'],['brushed','Brushed']];
+const rndS=seed=>()=>(seed=(seed*16807)%2147483647)/2147483647;
+function sceneTex(kind,aspect){const H=1400,W=Math.max(400,Math.round(H*aspect)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),R=rndS(11);
+ const cols={silk:['#05070e','#1c2335'],gold:['#050506','#1b1b20'],cream:['#f3eadb','#d6c4a2'],neon:['#060b1c','#0f2150'],club:[shade(KIT.primary,-.72),shade(KIT.primary,-.32)]}[kind];
+ const gr=x.createLinearGradient(0,0,0,H);gr.addColorStop(0,cols[0]);gr.addColorStop(1,cols[1]);x.fillStyle=gr;x.fillRect(0,0,W,H);
+ const band=(w,a,col)=>{const g2=x.createLinearGradient(-w/2,0,w/2,0);g2.addColorStop(0,col+'0)');g2.addColorStop(.5,col+a+')');g2.addColorStop(1,col+'0)');x.fillStyle=g2;x.fillRect(-w/2,-H*2,w,H*4)};
+ if(kind!=='neon'){x.save();x.translate(W/2,H/2);x.rotate(-.55);const lite=kind==='cream'?'rgba(255,255,255,':'rgba(255,255,255,',dk=kind==='cream'?'rgba(120,84,30,':'rgba(0,0,0,';
+  for(let i=0;i<54;i++){x.save();x.translate((R()-.5)*W*1.7,0);band(60+R()*240,(kind==='cream'?.1+R()*.22:.025+R()*.12).toFixed(3),R()<.5?lite:dk);x.restore()}x.restore()}
+ if(kind==='gold'){x.save();x.translate(W*.55,H*.5);x.rotate(-.62);for(const [off,wd] of [[-.34*H,.11*H],[.1*H,.2*H]]){const g3=x.createLinearGradient(0,off,0,off+wd);g3.addColorStop(0,'#6b4a10');g3.addColorStop(.35,'#d9b44f');g3.addColorStop(.6,'#f0d07a');g3.addColorStop(1,'#7d5a16');x.fillStyle=g3;x.fillRect(-W,off,W*2,wd);
+   for(let i=0;i<900;i++){x.fillStyle=`rgba(${190+R()*60|0},${150+R()*60|0},60,${R()*.7})`;const yy=off+(R()<.5?-1:1)*(R()*.08*H)+(R()<.5?0:wd);x.beginPath();x.arc((R()-.5)*W*1.6,yy,R()*3.2,0,7);x.fill()}}x.restore()}
+ if(kind==='neon'){x.strokeStyle='rgba(120,160,255,.07)';x.lineWidth=2;for(let i=0;i<W;i+=70){x.beginPath();x.moveTo(i,0);x.lineTo(i,H);x.stroke()}for(let j=0;j<H;j+=70){x.beginPath();x.moveTo(0,j);x.lineTo(W,j);x.stroke()}
+  for(const [ax,ay,bx,by] of [[.06,.1,.44,.2],[.94,.12,.56,.2],[.02,.9,.2,.55],[.98,.92,.8,.55],[.14,.5,.03,.82],[.86,.5,.97,.82]]){x.save();x.shadowColor='#3f7dff';x.shadowBlur=60;x.strokeStyle='#eaf3ff';x.lineWidth=16;x.lineCap='round';x.beginPath();x.moveTo(ax*W,ay*H);x.lineTo(bx*W,by*H);x.stroke();x.restore()}}
+ const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t}
+const syncGround=()=>{g0.visible=MK.scene==='plain'&&!MK.ghost};
+function applyScene(){if(MK.scene==='plain'){setBg(bgm)}else{const a=cv.clientWidth&&cv.clientHeight?cv.clientWidth/cv.clientHeight:1,old=s.background;s.background=sceneTex(MK.scene,a);if(old&&old.dispose)old.dispose()}syncGround();dirty=1}
+let rzT=0;addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(()=>{if(MK.scene!=='plain')applyScene()},200)});
+function bounds(){const b=new T.Box3(),sl=new T.Box3();g.traverse(o=>{if(o.isMesh&&o.userData.dn){const p=partOf(o.userData.dn);if(p==='body'||p==='sleeve'){const q=new T.Box3().setFromObject(o);b.union(q);if(o.userData.dn==='sleeve-left')sl.union(q)}}});return{b,sl}}
+function shotCam(id){const {b,sl}=bounds(),ct=b.getCenter(new T.Vector3()),sz=b.getSize(new T.Vector3()),top=b.max.y,fov=cam0.fov*Math.PI/180,asp=cam0.aspect;
+ const fit=(h,w)=>Math.max(h/2/Math.tan(fov/2),w/2/(Math.tan(fov/2)*asp))*1.2;
+ const full=MK.ghost?{dist:fit(sz.y+(MK.hanger?.14:0),sz.x),ty:ct.y+(MK.hanger?.06:0),tx:ct.x}:{dist:3.5,ty:.9,tx:TX0};
+ switch(id){
+  case 'three':return{...full,az:.6,el:.07};
+  case 'crest':return{az:0,el:.03,dist:1.0,ty:top-.2,tx:ct.x+.07};
+  case 'collar':return{az:0,el:.2,dist:.8,ty:top-.05,tx:ct.x};
+  case 'cuff':{const sc=sl.getCenter(new T.Vector3());return{az:(Math.sign(sc.x-ct.x)||1)*.9,el:.05,dist:.85,ty:sl.min.y+.07,tx:sc.x}}
+  case 'back':return{az:Math.PI,el:.24,dist:.9,ty:top-.07,tx:ct.x};
+  default:return{...full,az:0,el:MK.ghost?.04:.06}}}
+function goShot(id){MK.shot=id;const c=shotCam(id);az=c.az;el=c.el;dist=c.dist;ty=c.ty;tx=c.tx;dirty=1}
+function setGhost(on){MK.ghost=on;body.visible=!on;if(window.__footMesh)window.__footMesh.visible=!on;g.children.forEach(m=>{const dn=m.userData.dn;m.visible=dn?(!on||!/^(shorts|socks):/.test(dn)):!on});syncGround();dirty=1}
+let hang=null;
+function setHanger(on){MK.hanger=on;if(hang){s.remove(hang);hang=null}if(on){const {b}=bounds(),ct=b.getCenter(new T.Vector3()),grp=new T.Group();
+  const metal=new T.MeshStandardMaterial({color:0xcfd3d8,metalness:1,roughness:.22}),wood=new T.MeshStandardMaterial({color:0x17171a,roughness:.45});
+  const hk=new T.CatmullRomCurve3([[0,-.05,0],[0,.02,0],[.003,.058,0],[.026,.078,0],[.046,.062,0],[.041,.038,0],[.022,.03,0]].map(a=>new T.Vector3(...a)));
+  grp.add(new T.Mesh(new T.TubeGeometry(hk,40,.0028,8),metal));
+  const bar=new T.CatmullRomCurve3([[-.2,-.075,0],[-.1,-.03,0],[0,-.012,0],[.1,-.03,0],[.2,-.075,0]].map(a=>new T.Vector3(...a)));
+  const bm=new T.Mesh(new T.TubeGeometry(bar,40,.008,8),wood);bm.scale.z=2.2;grp.add(bm);
+  grp.position.set(ct.x,b.max.y-.045,ct.z);grp.traverse(o=>{if(o.isMesh)o.castShadow=true});s.add(grp);hang=grp}dirty=1}
+const FIN={matte:null,satin:{r:.4,cc:.45,ccr:.3,ns:.3},brushed:{r:1,cc:0,ccr:0,ns:1.15}};
+function setFinish(k){MK.fin=k;g.traverse(o=>{const m=o.isMesh&&o.userData.shell&&o.material;if(!m||!m.isMeshPhysicalMaterial)return;if(!m.userData.f0)m.userData.f0={r:m.roughness,n:m.normalScale.x};const z=m.userData.f0,f=FIN[k];
+  if(!f){m.roughness=z.r;m.clearcoat=0;m.normalScale.set(z.n,z.n)}else{m.roughness=f.r;m.clearcoat=f.cc;m.clearcoatRoughness=f.ccr;m.normalScale.set(z.n*f.ns,z.n*f.ns)}m.needsUpdate=true});dirty=1}
+function shotPNG(id,w=1600,h=2000){const sv={az,el,dist,ty,tx,sel:DS.sel,bg:s.background};DS.sel=-1;window.SHOWSEL=false;window.PPMX=3000;doRedesign();
+ const pr=r.getPixelRatio();r.setPixelRatio(1);r.setSize(w,h,false);cam0.aspect=w/h;cam0.updateProjectionMatrix();
+ if(MK.scene!=='plain')s.background=sceneTex(MK.scene,w/h);
+ const c=shotCam(id);az=c.az;el=c.el;dist=c.dist;ty=c.ty;tx=c.tx;place();r.render(s,cam0);const url=cv.toDataURL('image/png');
+ if(MK.scene!=='plain'){s.background.dispose();s.background=sv.bg}
+ az=sv.az;el=sv.el;dist=sv.dist;ty=sv.ty;tx=sv.tx;DS.sel=sv.sel;r.setPixelRatio(pr);resize();return url}
+function mockPanel(bd){bd.innerHTML='<div class="gs-h">Scene</div><div class="chips" id="mk-sc"></div><div class="gs-h">Shot</div><div class="chips" id="mk-sh"></div><div class="gs-h">Display</div><div class="r"><label><input type="checkbox" id="mk-gh" '+(MK.ghost?'checked':'')+'> Shirt only, no mannequin</label></div><div class="r"><label><input type="checkbox" id="mk-hg" '+(MK.hanger?'checked':'')+'> Hang it on a hanger</label></div><div class="gs-h">Fabric finish</div><div class="chips" id="mk-fn"></div><div class="gs-h">Download</div><div class="r"><button class="gs-btn" id="mk-one">This shot</button><button class="gs-btn pri" id="mk-all">All 6 shots</button></div><p class="hint">Pictures are 1600 × 2000 px and rendered from your own design.</p>';
+ const chips=(id,opts,cur,fn)=>{const w=document.getElementById(id);opts.forEach(([v,n])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',cur()===v);b.onclick=()=>{fn(v);[...w.children].forEach(c=>c.setAttribute('aria-pressed',c===b))};w.append(b)})};
+ chips('mk-sc',SCENES,()=>MK.scene,v=>{MK.scene=v;applyScene()});
+ chips('mk-sh',SHOTS,()=>MK.shot,v=>goShot(v));
+ chips('mk-fn',FINS,()=>MK.fin,v=>setFinish(v));
+ const gh=document.getElementById('mk-gh'),hg=document.getElementById('mk-hg');
+ gh.onchange=()=>{setGhost(gh.checked);if(!gh.checked&&hg.checked){hg.checked=false;setHanger(false)}goShot(MK.shot)};
+ hg.onchange=()=>{if(hg.checked&&!gh.checked){gh.checked=true;setGhost(true)}setHanger(hg.checked);goShot(MK.shot)};
+ document.getElementById('mk-one').onclick=()=>{dl('mockup-'+MK.shot+'.png',shotPNG(MK.shot));full();toast('Mockup saved')};
+ document.getElementById('mk-all').onclick=async()=>{for(const [id] of SHOTS){dl('mockup-'+id+'.png',shotPNG(id));await new Promise(r2=>setTimeout(r2,350))}full();toast('6 mockup pictures saved')}}
+window.__mockup={MK,applyScene,goShot,setGhost,setHanger,setFinish,shotPNG};
 // ---- viewport header and top bar actions ----
 function vh(){const h=document.getElementById('gs-vh');h.innerHTML='<div class="gs-seg" id="v-seg"></div><span class="gs-sp"></span><span class="t">Kit on mannequin</span><span class="gs-sp"></span><div class="gs-seg" id="v-bg"></div><button class="gs-btn gs-ib" id="v-frame" title="Frame the kit" aria-label="Frame the kit">'+ic(ICONS.frame)+'</button>';
  const vs=document.getElementById('v-seg');[['Front',0],['Left',Math.PI/2],['Back',Math.PI],['Right',-Math.PI/2]].forEach(([n,a])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',Math.abs(((az-a+Math.PI*3)%(Math.PI*2))-Math.PI)<.2);b.onclick=()=>{az=a;dirty=1;vh()};vs.append(b)});
  const vb=document.getElementById('v-bg');[['Studio','dark'],['Light','light']].forEach(([n,m])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',bgm===m);b.onclick=()=>setBg(m);vb.append(b)});
- document.getElementById('v-frame').onclick=()=>{az=0;el=.06;dist=3.5;dirty=1;vh()}}
+ document.getElementById('v-frame').onclick=()=>{goShot('front');vh()}}
 const dl=(name,href)=>{const a=document.createElement('a');a.download=name;a.href=href;document.body.appendChild(a);a.click();a.remove()};
 function mockup(){const sv=DS.sel;DS.sel=-1;window.SHOWSEL=false;window.PPMX=3000;doRedesign();place();r.render(s,cam0);dl('kit-mockup.png',cv.toDataURL('image/png'));DS.sel=sv;full()}
 async function printFiles(){const sv=DS.sel;DS.sel=-1;window.SHOWSEL=false;window.PRINTMODE=true;const kz=SIZEK[DS.size]||1;window.PPMX=6000*kz;const names=[];g.traverse(o=>{if(o.isMesh&&o.userData.dn&&!names.includes(o.userData.dn))names.push(o.userData.dn)});

@@ -54,3 +54,14 @@ Studio code: this repository's own, descended from the FashionCraft viewer (MIT,
 - The studio now has eight pre-draped shirts: tucked or untucked, V-neck or crew neck, short or long sleeves (`kits/kit-<tucked|untucked>[-crew][-long].obj`). They share panel names, so every style, print, element, size, squad and export works on all of them. **Kit tab > Shirt shape** switches shape and keeps the design; a saved design remembers its shape (`neck`, `sleeves` in the design document, defaulting to V-neck and short for older designs).
 - How they were made: the same cloth-fit used for the original shirt, with two edits to the shirt pattern. Crew neck: the front neckline curve is shallower and rounder (control points about 10 cm down at 6% in from each neck end, instead of 17 cm at the centre). Long sleeve: each sleeve panel is 0.43 m longer below the armpit, straight to the cuff. The tucked and untucked shirts are separate fits (shirt over shorts, shirt tucked in); the shorts and socks are unchanged.
 - Known limits: the long sleeves hang a little wide and a few millimetres of seam gap remain (about 2 cm on some long-sleeve fits); the tucked crew-long fit is the loosest. Each shirt file is about 3 MB.
+
+## Stage 5: mockup scenes
+
+A **Mockup** tab in Jersey Studio renders the club's own design as a product picture.
+
+- **Scenes:** studio grey, black silk, black and gold, cream drape, blue neon, club colour. Backdrops are drawn procedurally, so nothing third-party ships.
+- **Shots:** front, three-quarter, crest, collar, sleeve cuff, back neck.
+- **Display:** shirt only (mannequin, shorts, socks and cords hidden) and a hanger hook. Fabric finish: matte knit, satin, brushed (view-only, not saved in the design document).
+- **Export:** 1600 x 2000 PNG per shot, or all six.
+- **Limits:** the shirt keeps the mannequin's fitted shape, so a hung shirt is slimmer at the waist than a real one. Fabric textures for mesh, jacquard and satin sheen are not yet separate fabrics. No AI photo pass: it can warp crests and lettering.
+- **Not yet built:** other garments (tee, hoodie, bomber, zip-polo) are a later stage.
