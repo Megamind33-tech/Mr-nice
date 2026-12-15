@@ -5,9 +5,12 @@ export function drawPitch(ctx: CanvasRenderingContext2D, x: number, y: number, w
   const sx = w / PITCH.length, sy = h / PITCH.width;
   const X = (m: number) => x + m * sx, Y = (m: number) => y + m * sy;
   ctx.save();
-  ctx.fillStyle = opts.grass ?? "#1f6b3a";
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = opts.line ?? "rgba(255,255,255,.75)";
+  if (opts.grass) { ctx.fillStyle = opts.grass; ctx.fillRect(x, y, w, h); }
+  else {
+    // Mown stripes, like the broadcast graphics: ten bands in two close greens.
+    for (let i = 0; i < 10; i++) { ctx.fillStyle = i % 2 ? "#0e3a22" : "#114529"; ctx.fillRect(x + (w / 10) * i, y, w / 10 + 1, h); }
+  }
+  ctx.strokeStyle = opts.line ?? "rgba(255,255,255,.55)";
   ctx.lineWidth = Math.max(1, w / 400);
   ctx.strokeRect(X(0), Y(0), w, h);
   ctx.beginPath(); ctx.moveTo(X(60), Y(0)); ctx.lineTo(X(60), Y(70)); ctx.stroke();

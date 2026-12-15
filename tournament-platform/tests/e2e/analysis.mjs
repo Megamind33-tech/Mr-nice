@@ -84,9 +84,9 @@ if (!ANALYSIS_PY || !ANALYSIS_WEIGHTS || !ANALYSIS_CLIP) {
       await page.evaluate(() => { document.querySelector("video").currentTime = 2; });
       await page.waitForTimeout(1000);
       check("radar painted", await page.getByLabel("Pitch radar").evaluate((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n > 1000; }));
-      await page.getByRole("button", { name: /^Players$/ }).first().click();
-      check("per-player table has distances", (await page.locator("tbody tr").count()) > 3);
-      await shot(page, "analysis-viewer-measured");
+      await page.getByRole("button", { name: /^Players$/ }).last().click();
+      check("per-player table has distances", (await page.locator("button", { hasText: /km/ }).count()) > 3);
+      await page.evaluate(() => window.scrollTo(0, 0)); await shot(page, "analysis-viewer-measured"); await page.screenshot({ path: SHOTS ? `${SHOTS}/analysis-viewer-full.png` : undefined, fullPage: true });
     });
     await step("save a clip and see it again after reload", async () => {
       await page.getByRole("button", { name: /^Clips/ }).click();
@@ -99,6 +99,7 @@ if (!ANALYSIS_PY || !ANALYSIS_WEIGHTS || !ANALYSIS_CLIP) {
     });
   } finally { worker.kill(); }
 }
+await page.goto(`${B}/dashboard/analysis`); await page.waitForTimeout(2500); await shot(page, "analysis-list");
 check("no page errors", errs.length === 0, errs.slice(0, 2).join(" | "));
 await browser.close();
 console.log(failures ? `\n${failures} FAILED` : "\nAll passed");

@@ -1,53 +1,63 @@
 "use client";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { btnLime } from "@/components/workspace/ui";
+import { Film, UploadCloud } from "lucide-react";
 
-const input = "h-9 w-full rounded-md border border-black/15 bg-white px-3 text-sm";
+const field = "h-11 w-full rounded-lg border !bg-[#10141b] !text-white !border-white/15 px-3 text-sm text-white placeholder:text-white/35 [color-scheme:dark] focus-visible:outline-2 focus-visible:outline-[#c9f53b]";
 
-/** Sends the raw file with a progress bar. Large videos stream straight to storage, never through form encoding. */
+/** Drop a video, name it, send it. The raw file streams straight to storage with a live progress bar. */
 export function AnalysisUpload({ matches }: { matches: { id: string; label: string }[] }) {
   const router = useRouter();
   const file = useRef<HTMLInputElement>(null);
+  const [picked, setPicked] = useState<File | null>(null);
+  const [over, setOver] = useState(false);
   const [title, setTitle] = useState("");
   const [matchId, setMatchId] = useState("");
   const [pct, setPct] = useState<number | null>(null);
   const [error, setError] = useState("");
 
   function send() {
-    const f = file.current?.files?.[0];
-    if (!f) { setError("Choose a video first."); return; }
+    if (!picked) { setError("Choose a video first."); return; }
     setError(""); setPct(0);
-    const q = new URLSearchParams({ title: title.trim() || f.name.replace(/\.[^.]+$/, "") });
+    const q = new URLSearchParams({ title: title.trim() || picked.name.replace(/\.[^.]+$/, "") });
     if (matchId) q.set("matchId", matchId);
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `/api/analysis?${q}`);
     xhr.upload.onprogress = (e) => e.lengthComputable && setPct(Math.round((e.loaded / e.total) * 100));
     xhr.onload = () => {
       setPct(null);
-      if (xhr.status === 200) { if (file.current) file.current.value = ""; setTitle(""); router.refresh(); return; }
+      if (xhr.status === 200) { setPicked(null); setTitle(""); if (file.current) file.current.value = ""; router.refresh(); return; }
       try { setError(JSON.parse(xhr.responseText).error ?? "Upload failed."); } catch { setError("Upload failed."); }
     };
     xhr.onerror = () => { setPct(null); setError("Upload failed. Check your connection and try again."); };
-    xhr.send(f);
+    xhr.send(picked);
   }
+  const size = picked ? (picked.size > 1e9 ? `${(picked.size / 1e9).toFixed(1)} GB` : `${Math.round(picked.size / 1e6)} MB`) : "";
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <label className="text-sm font-medium">Name<input className={`${input} mt-1`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Lions v Rovers, second half" maxLength={120} /></label>
-      <label className="text-sm font-medium">Match (optional)
-        <select className={`${input} mt-1`} value={matchId} onChange={(e) => setMatchId(e.target.value)}>
-          <option value="">Not linked to a match</option>
-          {matches.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-        </select>
-      </label>
-      <label className="text-sm font-medium sm:col-span-2">Video (MP4, MOV or WebM, up to 2 GB)
-        <input ref={file} type="file" accept="video/mp4,video/quicktime,video/webm" className="mt-1 block w-full text-sm file:mr-3 file:h-9 file:rounded-md file:border-0 file:bg-black/5 file:px-3 file:font-semibold" />
-      </label>
-      <div className="flex items-center gap-3 sm:col-span-2">
-        <button type="button" onClick={send} disabled={pct !== null} className={btnLime}>{pct === null ? "Upload and analyse" : `Uploading ${pct}%`}</button>
-        {pct !== null && <div className="h-2 w-40 overflow-hidden rounded-full bg-black/10" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className="h-full bg-[#7aa300]" style={{ width: `${pct}%` }} /></div>}
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
+      <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) setPicked(f); }}
+        className={`relative grid min-h-[190px] place-items-center rounded-2xl border-2 border-dashed p-6 text-center transition ${over ? "border-[#c9f53b] bg-[#c9f53b]/10" : "border-white/20 bg-white/[.03] hover:border-white/40"}`}>
+        <input ref={file} type="file" accept="video/mp4,video/quicktime,video/webm" aria-label="Video file" className="absolute inset-0 cursor-pointer opacity-0" onChange={(e) => setPicked(e.target.files?.[0] ?? null)} />
+        {picked ? (
+          <div className="pointer-events-none"><Film className="mx-auto size-10 text-[#c9f53b]" /><p className="mt-3 max-w-[280px] truncate font-semibold">{picked.name}</p><p className="text-sm text-white/50">{size}. Click to choose a different file.</p></div>
+        ) : (
+          <div className="pointer-events-none"><UploadCloud className="mx-auto size-10 text-white/50" /><p className="mt-3 text-lg font-semibold">Drop a match video here</p><p className="mt-1 text-sm text-white/50">or click to browse. MP4, MOV or WebM, up to 2 GB. A wide, high camera works best.</p></div>
+        )}
+      </div>
+      <div className="flex flex-col gap-3">
+        <label className="text-[13px] font-semibold text-white/70">Name<input className={`${field} mt-1.5`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Lions v Rovers, second half" maxLength={120} /></label>
+        <label className="text-[13px] font-semibold text-white/70">Match (optional)
+          <select className={`${field} mt-1.5`} value={matchId} onChange={(e) => setMatchId(e.target.value)}>
+            <option value="">Not linked to a match</option>
+            {matches.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        </label>
+        <div className="mt-auto flex items-center gap-3">
+          <button type="button" onClick={send} disabled={pct !== null} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#c9f53b] px-5 text-sm font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-60">{pct === null ? "Upload and analyse" : `Uploading ${pct}%`}</button>
+          {pct !== null && <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-[#c9f53b] transition-[width]" style={{ width: `${pct}%` }} /></div>}
+        </div>
+        {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
       </div>
     </div>
   );

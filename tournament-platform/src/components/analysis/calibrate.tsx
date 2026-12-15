@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from "react";
 import { EASY_POINTS, PITCH_POINTS, checkCalibration } from "@/lib/analysis";
 import { saveCalibration } from "@/app/actions/analysis";
-import { btnGhost, btnLime } from "@/components/workspace/ui";
 import { drawPitch } from "./pitch-draw";
 
 type Pt = { v: number; x: number; y: number };
@@ -13,6 +12,9 @@ type Key = { frame: number; points: Pt[] };
  * Pick a landmark on the pitch diagram, then click where it is in the frame. Four or more points per frame.
  * A fixed camera needs one frame; a panning camera needs a new frame every few seconds.
  */
+const ghost = "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[.06] px-3.5 text-sm font-semibold text-white/90 transition hover:bg-white/15";
+const lime = "inline-flex h-11 items-center justify-center rounded-lg bg-[#c9f53b] px-4 text-sm font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-50";
+
 export function Calibrate({ jobId, getVideo, fps, size, initial, onClose }: { jobId: string; getVideo: () => HTMLVideoElement | null; fps: number; size: { width: number; height: number }; initial: Key[]; onClose: () => void }) {
   const frameRef = useRef<HTMLCanvasElement>(null);
   const diagRef = useRef<HTMLCanvasElement>(null);
@@ -108,31 +110,31 @@ export function Calibrate({ jobId, getVideo, fps, size, initial, onClose }: { jo
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/80 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label="Mark the pitch">
-      <div className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col gap-3 rounded-xl bg-white p-4">
+    <div className="fixed inset-0 z-50 flex flex-col bg-black/85 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-label="Mark the pitch">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col gap-3 rounded-2xl bg-[#0b0e13] p-5 text-white ring-1 ring-white/10">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg font-bold">Mark the pitch</h2>
-            <p className="text-sm text-black/60">1. Pick a landmark on the diagram. 2. Click where it is in the video frame. Four or more points. Use lines and corners you can see clearly.</p>
+            <h2 className="font-[family-name:var(--font-display)] text-3xl font-bold uppercase tracking-wide">Mark the pitch</h2>
+            <p className="text-sm text-white/60">1. Pick a landmark on the diagram. 2. Click where it is in the video frame. Four or more points. Use lines and corners you can see clearly.</p>
           </div>
-          <button type="button" onClick={onClose} className={btnGhost}>Close</button>
+          <button type="button" onClick={onClose} className={ghost}>Close</button>
         </div>
         <div className="grid min-h-0 flex-1 gap-4 overflow-auto lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0">
-            <canvas ref={frameRef} onClick={onFrame} className="w-full cursor-crosshair rounded-md bg-black" aria-label="Video frame. Click to place the selected landmark." />
-            <p className="mt-1 text-xs text-black/55">Frame {cur?.frame ?? 0} ({((cur?.frame ?? 0) / fps).toFixed(1)} s). Pause the video on a clear shot, then reopen this panel to mark a different moment.</p>
+            <canvas ref={frameRef} onClick={onFrame} className="w-full cursor-crosshair rounded-xl bg-black ring-1 ring-white/10" aria-label="Video frame. Click to place the selected landmark." />
+            <p className="mt-1.5 text-xs text-white/45">Frame {cur?.frame ?? 0} ({((cur?.frame ?? 0) / fps).toFixed(1)} s). Pause the video on a clear shot, then reopen this panel to mark a different moment.</p>
           </div>
           <div className="space-y-3">
-            <canvas ref={diagRef} width={600} height={360} onClick={onDiagram} className="w-full cursor-pointer rounded-md" aria-label="Pitch diagram. Click a numbered point to select it." />
-            <p className="text-sm"><b>Selected:</b> {pick}. {PITCH_POINTS[pick - 1].label}</p>
-            <p className="text-xs text-black/55">White dots are easy to see. Blue dots are placed on this frame. {cur?.points.length ?? 0} placed.</p>
+            <canvas ref={diagRef} width={600} height={360} onClick={onDiagram} className="w-full cursor-pointer rounded-xl ring-1 ring-white/10" aria-label="Pitch diagram. Click a numbered point to select it." />
+            <p className="text-sm text-white/85"><b className="text-[#c9f53b]">Selected:</b> {pick}. {PITCH_POINTS[pick - 1].label}</p>
+            <p className="text-xs text-white/45">White dots are easy to see. Blue dots are placed on this frame. {cur?.points.length ?? 0} placed.</p>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={btnGhost} onClick={() => cur && setCur({ ...cur, points: [] })}>Clear this frame</button>
-              <button type="button" className={btnGhost} onClick={() => cur && setCur({ ...cur, points: cur.points.slice(0, -1) })}>Undo last</button>
+              <button type="button" className={ghost} onClick={() => cur && setCur({ ...cur, points: [] })}>Clear this frame</button>
+              <button type="button" className={ghost} onClick={() => cur && setCur({ ...cur, points: cur.points.slice(0, -1) })}>Undo last</button>
             </div>
-            {keys.length > 0 && <p className="text-xs text-black/60">Saved frames: {keys.map((k) => `${(k.frame / fps).toFixed(0)}s (${k.points.length} pts)`).join(", ")}</p>}
-            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-            <button type="button" onClick={save} disabled={busy} className={`${btnLime} w-full`}>{busy ? "Saving…" : "Save and measure"}</button>
+            {keys.length > 0 && <p className="text-xs text-white/50">Saved frames: {keys.map((k) => `${(k.frame / fps).toFixed(0)}s (${k.points.length} pts)`).join(", ")}</p>}
+            {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+            <button type="button" onClick={save} disabled={busy} className={`${lime} w-full`}>{busy ? "Saving…" : "Save and measure"}</button>
           </div>
         </div>
       </div>

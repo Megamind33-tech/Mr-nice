@@ -1,9 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Flame, Gauge, Hexagon, LayoutGrid, Lock, Pause, Play, Repeat2, Route, Scan, Tag, Target, Users, Zap, type LucideIcon } from "lucide-react";
 import { addTag, deleteTag, mapTrack, setOwnTeam } from "@/app/actions/analysis";
 import { TAG_PRESETS, frameAt, fmtClock } from "@/lib/analysis";
 import { NEUTRAL, TEAM_COLOR, attackDirection, controlGrid, pressers, speedColor, teamShape, trail, type AnalysisDoc } from "@/lib/analysis-lenses";
-import { btnGhost, btnLime } from "@/components/workspace/ui";
 import { Calibrate } from "./calibrate";
 import { drawPitch } from "./pitch-draw";
 
@@ -11,33 +11,54 @@ type Tag = { id: string; startSec: number; endSec: number; label: string; note: 
 type Squad = { id: string; name: string; shirt: number | null };
 type Job = { id: string; title: string; ownTeam: number | null; mapping: Record<string, string>; calibration: { keyframes: { frame: number; points: { v: number; x: number; y: number }[] }[] } | null; status: string };
 
-const LENSES = [
-  { id: "players", label: "Players", metres: false, hint: "Boxes and shirt names on the video" },
-  { id: "trails", label: "Trails", metres: false, hint: "Where everyone has just run" },
-  { id: "speed", label: "Speed", metres: true, hint: "Running speed in km/h, coloured cool to hot" },
-  { id: "possession", label: "Possession", metres: true, hint: "Who has the ball" },
-  { id: "pressing", label: "Pressing", metres: true, hint: "Opponents closing down the ball carrier" },
-  { id: "spaces", label: "Spaces", metres: true, hint: "Which team controls which part of the pitch" },
-  { id: "shape", label: "Shape", metres: true, hint: "Team outline and defensive line" },
-  { id: "recoveries", label: "Recoveries", metres: true, hint: "Where the ball was won back" },
-  { id: "heat", label: "Heatmap", metres: true, hint: "Where the selected player spent the game" },
-] as const;
-type LensId = (typeof LENSES)[number]["id"];
-const ROLE_COLOR = { referee: "#facc15", goalkeeper: "#a3e635" } as const;
+const LENSES: { id: string; label: string; icon: LucideIcon; metres: boolean; hint: string }[] = [
+  { id: "players", label: "Players", icon: Users, metres: false, hint: "A ring under every player, in team colours" },
+  { id: "labels", label: "Names", icon: Tag, metres: false, hint: "A name tag on every player" },
+  { id: "boxes", label: "Boxes", icon: Scan, metres: false, hint: "The raw detection boxes" },
+  { id: "trails", label: "Trails", icon: Route, metres: false, hint: "Where everyone has just run" },
+  { id: "speed", label: "Speed", icon: Gauge, metres: true, hint: "Running speed in km/h, coloured cool to hot" },
+  { id: "possession", label: "Possession", icon: Target, metres: true, hint: "Who has the ball, and the link to it" },
+  { id: "pressing", label: "Pressing", icon: Zap, metres: true, hint: "Opponents closing down the ball carrier" },
+  { id: "spaces", label: "Spaces", icon: LayoutGrid, metres: true, hint: "Which team controls which part of the pitch" },
+  { id: "shape", label: "Shape", icon: Hexagon, metres: true, hint: "Team outline and the defensive line" },
+  { id: "recoveries", label: "Recoveries", icon: Repeat2, metres: true, hint: "Where the ball was won back" },
+  { id: "heat", label: "Heatmap", icon: Flame, metres: true, hint: "Where the selected player spent the game" },
+];
+const LIME = "#c9f53b";
+const num = "font-[family-name:var(--font-display)] tabular-nums";
+const card = "rounded-2xl border border-white/[.08] bg-white/[.04]";
+const ghost = "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[.06] px-3.5 text-sm font-semibold text-white/90 transition hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#c9f53b]";
+const lime = "inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#c9f53b] px-4 text-sm font-bold text-black transition hover:bg-[#d8ff55] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50";
+
+function Tab({ id, label, n, cur, set }: { id: string; label: string; n?: number; cur: string; set: (id: never) => void }) {
+  return (
+    <button type="button" onClick={() => set(id as never)} aria-pressed={cur === id} className={`relative flex-1 px-3 py-3 text-[13px] font-semibold uppercase tracking-wider transition ${cur === id ? "text-white" : "text-white/45 hover:text-white/80"}`}>
+      {label}{n !== undefined && <span className="ml-1.5 rounded-full bg-white/10 px-1.5 text-[11px] text-white/70">{n}</span>}
+      {cur === id && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#c9f53b]" />}
+    </button>
+  );
+}
+function Kpi({ label, value, unit, col }: { label: string; value: React.ReactNode; unit?: string; col?: string }) {
+  return (
+    <div className={`${card} px-3 py-2.5`}><p className="text-[10.5px] font-semibold uppercase tracking-[.12em] text-white/45">{label}</p>
+      <p className={`${num} mt-0.5 text-[34px] font-bold leading-none`} style={col ? { color: col } : undefined}>{value}{unit && <span className="ml-1 text-sm font-semibold text-white/50">{unit}</span>}</p></div>
+  );
+}
 
 export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; tags: Tag[]; squad: Squad[] }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const radar = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
+  const lane = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<AnalysisDoc | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [lenses, setLenses] = useState<Set<LensId>>(new Set(["players"]));
+  const [lenses, setLenses] = useState<Set<string>>(new Set(["players", "possession"]));
   const [sel, setSel] = useState<number | null>(null);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
-  const [tab, setTab] = useState<"lenses" | "players" | "clips">("lenses");
+  const [tab, setTab] = useState<"moments" | "players" | "clips">("moments");
   const [tags, setTags] = useState(initialTags);
   const [calibrating, setCalibrating] = useState(false);
   const [own, setOwn] = useState<number | null>(job.ownTeam);
@@ -51,6 +72,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     fetch(`/api/analysis/${job.id}/data`).then((r) => (r.ok ? r.json() : Promise.reject(new Error("not ready")))).then((d) => live && setDoc(d)).catch(() => live && setLoadError("The analysis could not be loaded yet."));
     return () => { live = false; };
   }, [job.id, job.status]);
+  useEffect(() => { const v = videoRef.current; if (v && Number.isFinite(v.duration) && v.duration > 0) setDuration(v.duration); }, [doc]);
 
   const times = useMemo(() => Float64Array.from((doc?.frames ?? []).map((f) => f.t)), [doc]);
   const metres = !!doc?.pitch;
@@ -58,22 +80,22 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     const p = squad.find((s) => s.id === mapping[String(id)]);
     return p ? (p.shirt ? `${p.shirt} ${p.name.split(" ").slice(-1)[0]}` : p.name) : `#${id}`;
   }, [squad, mapping]);
-
-  useEffect(() => { const v = videoRef.current; if (v && Number.isFinite(v.duration) && v.duration > 0) setDuration(v.duration); }, [doc]);
+  const mapped = useCallback((id: number) => !!mapping[String(id)], [mapping]);
   const getVideo = useCallback(() => videoRef.current, []);
-  const toggle = (id: LensId) => setLenses((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggle = (id: string) => setLenses((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   // ---- drawing -----------------------------------------------------------------------------------------------
   useEffect(() => {
     if (!doc) return;
     let raf = 0;
+    const family = getComputedStyle(document.body).getPropertyValue("--font-display") || "system-ui";
     const draw = () => {
       raf = requestAnimationFrame(draw);
-      const v = videoRef.current, oc = overlay.current, rc = radar.current, box = wrap.current;
+      const v = videoRef.current, oc = overlay.current, box = wrap.current;
       if (!v || !oc || !box) return;
       const time = v.currentTime;
-      if (loop && time >= loop.b) { v.currentTime = loop.a; }
-      setT((p) => (Math.abs(p - time) > 0.2 ? time : p));
+      if (loop && time >= loop.b) v.currentTime = loop.a;
+      setT((p) => (Math.abs(p - time) > 0.15 ? time : p));
       const idx = frameAt(times, time);
       if (idx < 0) return;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -85,82 +107,97 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
       const fr = doc.frames[idx], pf = doc.pitch?.frames[idx];
       const info = (id: number) => doc.tracks[String(id)];
       const teamOf = (id: number) => doc.pitch?.teams[String(id)] ?? info(id)?.team ?? null;
-      const colour = (id: number) => { const i = info(id); return i?.role === "referee" ? ROLE_COLOR.referee : teamOf(id) === null ? NEUTRAL : TEAM_COLOR[teamOf(id)!]; };
-      const feet = new Map(fr.tracks.map((r) => [r[0], [((r[2] + r[4]) / 2) * k, r[5] * k] as [number, number]]));
-      g.lineWidth = Math.max(1.5, 2 * dpr); g.font = `600 ${11 * dpr}px system-ui, sans-serif`; g.textBaseline = "bottom";
+      const colour = (id: number) => (info(id)?.role === "referee" ? "#facc15" : teamOf(id) === null ? NEUTRAL : TEAM_COLOR[teamOf(id)!]);
+      const feet = new Map(fr.tracks.map((r) => [r[0], { x: ((r[2] + r[4]) / 2) * k, y: r[5] * k, w: (r[4] - r[2]) * k, top: r[3] * k }]));
+      const pill = (text: string, x: number, y: number, col: string, strong = false) => {
+        g.font = `700 ${(strong ? 13 : 11.5) * dpr}px ${family}, system-ui, sans-serif`; g.textBaseline = "middle";
+        const w = g.measureText(text).width + 18 * dpr, h = 18 * dpr;
+        g.shadowBlur = 0; g.fillStyle = "rgba(8,10,15,.82)"; g.beginPath(); g.roundRect(x - w / 2, y, w, h, h / 2); g.fill();
+        g.fillStyle = col; g.beginPath(); g.arc(x - w / 2 + 9 * dpr, y + h / 2, 3 * dpr, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "#fff"; g.fillText(text, x - w / 2 + 16 * dpr, y + h / 2 + dpr * 0.5);
+      };
+      const ring = (x: number, y: number, rx: number, col: string, width: number, glow = 10) => {
+        g.save(); g.shadowColor = col; g.shadowBlur = glow * dpr; g.strokeStyle = col; g.lineWidth = width * dpr;
+        g.beginPath(); g.ellipse(x, y, rx, rx * 0.38, 0, 0, Math.PI * 2); g.stroke();
+        g.globalAlpha = 0.16; g.fillStyle = col; g.fill(); g.restore();
+      };
 
       if (lenses.has("trails")) {
-        const dt = doc.video.stride / doc.video.fps;
+        const dt = doc.video.stride / doc.video.fps; const back = Math.max(1, Math.round(3 / dt));
         for (const r of fr.tracks) {
-          g.strokeStyle = colour(r[0]); g.globalAlpha = 0.7; g.beginPath(); let first = true;
-          for (let i = Math.max(0, idx - Math.round(3 / dt)); i <= idx; i++) {
-            const row = doc.frames[i].tracks.find((q) => q[0] === r[0]);
-            if (!row) continue;
-            const x = ((row[2] + row[4]) / 2) * k, y = row[5] * k;
-            if (first) { g.moveTo(x, y); first = false; } else g.lineTo(x, y);
+          const col = colour(r[0]); let prev: [number, number] | null = null;
+          for (let i = Math.max(0, idx - back); i <= idx; i++) {
+            const row = doc.frames[i].tracks.find((q) => q[0] === r[0]); if (!row) continue;
+            const p: [number, number] = [((row[2] + row[4]) / 2) * k, row[5] * k];
+            if (prev) { g.strokeStyle = col; g.globalAlpha = 0.15 + 0.7 * ((i - (idx - back)) / back); g.lineWidth = 2.4 * dpr; g.lineCap = "round"; g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(p[0], p[1]); g.stroke(); }
+            prev = p;
           }
-          g.stroke(); g.globalAlpha = 1;
+          g.globalAlpha = 1;
         }
       }
+      if (lenses.has("boxes")) for (const r of fr.tracks) { g.strokeStyle = colour(r[0]); g.lineWidth = (r[0] === sel ? 3 : 1.5) * dpr; g.strokeRect(r[2] * k, r[3] * k, (r[4] - r[2]) * k, (r[5] - r[3]) * k); }
       if (lenses.has("players") || lenses.has("speed")) {
         for (const r of fr.tracks) {
-          const [id, , x1, y1, x2, y2] = r;
-          const speed = pf?.p.find((q) => q[0] === id)?.[3];
-          const col = lenses.has("speed") && speed !== undefined ? speedColor(speed) : colour(id);
-          g.strokeStyle = col; g.lineWidth = (id === sel ? 3.5 : 1.75) * dpr;
-          if (lenses.has("players")) g.strokeRect(x1 * k, y1 * k, (x2 - x1) * k, (y2 - y1) * k);
-          else { g.beginPath(); g.ellipse(((x1 + x2) / 2) * k, y2 * k, ((x2 - x1) / 2) * k, ((x2 - x1) / 5) * k, 0, 0, Math.PI * 2); g.stroke(); }
-          const label = [lenses.has("players") || id === sel ? nameOf(id) : "", lenses.has("speed") && speed !== undefined ? `${speed.toFixed(0)} km/h` : ""].filter(Boolean).join("  ");
-          if (label) { const w = g.measureText(label).width + 8 * dpr; g.fillStyle = "rgba(0,0,0,.72)"; g.fillRect(x1 * k, y1 * k - 16 * dpr, w, 15 * dpr); g.fillStyle = "#fff"; g.fillText(label, x1 * k + 4 * dpr, y1 * k - 3 * dpr); }
+          const f = feet.get(r[0])!; const sp = pf?.p.find((q) => q[0] === r[0])?.[3];
+          const col = lenses.has("speed") && sp !== undefined ? speedColor(sp) : colour(r[0]);
+          ring(f.x, f.y, Math.max(8 * dpr, f.w * 0.62), r[0] === sel ? LIME : col, r[0] === sel ? 3.5 : 2.2, r[0] === sel ? 16 : 9);
         }
       }
-      if (fr.ball) { g.fillStyle = "#fff"; g.strokeStyle = "#000"; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(fr.ball[0] * k, fr.ball[1] * k, 5 * dpr, 0, Math.PI * 2); g.fill(); g.stroke(); if (fr.ball[2] === 0) { g.setLineDash([3 * dpr, 3 * dpr]); g.beginPath(); g.arc(fr.ball[0] * k, fr.ball[1] * k, 9 * dpr, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); } }
-      if (lenses.has("possession") && pf?.c != null && feet.has(pf.c)) { const [x, y] = feet.get(pf.c)!; g.strokeStyle = "#c9f53b"; g.lineWidth = 3 * dpr; g.beginPath(); g.arc(x, y, 18 * dpr, 0, Math.PI * 2); g.stroke(); }
-      if (lenses.has("pressing") && pf && pf.c != null) {
-        const ps = pf.p.map(([id, x, y]) => ({ id, x, y, team: teamOf(id) ?? -1 }));
-        g.strokeStyle = "#f43f5e"; g.lineWidth = 2 * dpr;
-        for (const l of pressers(ps, pf.c)) { const a = feet.get(l.id), b = feet.get(pf.c); if (a && b) { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); } }
+      for (const r of fr.tracks) {
+        const f = feet.get(r[0])!; const sp = pf?.p.find((q) => q[0] === r[0])?.[3]; const isSel = r[0] === sel;
+        const parts = [lenses.has("labels") || isSel || mapped(r[0]) ? nameOf(r[0]) : "", lenses.has("speed") && sp !== undefined ? `${sp.toFixed(0)} km/h` : ""].filter(Boolean);
+        if (parts.length) pill(parts.join("  "), f.x, f.y + 6 * dpr, isSel ? LIME : colour(r[0]), isSel);
+        if (isSel) { g.save(); g.fillStyle = LIME; g.shadowColor = LIME; g.shadowBlur = 12 * dpr; g.beginPath(); const tx = f.x, ty = f.top - 10 * dpr; g.moveTo(tx - 7 * dpr, ty - 12 * dpr); g.lineTo(tx + 7 * dpr, ty - 12 * dpr); g.lineTo(tx, ty); g.closePath(); g.fill(); g.restore(); }
+      }
+      if (lenses.has("pressing") && pf && pf.c != null && feet.has(pf.c)) {
+        const c = feet.get(pf.c)!; const ps = pf.p.map(([id, x, y]) => ({ id, x, y, team: teamOf(id) ?? -1 }));
+        for (const l of pressers(ps, pf.c)) {
+          const a = feet.get(l.id); if (!a) continue;
+          const grd = g.createLinearGradient(a.x, a.y, c.x, c.y); grd.addColorStop(0, "rgba(244,63,94,.15)"); grd.addColorStop(1, "rgba(244,63,94,1)");
+          g.save(); g.strokeStyle = grd; g.lineWidth = 3 * dpr; g.setLineDash([8 * dpr, 6 * dpr]); g.shadowColor = "#f43f5e"; g.shadowBlur = 8 * dpr; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(c.x, c.y); g.stroke(); g.restore();
+          pill(`${l.dist.toFixed(1)} m`, (a.x + c.x) / 2, (a.y + c.y) / 2 - 9 * dpr, "#f43f5e");
+        }
+      }
+      if (fr.ball) {
+        const bx = fr.ball[0] * k, by = fr.ball[1] * k;
+        if (lenses.has("possession") && pf?.c != null && feet.has(pf.c)) {
+          const c = feet.get(pf.c)!; const pulse = 1 + 0.12 * Math.sin(performance.now() / 180);
+          ring(c.x, c.y, Math.max(11 * dpr, c.w * 0.85) * pulse, LIME, 3.5, 22);
+          g.save(); g.strokeStyle = LIME; g.globalAlpha = 0.7; g.lineWidth = 2 * dpr; g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(bx, by); g.stroke(); g.restore();
+        }
+        g.save(); g.shadowColor = "#fff"; g.shadowBlur = 14 * dpr; g.fillStyle = "#fff"; g.beginPath(); g.arc(bx, by, 5 * dpr, 0, Math.PI * 2); g.fill(); g.restore();
+        if (fr.ball[2] === 0) { g.save(); g.strokeStyle = "rgba(255,255,255,.7)"; g.setLineDash([3 * dpr, 3 * dpr]); g.lineWidth = dpr; g.beginPath(); g.arc(bx, by, 10 * dpr, 0, Math.PI * 2); g.stroke(); g.restore(); }
       }
       if (lenses.has("recoveries") && doc.pitch) {
-        const ev = doc.pitch.events.find((e) => e.kind === "recovery" && time >= e.t && time - e.t < 2);
-        if (ev) { g.fillStyle = "rgba(16,185,129,.9)"; g.fillRect(12 * dpr, 12 * dpr, 190 * dpr, 28 * dpr); g.fillStyle = "#fff"; g.font = `700 ${14 * dpr}px system-ui`; g.textBaseline = "middle"; g.fillText(`Recovery ${nameOf(ev.track)}`, 20 * dpr, 27 * dpr); }
+        const ev = doc.pitch.events.find((e) => e.kind === "recovery" && time >= e.t && time - e.t < 2.2);
+        if (ev) { const a = Math.min(1, (2.2 - (time - ev.t)) * 2); g.save(); g.globalAlpha = a; g.fillStyle = "rgba(16,185,129,.95)"; g.beginPath(); g.roundRect(14 * dpr, 14 * dpr, 230 * dpr, 34 * dpr, 17 * dpr); g.fill(); g.fillStyle = "#fff"; g.font = `800 ${16 * dpr}px ${family}, system-ui`; g.textBaseline = "middle"; g.fillText(`BALL WON  ${nameOf(ev.track)}`, 30 * dpr, 31 * dpr); g.restore(); }
       }
 
-      // Radar
+      const rc = radar.current;
       if (rc && doc.pitch) {
         const rw = Math.round(rc.clientWidth * dpr), rh = Math.round(rw * 70 / 120);
         if (rc.width !== rw || rc.height !== rh) { rc.width = rw; rc.height = rh; }
-        const r = rc.getContext("2d")!; const m = 8 * dpr; const w = rw - 2 * m, h = rh - 2 * m;
+        const r = rc.getContext("2d")!; const m = 10 * dpr; const w = rw - 2 * m, h = rh - 2 * m;
         const X = (x: number) => m + (x / 120) * w, Y = (y: number) => m + (y / 70) * h;
-        r.clearRect(0, 0, rw, rh); drawPitch(r, m, m, w, h);
+        r.clearRect(0, 0, rw, rh); r.fillStyle = "#0a0d12"; r.fillRect(0, 0, rw, rh); drawPitch(r, m, m, w, h);
         const pl = (pf?.p ?? []).map(([id, x, y]) => ({ id, x, y, team: teamOf(id) ?? -1 })).filter((p) => p.team >= 0);
-        if (lenses.has("spaces")) {
-          const [gx, gy] = doc.pitch.grid; const cells = controlGrid(pl, doc.pitch.grid, 120, 70);
-          for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) { const tm = cells[j * gx + i]; if (tm < 0) continue; r.fillStyle = TEAM_COLOR[tm] + "66"; r.fillRect(X((i / gx) * 120), Y((j / gy) * 70), w / gx + 1, h / gy + 1); }
-        }
-        if (lenses.has("heat") && sel !== null && doc.pitch.stats[String(sel)]) {
-          const heat = doc.pitch.stats[String(sel)].heat; const mx = Math.max(1, ...heat.flat());
-          heat.forEach((row, j) => row.forEach((n, i) => { if (n) { r.fillStyle = `rgba(250,204,21,${0.12 + 0.75 * (n / mx)})`; r.fillRect(X((i / row.length) * 120), Y((j / heat.length) * 70), w / row.length + 1, h / heat.length + 1); } }));
-        }
-        if (lenses.has("shape")) for (const tm of [0, 1]) {
-          const s = teamShape(pl, tm, attackDirection(doc, tm)); if (!s || s.hull.length < 3) continue;
-          r.strokeStyle = TEAM_COLOR[tm]; r.lineWidth = 2 * dpr; r.beginPath(); s.hull.forEach(([x, y], n) => (n ? r.lineTo(X(x), Y(y)) : r.moveTo(X(x), Y(y)))); r.closePath(); r.stroke();
-          r.setLineDash([5 * dpr, 4 * dpr]); r.beginPath(); r.moveTo(X(s.line), m); r.lineTo(X(s.line), m + h); r.stroke(); r.setLineDash([]);
-        }
+        if (lenses.has("spaces")) { const [gx, gy] = doc.pitch.grid; const cells = controlGrid(pl, doc.pitch.grid, 120, 70); for (let j = 0; j < gy; j++) for (let i = 0; i < gx; i++) { const tm = cells[j * gx + i]; if (tm < 0) continue; r.fillStyle = TEAM_COLOR[tm] + "45"; r.fillRect(X((i / gx) * 120), Y((j / gy) * 70), w / gx + 1, h / gy + 1); } }
+        if (lenses.has("heat") && sel !== null && doc.pitch.stats[String(sel)]) { const heat = doc.pitch.stats[String(sel)].heat; const mx = Math.max(1, ...heat.flat()); heat.forEach((row, j) => row.forEach((n, i) => { if (n) { r.fillStyle = `rgba(250,204,21,${0.1 + 0.8 * (n / mx)})`; r.fillRect(X((i / row.length) * 120), Y((j / heat.length) * 70), w / row.length + 1, h / heat.length + 1); } })); }
+        if (lenses.has("shape")) for (const tm of [0, 1]) { const s = teamShape(pl, tm, attackDirection(doc, tm)); if (!s || s.hull.length < 3) continue; r.strokeStyle = TEAM_COLOR[tm]; r.fillStyle = TEAM_COLOR[tm] + "1a"; r.lineWidth = 2 * dpr; r.beginPath(); s.hull.forEach(([x, y], n) => (n ? r.lineTo(X(x), Y(y)) : r.moveTo(X(x), Y(y)))); r.closePath(); r.fill(); r.stroke(); r.setLineDash([5 * dpr, 4 * dpr]); r.beginPath(); r.moveTo(X(s.line), m); r.lineTo(X(s.line), m + h); r.stroke(); r.setLineDash([]); }
         if (lenses.has("pressing") && pf?.c != null) { r.strokeStyle = "#f43f5e"; r.lineWidth = 2 * dpr; for (const l of pressers(pl, pf.c)) { r.beginPath(); r.moveTo(X(l.from[0]), Y(l.from[1])); r.lineTo(X(l.to[0]), Y(l.to[1])); r.stroke(); } }
         if (lenses.has("trails")) { const dt = doc.video.stride / doc.video.fps; for (const p of pl) { const path = trail(doc.pitch.frames, p.id, idx, 3, dt); r.strokeStyle = TEAM_COLOR[p.team] + "aa"; r.lineWidth = 1.5 * dpr; r.beginPath(); path.forEach(([x, y], n) => (n ? r.lineTo(X(x), Y(y)) : r.moveTo(X(x), Y(y)))); r.stroke(); } }
-        for (const p of pl) { r.fillStyle = TEAM_COLOR[p.team]; r.strokeStyle = p.id === sel ? "#fff" : "#000"; r.lineWidth = (p.id === sel ? 3 : 1) * dpr; r.beginPath(); r.arc(X(p.x), Y(p.y), (p.id === sel ? 6 : 4.5) * dpr, 0, Math.PI * 2); r.fill(); r.stroke(); }
+        for (const p of pl) { r.save(); r.shadowColor = TEAM_COLOR[p.team]; r.shadowBlur = (p.id === sel ? 14 : 7) * dpr; r.fillStyle = TEAM_COLOR[p.team]; r.beginPath(); r.arc(X(p.x), Y(p.y), (p.id === sel ? 6.5 : 4.8) * dpr, 0, Math.PI * 2); r.fill(); r.restore(); if (p.id === sel) { r.strokeStyle = LIME; r.lineWidth = 2.5 * dpr; r.beginPath(); r.arc(X(p.x), Y(p.y), 9 * dpr, 0, Math.PI * 2); r.stroke(); } }
         if (lenses.has("recoveries")) for (const e of doc.pitch.events) if (e.kind === "recovery") { r.fillStyle = "#10b981"; r.beginPath(); r.arc(X(e.x), Y(e.y), 3 * dpr, 0, Math.PI * 2); r.fill(); }
-        if (pf?.b) { r.fillStyle = "#fff"; r.strokeStyle = "#000"; r.lineWidth = dpr; r.beginPath(); r.arc(X(pf.b[0]), Y(pf.b[1]), 3.5 * dpr, 0, Math.PI * 2); r.fill(); r.stroke(); }
+        if (pf?.b) { r.save(); r.shadowColor = "#fff"; r.shadowBlur = 10 * dpr; r.fillStyle = "#fff"; r.beginPath(); r.arc(X(pf.b[0]), Y(pf.b[1]), 3.6 * dpr, 0, Math.PI * 2); r.fill(); r.restore(); }
       }
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [doc, lenses, sel, times, nameOf, loop]);
+  }, [doc, lenses, sel, times, nameOf, mapped, loop]);
 
   // ---- controls ----------------------------------------------------------------------------------------------
-  const seek = (s: number) => { const v = videoRef.current; if (v) { v.currentTime = Math.max(0, Math.min(v.duration || s, s)); setT(v.currentTime); } };
-  const toggleBtn = () => { const v = videoRef.current; if (!v) return; if (v.paused) void v.play(); else v.pause(); };
+  const seek = useCallback((s: number) => { const v = videoRef.current; if (v) { v.currentTime = Math.max(0, Math.min(v.duration || s, s)); setT(v.currentTime); } }, []);
+  const toggleBtn = useCallback(() => { const v = videoRef.current; if (!v) return; if (v.paused) void v.play(); else v.pause(); }, []);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) || calibrating) return;
@@ -170,30 +207,38 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
       if (e.code === "ArrowLeft") seek(v.currentTime - (e.shiftKey ? 0.2 : 5));
     };
     window.addEventListener("keydown", on); return () => window.removeEventListener("keydown", on);
-  }, [calibrating]);
+  }, [calibrating, seek, toggleBtn]);
 
   function pickOnVideo(e: React.MouseEvent) {
     if (!doc) return;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const k = doc.video.width / rect.width, x = (e.clientX - rect.left) * k, y = (e.clientY - rect.top) * k;
     const fr = doc.frames[Math.max(0, frameAt(times, videoRef.current?.currentTime ?? 0))];
-    const hit = fr?.tracks.find((r) => x >= r[2] && x <= r[4] && y >= r[3] && y <= r[5]);
+    const hit = fr?.tracks.find((r) => x >= r[2] - 8 && x <= r[4] + 8 && y >= r[3] - 8 && y <= r[5] + 8);
     if (hit) { setSel(hit[0]); setTab("players"); } else toggleBtn();
   }
+  const scrub = (e: React.PointerEvent) => {
+    const el = lane.current; if (!el) return;
+    const go = (cx: number) => { const r = el.getBoundingClientRect(); seek(Math.max(0, Math.min(1, (cx - r.left) / r.width)) * duration); };
+    go(e.clientX); const mv = (ev: PointerEvent) => go(ev.clientX); const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+  };
 
   const idx = doc ? Math.max(0, frameAt(times, t)) : 0;
   const pf = doc?.pitch?.frames[idx];
   const ownTeam = own ?? 0;
   const roster = useMemo(() => {
     if (!doc) return [];
-    return Object.entries(doc.tracks).filter(([, v]) => v.role !== "referee").map(([id]) => {
-      const n = Number(id); const st = doc.pitch?.stats[id];
-      return { id: n, team: doc.pitch?.teams[id] ?? doc.tracks[id].team, frames: doc.tracks[id].frames, st };
-    }).sort((a, b) => (b.st?.distance_m ?? b.frames / 1000) - (a.st?.distance_m ?? a.frames / 1000));
+    return Object.entries(doc.tracks).filter(([, v]) => v.role !== "referee").map(([id]) => ({ id: Number(id), team: doc.pitch?.teams[id] ?? doc.tracks[id].team, frames: doc.tracks[id].frames, st: doc.pitch?.stats[id] }))
+      .sort((a, b) => (b.st?.distance_m ?? b.frames / 1000) - (a.st?.distance_m ?? a.frames / 1000));
   }, [doc]);
+  const maxDist = Math.max(1, ...roster.map((r) => r.st?.distance_m ?? 0));
   const events = doc?.pitch?.events ?? [];
   const dir = doc && metres ? attackDirection(doc, ownTeam) : 1;
   const shape = doc && pf ? teamShape(pf.p.map(([id, x, y]) => ({ id, x, y, team: doc.pitch!.teams[String(id)] ?? -1 })).filter((p) => p.team >= 0), ownTeam, dir) : null;
+  const poss = doc?.pitch?.possession;
+  const pos0 = poss ? Math.round(poss[0] * 100) : 50;
+  const spaceNow = pf?.sp == null ? null : Math.round((ownTeam === 0 ? pf.sp : 1 - pf.sp) * 100);
 
   async function saveTag() {
     setFormError("");
@@ -204,119 +249,145 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     setTags((l) => [...l, { id: res.id ?? crypto.randomUUID(), startSec: form.a, endSec: form.b, label, note: form.note, trackId: sel }].sort((x, y) => x.startSec - y.startSec));
     setForm({ label: "", note: "", a: form.b, b: form.b + 5 });
   }
-
-  const tabBtn = (id: typeof tab, label: string) => <button type="button" onClick={() => setTab(id)} aria-pressed={tab === id} className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === id ? "border-[#14160f] font-semibold" : "border-transparent text-black/55 hover:text-black"}`}>{label}</button>;
-
+  const pct = (s: number) => `${(s / (duration || 1)) * 100}%`;
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="min-w-0 space-y-3">
-        <div ref={wrap} onClick={pickOnVideo} className="relative w-full cursor-pointer overflow-hidden rounded-lg bg-black" style={{ aspectRatio: doc ? `${doc.video.width} / ${doc.video.height}` : "16 / 9" }}>
-          <video ref={videoRef} src={`/api/analysis/${job.id}/video`} preload="auto" playsInline className="absolute inset-0 size-full"
-            onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)} onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)} />
-          <canvas ref={overlay} className="pointer-events-none absolute inset-0 size-full" />
-          {!doc && <p className="absolute inset-0 grid place-items-center text-sm text-white/80">{loadError || "Loading analysis…"}</p>}
-        </div>
-        <div className="flex items-center gap-3 rounded-lg border border-black/10 bg-white px-3 py-2">
-          <button type="button" onClick={toggleBtn} className={btnGhost} aria-label={playing ? "Pause" : "Play"}>{playing ? "Pause" : "Play"}</button>
-          <span className="w-24 text-sm tabular-nums text-black/70">{fmtClock(t)} / {fmtClock(duration)}</span>
-          <div className="relative h-8 flex-1 cursor-pointer" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); seek(((e.clientX - r.left) / r.width) * duration); }} role="slider" aria-label="Timeline" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(t)} tabIndex={0}>
-            <div className="absolute inset-x-0 top-3.5 h-1.5 rounded-full bg-black/10"><div className="h-full rounded-full bg-[#14160f]" style={{ width: `${duration ? (t / duration) * 100 : 0}%` }} /></div>
-            {tags.map((g) => <span key={g.id} title={g.label} className="absolute top-1.5 h-2 rounded-sm bg-sky-500" style={{ left: `${(g.startSec / (duration || 1)) * 100}%`, width: `${Math.max(0.6, ((g.endSec - g.startSec) / (duration || 1)) * 100)}%` }} />)}
-            {events.map((e, i) => <span key={i} title={`${e.kind === "recovery" ? "Recovery" : "Press"} ${fmtClock(e.t)}`} className={`absolute top-6 size-2 -translate-x-1/2 rounded-full ${e.kind === "recovery" ? "bg-emerald-500" : "bg-rose-500"}`} style={{ left: `${(e.t / (duration || 1)) * 100}%` }} />)}
+    <div className="-mx-1 rounded-[22px] bg-[#07090d] p-3 text-white shadow-2xl ring-1 ring-white/10 sm:p-4 lg:p-5" style={{ backgroundImage: "radial-gradient(1200px 500px at 20% -10%, rgba(201,245,59,.07), transparent 60%), radial-gradient(900px 500px at 100% 0%, rgba(56,189,248,.07), transparent 55%)" }}>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
+        <div className="min-w-0 space-y-3">
+          <div ref={wrap} onClick={pickOnVideo} className="group relative w-full cursor-pointer overflow-hidden rounded-2xl bg-black shadow-[0_20px_60px_-20px_rgba(0,0,0,.9)] ring-1 ring-white/10" style={{ aspectRatio: doc ? `${doc.video.width} / ${doc.video.height}` : "16 / 9" }}>
+            <video ref={videoRef} src={`/api/analysis/${job.id}/video`} preload="auto" playsInline className="absolute inset-0 size-full"
+              onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)} onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)} />
+            <canvas ref={overlay} className="pointer-events-none absolute inset-0 size-full" />
+            {!playing && doc && <span className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid size-20 place-items-center rounded-full bg-black/55 ring-1 ring-white/25 backdrop-blur-sm"><Play className="size-8 translate-x-0.5 fill-white text-white" /></span></span>}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/80 to-transparent px-4 pb-3 pt-10 text-white">
+              <span className={`${num} text-2xl font-semibold`}>{fmtClock(t)}<span className="text-white/45"> / {fmtClock(duration)}</span></span>
+              {sel !== null && <span className="rounded-full bg-[#c9f53b] px-3 py-1 text-xs font-bold text-black">Following {nameOf(sel)}</span>}
+            </div>
+            {!doc && <p className="absolute inset-0 grid place-items-center text-sm text-white/70">{loadError || "Loading analysis…"}</p>}
           </div>
-          <select aria-label="Playback speed" className="h-9 rounded-md border border-black/15 px-2 text-sm" defaultValue="1" onChange={(e) => { if (videoRef.current) videoRef.current.playbackRate = Number(e.target.value); }}>{[0.25, 0.5, 1, 2].map((s) => <option key={s} value={s}>{s}x</option>)}</select>
-        </div>
-        <p className="text-xs text-black/50">Space plays or pauses. Arrow keys jump 5 s, with Shift 0.2 s. Click a player on the video to follow them.</p>
-      </div>
 
-      <aside className="min-w-0 space-y-3">
-        <div className="overflow-hidden rounded-lg border border-black/10 bg-white">
-          {metres ? <canvas ref={radar} className="block w-full" aria-label="Pitch radar" /> : (
-            <div className="p-4 text-sm">
-              <p className="font-semibold">Mark the pitch to measure in metres</p>
-              <p className="mt-1 text-black/60">Click a few landmarks (corners, penalty box, centre circle) on one frame. This unlocks speed, distance, space, pressing, shape and the radar.</p>
-              <button type="button" className={`${btnLime} mt-3`} onClick={() => setCalibrating(true)} disabled={!doc}>Mark the pitch</button>
+          <div className={`${card} p-3`}>
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={toggleBtn} aria-label={playing ? "Pause" : "Play"} className="grid size-11 shrink-0 place-items-center rounded-full bg-[#c9f53b] text-black transition hover:bg-[#d8ff55] focus-visible:outline-2 focus-visible:outline-white">{playing ? <Pause className="size-5 fill-black" /> : <Play className="size-5 translate-x-px fill-black" />}</button>
+              <div ref={lane} onPointerDown={scrub} role="slider" aria-label="Timeline" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(t)} tabIndex={0} className="relative h-[68px] flex-1 cursor-pointer touch-none select-none">
+                {[["Clips", 4], ["Won", 26], ["Press", 48]].map(([n, top]) => (
+                  <div key={n as string} className="absolute inset-x-0 h-4 rounded bg-white/[.05]" style={{ top: top as number }}><span className="absolute -top-px left-1.5 text-[9px] font-semibold uppercase tracking-widest text-white/30">{n as string}</span></div>))}
+                {tags.map((g) => <span key={g.id} title={g.label} className="absolute top-1 h-4 rounded bg-sky-400/90" style={{ left: pct(g.startSec), width: `max(6px, ${pct(g.endSec - g.startSec)})` }} />)}
+                {events.filter((e) => e.kind === "recovery").map((e, i) => <span key={i} className="absolute top-[26px] h-4 w-1.5 -translate-x-1/2 rounded bg-emerald-400" style={{ left: pct(e.t) }} />)}
+                {events.filter((e) => e.kind === "press").map((e, i) => <span key={i} className="absolute top-[48px] h-4 w-1.5 -translate-x-1/2 rounded bg-rose-400" style={{ left: pct(e.t) }} />)}
+                <span className="absolute inset-y-0 w-px bg-white" style={{ left: pct(t) }}><span className="absolute -top-1 left-1/2 size-2.5 -translate-x-1/2 rounded-full bg-white" /></span>
+              </div>
+              <select aria-label="Playback speed" className="h-9 rounded-lg border !bg-[#10141b] !text-white !border-white/15 px-2 text-sm font-semibold text-white [color-scheme:dark]" defaultValue="1" onChange={(e) => { if (videoRef.current) videoRef.current.playbackRate = Number(e.target.value); }}>{[0.25, 0.5, 1, 2].map((s) => <option key={s} value={s} className="text-black">{s}x</option>)}</select>
+            </div>
+          </div>
+
+          <div className={`${card} p-3`}>
+            <div className="flex flex-wrap gap-2">{LENSES.map((l) => {
+              const off = l.metres && !metres, on = lenses.has(l.id); const Icon = l.icon;
+              return <button key={l.id} type="button" disabled={off} title={off ? "Mark the pitch first to unlock this" : l.hint} aria-pressed={on} onClick={() => toggle(l.id)}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition focus-visible:outline-2 focus-visible:outline-[#c9f53b] ${on ? "bg-[#c9f53b] text-black shadow-[0_0_20px_-4px_#c9f53b]" : "bg-white/[.07] text-white/80 ring-1 ring-white/10 hover:bg-white/15"} disabled:cursor-not-allowed disabled:opacity-40`}>
+                {off ? <Lock className="size-3.5" /> : <Icon className="size-4" />}{l.label}</button>;
+            })}</div>
+            <p className="mt-2.5 min-h-5 text-[13px] text-white/55">{LENSES.filter((l) => lenses.has(l.id)).map((l) => l.hint).join("  ·  ") || "Switch a lens on to draw it over the video."}</p>
+          </div>
+          <p className="px-1 text-xs text-white/35">Space plays or pauses. Arrow keys jump 5 s, with Shift 0.2 s. Click a player on the video to follow them.</p>
+        </div>
+
+        <aside className="min-w-0 space-y-3">
+          <div className={`${card} overflow-hidden`}>
+            <div className="flex items-center justify-between px-4 pt-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-white/50">Tactical view</p>
+              <div className="flex items-center gap-1" role="group" aria-label="Our side">{[0, 1].map((tm) => <button key={tm} type="button" aria-pressed={own === tm || (own === null && tm === 0)} onClick={async () => { setOwn(tm); await setOwnTeam(job.id, tm as 0 | 1); }} className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-white/60 ring-1 ring-white/10 aria-pressed:bg-white/12 aria-pressed:text-white aria-pressed:ring-white/30"><span className="size-2.5 rounded-full" style={{ background: TEAM_COLOR[tm] }} />{tm === 0 ? "Blue" : "Orange"}{(own === tm || (own === null && tm === 0)) && <span className="text-[10px] text-white/50">us</span>}</button>)}</div>
+            </div>
+            {metres ? (
+              <div className="p-3 pt-2"><canvas ref={radar} className="block w-full rounded-xl" aria-label="Pitch radar" />
+                <div className="mt-3 flex items-center gap-3"><span className={`${num} w-10 text-right text-lg font-bold`} style={{ color: TEAM_COLOR[0] }}>{pos0}</span>
+                  <div className="flex h-2 flex-1 overflow-hidden rounded-full bg-white/10"><span style={{ width: `${pos0}%`, background: TEAM_COLOR[0] }} /><span className="flex-1" style={{ background: TEAM_COLOR[1] }} /></div>
+                  <span className={`${num} w-10 text-lg font-bold`} style={{ color: TEAM_COLOR[1] }}>{100 - pos0}</span></div>
+                <p className="mt-1 text-center text-[10.5px] font-semibold uppercase tracking-[.14em] text-white/40">Possession %</p>
+              </div>
+            ) : (
+              <div className="p-4 pt-3 text-center">
+                <div className="mx-auto grid aspect-[12/7] w-full place-items-center rounded-xl border border-dashed border-white/20 bg-white/[.03]"><div><p className="font-semibold">Measure in metres</p><p className="mx-auto mt-1 max-w-[260px] text-[13px] text-white/55">Click a few pitch landmarks on one frame. This unlocks speed, distance, space, pressing, shape and the radar.</p></div></div>
+                <button type="button" className={`${lime} mt-3 w-full`} onClick={() => setCalibrating(true)} disabled={!doc}>Mark the pitch</button>
+              </div>
+            )}
+          </div>
+
+          {metres && pf && (
+            <div className="grid grid-cols-3 gap-2">
+              <Kpi label="Space now" value={spaceNow ?? "-"} unit={spaceNow === null ? undefined : "%"} col={TEAM_COLOR[ownTeam]} />
+              <Kpi label="Pressers" value={pf.pr} col={pf.pr >= 2 ? "#fb7185" : undefined} />
+              <Kpi label="Our line" value={shape ? Math.round(dir === 1 ? shape.line : 120 - shape.line) : "-"} unit={shape ? "m" : undefined} />
+              <Kpi label="Depth" value={shape ? Math.round(shape.depth) : "-"} unit={shape ? "m" : undefined} />
+              <Kpi label="Width" value={shape ? Math.round(shape.width) : "-"} unit={shape ? "m" : undefined} />
+              <Kpi label="Won back" value={events.filter((e) => e.kind === "recovery" && e.team === ownTeam).length} />
             </div>
           )}
-        </div>
-        {metres && pf && (
-          <div className="grid grid-cols-3 gap-2 text-center text-xs">
-            <div className="rounded-lg border border-black/10 bg-white p-2"><p className="text-black/55">Possession</p><p className="mt-0.5 text-sm font-bold tabular-nums">{Math.round((doc!.pitch!.possession[ownTeam]) * 100)}%</p></div>
-            <div className="rounded-lg border border-black/10 bg-white p-2"><p className="text-black/55">Space now</p><p className="mt-0.5 text-sm font-bold tabular-nums">{pf.sp === null ? "-" : `${Math.round((ownTeam === 0 ? pf.sp : 1 - pf.sp) * 100)}%`}</p></div>
-            <div className="rounded-lg border border-black/10 bg-white p-2"><p className="text-black/55">Pressers</p><p className="mt-0.5 text-sm font-bold tabular-nums">{pf.pr}</p></div>
-            {shape && <>
-              <div className="rounded-lg border border-black/10 bg-white p-2"><p className="text-black/55">Our line</p><p className="mt-0.5 text-sm font-bold tabular-nums">{Math.round(dir === 1 ? shape.line : 120 - shape.line)} m</p></div>
-              <div className="rounded-lg border border-black/10 bg-white p-2"><p className="text-black/55">Our depth</p><p className="mt-0.5 text-sm font-bold tabular-nums">{Math.round(shape.depth)} m</p></div>
-              <div className="rounded-lg border border-black/10 bg-white p-2"><p className="text-black/55">Our width</p><p className="mt-0.5 text-sm font-bold tabular-nums">{Math.round(shape.width)} m</p></div>
-            </>}
-          </div>
-        )}
 
-        <div className="rounded-lg border border-black/10 bg-white">
-          <div className="flex border-b border-black/10 px-2">{tabBtn("lenses", "Lenses")}{tabBtn("players", "Players")}{tabBtn("clips", `Clips (${tags.length})`)}</div>
-          <div className="p-3">
-            {tab === "lenses" && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap gap-1.5">{LENSES.map((l) => {
-                  const off = l.metres && !metres, on = lenses.has(l.id);
-                  return <button key={l.id} type="button" disabled={off} title={off ? "Needs the pitch marked first" : l.hint} aria-pressed={on} onClick={() => toggle(l.id)}
-                    className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ${on ? "bg-[#14160f] text-white ring-[#14160f]" : "bg-white text-black/75 ring-black/15 hover:ring-black/40"} disabled:opacity-40`}>{l.label}</button>;
-                })}</div>
-                <p className="text-xs text-black/55">{LENSES.filter((l) => lenses.has(l.id)).map((l) => l.hint).join(". ") || "Pick a lens."}</p>
-                <div className="flex items-center gap-2 text-sm"><span className="text-black/60">Our side</span>
-                  {[0, 1].map((tm) => <button key={tm} type="button" aria-pressed={own === tm} onClick={async () => { setOwn(tm); await setOwnTeam(job.id, tm as 0 | 1); }} className="flex items-center gap-1.5 rounded-md px-2 py-1 ring-1 ring-black/15 aria-pressed:ring-2 aria-pressed:ring-black"><span className="size-3 rounded-full" style={{ background: TEAM_COLOR[tm] }} />{tm === 0 ? "Blue" : "Orange"}</button>)}</div>
-                {metres && <div className="space-y-1"><p className="text-xs font-semibold text-black/60">Moments</p>
-                  <ul className="max-h-40 space-y-1 overflow-auto text-sm">{events.length === 0 && <li className="text-black/50">None found yet.</li>}{events.map((e, i) => (
-                    <li key={i}><button type="button" onClick={() => seek(Math.max(0, e.t - 2))} className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-black/5"><span className={`size-2 rounded-full ${e.kind === "recovery" ? "bg-emerald-500" : "bg-rose-500"}`} /><span className="tabular-nums text-black/55">{fmtClock(e.t)}</span><span>{e.kind === "recovery" ? "Ball won" : `Pressed by ${e.n}`}</span><span className="text-black/50">{nameOf(e.track)}</span></button></li>))}</ul></div>}
-                {metres && <button type="button" className={btnGhost} onClick={() => setCalibrating(true)}>Adjust pitch marks</button>}
-              </div>
-            )}
-            {tab === "players" && (
-              <div className="max-h-[420px] overflow-auto">
-                <table className="w-full text-sm"><thead className="text-left text-xs text-black/55"><tr><th className="py-1 font-medium">Who</th><th className="font-medium">Dist</th><th className="font-medium">Top</th><th className="font-medium">Sprints</th></tr></thead>
-                  <tbody>{roster.slice(0, 40).map((r) => (
-                    <tr key={r.id} onClick={() => setSel(r.id)} className={`cursor-pointer border-t border-black/5 ${sel === r.id ? "bg-[#c9f53b]/30" : "hover:bg-black/5"}`}>
-                      <td className="py-1.5"><span className="mr-1.5 inline-block size-2.5 rounded-full align-middle" style={{ background: r.team === null ? NEUTRAL : TEAM_COLOR[r.team] }} />{nameOf(r.id)}</td>
-                      <td className="tabular-nums">{r.st ? `${(r.st.distance_m / 1000).toFixed(2)} km` : "-"}</td><td className="tabular-nums">{r.st ? `${r.st.top_speed_kmh.toFixed(0)}` : "-"}</td><td className="tabular-nums">{r.st?.sprints ?? "-"}</td></tr>))}</tbody></table>
-                {sel !== null && (
-                  <label className="mt-3 block text-sm font-medium">Who is {nameOf(sel)}?
-                    <select className="mt-1 h-9 w-full rounded-md border border-black/15 bg-white px-2 text-sm" value={mapping[String(sel)] ?? ""} onChange={async (e) => {
-                      const v = e.target.value || null; const next = { ...mapping };
-                      for (const k of Object.keys(next)) if (next[k] === v) delete next[k];
-                      if (v) next[String(sel)] = v; else delete next[String(sel)];
-                      setMapping(next); await mapTrack(job.id, sel, v);
-                    }}><option value="">Not linked</option>{squad.map((p) => <option key={p.id} value={p.id}>{p.shirt ? `${p.shirt}. ` : ""}{p.name}</option>)}</select></label>)}
-                <p className="mt-2 text-xs text-black/50">Numbers belong to the figure the system followed. Link each to a squad player once and their stats carry your names. A figure that leaves the picture and returns can get a new number.</p>
-              </div>
-            )}
-            {tab === "clips" && (
-              <div className="space-y-3">
-                <div className="space-y-2 rounded-md bg-black/[.03] p-2.5">
-                  <div className="flex flex-wrap gap-1.5">{TAG_PRESETS.map((p) => <button key={p} type="button" onClick={() => setForm((f) => ({ ...f, label: p }))} aria-pressed={form.label === p} className="rounded-full px-2.5 py-1 text-xs ring-1 ring-black/15 aria-pressed:bg-[#14160f] aria-pressed:text-white">{p}</button>)}</div>
-                  <input className="h-9 w-full rounded-md border border-black/15 px-2 text-sm" placeholder="Label" value={form.label} maxLength={60} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
-                  <textarea className="w-full rounded-md border border-black/15 p-2 text-sm" rows={2} placeholder="Coaching note (optional)" value={form.note} maxLength={600} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <button type="button" className={btnGhost} onClick={() => setForm((f) => ({ ...f, a: Math.max(0, t - 5), b: t + 5 }))}>Last 5 s to next 5 s</button>
-                    <button type="button" className={btnGhost} onClick={() => setForm((f) => ({ ...f, a: t, b: Math.max(t, f.b) }))}>Start here</button>
-                    <button type="button" className={btnGhost} onClick={() => setForm((f) => ({ ...f, b: Math.max(f.a, t) }))}>End here</button>
-                    <span className="tabular-nums text-black/60">{fmtClock(form.a)} to {fmtClock(form.b)}{sel !== null ? `, about ${nameOf(sel)}` : ""}</span>
-                  </div>
-                  {formError && <p role="alert" className="text-sm text-red-700">{formError}</p>}
-                  <button type="button" className={btnLime} onClick={saveTag}>Save clip</button>
+          <div className={`${card} overflow-hidden`}>
+            <div className="flex border-b border-white/[.08]"><Tab id="moments" label="Moments" n={events.length} cur={tab} set={setTab} /><Tab id="players" label="Players" cur={tab} set={setTab} /><Tab id="clips" label="Clips" n={tags.length} cur={tab} set={setTab} /></div>
+            <div className="p-3">
+              {tab === "moments" && (
+                <div className="space-y-3">
+                  {!metres ? <p className="text-sm text-white/55">Ball recoveries and pressing spells appear here once the pitch is marked.</p> : (
+                    <ul className="max-h-[300px] space-y-1 overflow-auto">{events.length === 0 && <li className="text-sm text-white/50">No moments found in this video.</li>}{events.map((e, i) => (
+                      <li key={i}><button type="button" onClick={() => seek(Math.max(0, e.t - 2))} className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/10">
+                        <span className={`grid size-8 place-items-center rounded-lg ${e.kind === "recovery" ? "bg-emerald-400/15 text-emerald-300" : "bg-rose-400/15 text-rose-300"}`}>{e.kind === "recovery" ? <Repeat2 className="size-4" /> : <Zap className="size-4" />}</span>
+                        <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{e.kind === "recovery" ? "Ball won" : `Pressed by ${e.n}`}</span><span className="block truncate text-xs text-white/50">{nameOf(e.track)} · {e.team === ownTeam ? "us" : "them"}</span></span>
+                        <span className={`${num} text-lg text-white/60`}>{fmtClock(e.t)}</span></button></li>))}</ul>)}
+                  {metres && <button type="button" className={ghost} onClick={() => setCalibrating(true)}>Adjust pitch marks</button>}
                 </div>
-                <ul className="space-y-1.5">{tags.length === 0 && <li className="text-sm text-black/50">No clips yet. Tag a moment to build a teaching playlist.</li>}{tags.map((g) => (
-                  <li key={g.id} className="rounded-md border border-black/10 p-2 text-sm">
-                    <div className="flex items-center justify-between gap-2"><button type="button" className="font-semibold hover:underline" onClick={() => { setLoop({ a: g.startSec, b: g.endSec }); seek(g.startSec); void videoRef.current?.play(); }}>{g.label}</button>
-                      <span className="tabular-nums text-xs text-black/55">{fmtClock(g.startSec)} to {fmtClock(g.endSec)}</span></div>
-                    {g.note && <p className="mt-1 text-black/70">{g.note}</p>}
-                    {g.trackId !== null && <p className="mt-0.5 text-xs text-black/50">About {nameOf(g.trackId)}</p>}
-                    <button type="button" className="mt-1 text-xs text-red-700 hover:underline" onClick={async () => { setTags((l) => l.filter((x) => x.id !== g.id)); await deleteTag(job.id, g.id); }}>Delete</button></li>))}</ul>
-                {loop && <button type="button" className={btnGhost} onClick={() => setLoop(null)}>Stop looping the clip</button>}
-              </div>
-            )}
+              )}
+              {tab === "players" && (
+                <div className="space-y-3">
+                  <ul className="max-h-[360px] space-y-1 overflow-auto">{roster.slice(0, 40).map((r) => (
+                    <li key={r.id}><button type="button" onClick={() => setSel(r.id)} className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition ${sel === r.id ? "bg-[#c9f53b]/15 ring-1 ring-[#c9f53b]/60" : "hover:bg-white/10"}`}>
+                      <span className={`${num} grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold text-black`} style={{ background: r.team === null ? NEUTRAL : TEAM_COLOR[r.team] }}>{squad.find((s) => s.id === mapping[String(r.id)])?.shirt ?? r.id}</span>
+                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{nameOf(r.id)}</span>
+                        <span className="mt-1 block h-1 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full" style={{ width: `${r.st ? (r.st.distance_m / maxDist) * 100 : 0}%`, background: r.team === null ? NEUTRAL : TEAM_COLOR[r.team] }} /></span></span>
+                      <span className="text-right"><span className={`${num} block text-lg font-bold leading-none`}>{r.st ? (r.st.distance_m / 1000).toFixed(2) : "-"}<span className="ml-0.5 text-[11px] font-semibold text-white/45">km</span></span>
+                        <span className="text-[11px] text-white/45">top {r.st ? r.st.top_speed_kmh.toFixed(0) : "-"} · {r.st?.sprints ?? "-"} sprints</span></span></button></li>))}</ul>
+                  {sel !== null && (
+                    <label className="block text-[13px] font-semibold text-white/70">Who is {nameOf(sel)}?
+                      <select className="mt-1.5 h-10 w-full rounded-lg border !bg-[#10141b] !text-white !border-white/15 px-2 text-sm text-white [color-scheme:dark]" value={mapping[String(sel)] ?? ""} onChange={async (e) => {
+                        const v = e.target.value || null; const next = { ...mapping };
+                        for (const k of Object.keys(next)) if (next[k] === v) delete next[k];
+                        if (v) next[String(sel)] = v; else delete next[String(sel)];
+                        setMapping(next); await mapTrack(job.id, sel, v);
+                      }}><option value="">Not linked</option>{squad.map((p) => <option key={p.id} value={p.id}>{p.shirt ? `${p.shirt}. ` : ""}{p.name}</option>)}</select></label>)}
+                  <p className="text-xs text-white/40">Numbers belong to the figure the system followed. Link each to a squad player once and the stats carry your names. A figure that leaves the picture and returns can get a new number.</p>
+                </div>
+              )}
+              {tab === "clips" && (
+                <div className="space-y-3">
+                  <div className="space-y-2.5 rounded-xl bg-white/[.04] p-3 ring-1 ring-white/[.07]">
+                    <div className="flex flex-wrap gap-1.5">{TAG_PRESETS.map((p) => <button key={p} type="button" onClick={() => setForm((f) => ({ ...f, label: p }))} aria-pressed={form.label === p} className="rounded-full px-3 py-1 text-xs font-semibold text-white/75 ring-1 ring-white/15 transition hover:bg-white/10 aria-pressed:bg-[#c9f53b] aria-pressed:text-black aria-pressed:ring-[#c9f53b]">{p}</button>)}</div>
+                    <input className="h-10 w-full rounded-lg border !bg-[#10141b] !text-white !border-white/15 px-3 text-sm text-white placeholder:text-white/35" placeholder="Label" value={form.label} maxLength={60} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
+                    <textarea className="w-full rounded-lg border !bg-[#10141b] !text-white !border-white/15 p-3 text-sm text-white placeholder:text-white/35" rows={2} placeholder="Coaching note (optional)" value={form.note} maxLength={600} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button type="button" className={ghost} onClick={() => setForm((f) => ({ ...f, a: Math.max(0, t - 5), b: t + 5 }))}>±5 s</button>
+                      <button type="button" className={ghost} onClick={() => setForm((f) => ({ ...f, a: t, b: Math.max(t, f.b) }))}>Start here</button>
+                      <button type="button" className={ghost} onClick={() => setForm((f) => ({ ...f, b: Math.max(f.a, t) }))}>End here</button>
+                      <span className={`${num} text-base text-white/70`}>{fmtClock(form.a)} – {fmtClock(form.b)}{sel !== null ? ` · ${nameOf(sel)}` : ""}</span>
+                    </div>
+                    {formError && <p role="alert" className="text-sm text-rose-300">{formError}</p>}
+                    <button type="button" className={`${lime} w-full`} onClick={saveTag}>Save clip</button>
+                  </div>
+                  <ul className="space-y-2">{tags.length === 0 && <li className="text-sm text-white/50">No clips yet. Tag a moment to build a teaching playlist.</li>}{tags.map((g) => (
+                    <li key={g.id} className="rounded-xl bg-white/[.04] p-3 ring-1 ring-white/[.07]">
+                      <div className="flex items-center justify-between gap-2"><button type="button" className="flex items-center gap-2 text-left font-semibold hover:text-[#c9f53b]" onClick={() => { setLoop({ a: g.startSec, b: g.endSec }); seek(g.startSec); void videoRef.current?.play(); }}><span className="grid size-7 place-items-center rounded-full bg-sky-400/20 text-sky-300"><Play className="size-3.5 translate-x-px fill-current" /></span>{g.label}</button>
+                        <span className={`${num} text-base text-white/55`}>{fmtClock(g.startSec)} – {fmtClock(g.endSec)}</span></div>
+                      {g.note && <p className="mt-1.5 text-sm text-white/70">{g.note}</p>}
+                      {g.trackId !== null && <p className="mt-0.5 text-xs text-white/45">About {nameOf(g.trackId)}</p>}
+                      <button type="button" className="mt-1.5 text-xs font-semibold text-rose-300 hover:underline" onClick={async () => { setTags((l) => l.filter((x) => x.id !== g.id)); await deleteTag(job.id, g.id); }}>Delete</button></li>))}</ul>
+                  {loop && <button type="button" className={ghost} onClick={() => setLoop(null)}>Stop looping the clip</button>}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      </aside>
+        </aside>
+      </div>
       {calibrating && doc && <Calibrate jobId={job.id} getVideo={getVideo} fps={doc.video.fps} size={{ width: doc.video.width, height: doc.video.height }} initial={job.calibration?.keyframes ?? []} onClose={() => setCalibrating(false)} />}
     </div>
   );
