@@ -104,3 +104,9 @@ export function countEvents(events: readonly GameEvent[], team: number) {
   const c = (k: EventKind) => mine.filter((e) => e.kind === k).length;
   return { shots: c("shot"), goals: c("goal"), corners: c("corner"), throwIns: c("throw_in"), goalKicks: c("goal_kick"), freeKicks: c("free_kick"), penalties: c("penalty"), kickOffs: c("kick_off") };
 }
+
+/** The pass that put the shooter on the ball in the 8 s before a shot or goal, or null. */
+export function setUpPass<P extends { t: number; team: number; by: number; rcv: number }>(e: GameEvent, passes: readonly P[]): P | null {
+  if ((e.kind !== "shot" && e.kind !== "goal") || e.by == null) return null;
+  return passes.find((p) => p.rcv === e.by && p.team === e.team && e.t - p.t >= 0 && e.t - p.t <= 8 && p.by !== e.by) ?? null;
+}

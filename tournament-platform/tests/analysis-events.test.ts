@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countEvents, detectEvents } from "../src/lib/analysis-events.ts";
+import { countEvents, detectEvents, setUpPass } from "../src/lib/analysis-events.ts";
+
 
 // Team 0 attacks towards +x (its players average further left). Builds a match from ball samples and a player layout.
 type B = [number, number] | null;
@@ -74,5 +75,5 @@ test("the pass before a shot is found in the passes list", async () => {
   const r = readGame(doc as never);
   const shot = detectEvents(doc as never).find((e) => e.kind === "shot");
   assert.ok(r && shot && shot.by === 4);
-  assert.ok(r.passes.some((p) => p.by === 3 && p.rcv === 4 && shot.t - p.t >= 0 && shot.t - p.t <= 8));
+  assert.equal(setUpPass(shot, r.passes)?.by, 3);
 });

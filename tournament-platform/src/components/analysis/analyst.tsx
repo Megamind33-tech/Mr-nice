@@ -4,7 +4,7 @@ import { BarChart3, Flag, Lightbulb, Scissors, Tag, UserRound } from "lucide-rea
 import { fmtClock } from "@/lib/analysis";
 import { TEAM_COLOR, type AnalysisDoc } from "@/lib/analysis-lenses";
 import { approachOf, readGame, type Finding, type Insights, type TeamRead } from "@/lib/analysis-insights";
-import { countEvents, detectEvents, EVENT_LABEL } from "@/lib/analysis-events";
+import { countEvents, detectEvents, EVENT_LABEL, setUpPass } from "@/lib/analysis-events";
 import { drawPitch } from "./pitch-draw";
 
 const num = "font-[family-name:var(--font-display)] tabular-nums";
@@ -144,6 +144,7 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
   const kept = events.filter((e) => !dismissed.includes(e.id));
   const cm = countEvents(kept, own), co = countEvents(kept, 1 - own);
   if (!ins) return null;
+  const assists = (tm: number) => kept.filter((e) => e.kind === "goal" && e.team === tm && setUpPass(e, ins.passes)).length;
   const me = ins.teams[own], op = ins.teams[1 - own];
   const tabs: [Tab, string, typeof BarChart3][] = [["dashboard", "Dashboard", BarChart3], ["insights", "Read of the game", Lightbulb], ["moments", "Goals & set pieces", Flag], ["players", "Player reports", UserRound], ["board", "Tag board", Tag]];
   const pct = (a: TeamRead, v: number) => (a.passes ? (v / a.passes) * 100 : null);
@@ -156,7 +157,7 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
   const lostB = sel ? ins.turnovers.filter((o) => o.by === sel.id) : [], wonB = sel ? ins.turnovers.filter((o) => o.won === sel.id) : [];
   const shotsBy = sel ? kept.filter((e) => (e.kind === "shot" || e.kind === "goal") && e.by === sel.id) : [];
   // The pass that put the shooter on the ball in the 8 s before the shot. A pass before a goal is an assist, before any other shot a key pass.
-  const setUp = sel ? kept.filter((e) => (e.kind === "shot" || e.kind === "goal") && e.by != null && ins.passes.some((p) => p.by === sel.id && p.rcv === e.by && p.team === e.team && e.t - p.t >= 0 && e.t - p.t <= 8)) : [];
+  const setUp = sel ? kept.filter((e) => setUpPass(e, ins.passes)?.by === sel.id) : [];
   const clipFinding = (f: Finding) => onClip(f.title, f.evidence, f.detail);
 
   return (
@@ -174,6 +175,7 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, doc, own, period
             <div className="flex items-center justify-between"><span className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wider"><i className="size-2.5" style={{ background: TEAM_COLOR[own] }} />Us{me.formation && <b className="text-white/55"> · {me.formation}</b>}</span>
               <span className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wider">Them{op.formation && <b className="text-white/55"> · {op.formation}</b>}<i className="size-2.5" style={{ background: TEAM_COLOR[1 - own] }} /></span></div>
             <Bar name="Goals" a={cm.goals} b={co.goals} />
+            <Bar name="Assists" a={assists(own)} b={assists(1 - own)} />
             <Bar name="Shots (incl. goals)" a={cm.shots + cm.goals} b={co.shots + co.goals} />
             <Bar name="Corners" a={cm.corners} b={co.corners} />
             {([["Throw-ins", "throwIns"], ["Goal kicks", "goalKicks"], ["Free kicks", "freeKicks"], ["Penalties", "penalties"], ["Kick-offs", "kickOffs"]] as const).filter(([, k]) => cm[k] + co[k] > 0).map(([n, k]) => <Bar key={k} name={n} a={cm[k]} b={co[k]} better="none" />)}
