@@ -57,7 +57,7 @@ async function Profile({ params }: Props) {
   // Training is for the club's own people: the owner and club-wide staff see every player, a one-team coach only their team's players.
   const own = !!user && (await isPlayerAccount(p.id, user.id)); // the player's own account always sees their own training
   const inClub = own || (user && p.clubId ? await mayViewTraining(user.id, p.clubId, p.id) : false);
-  const measured = await getPlayerAnalysis(p.id, inClub);
+  const measured = await getPlayerAnalysis(p.id, own ? { all: true } : inClub && p.clubId ? { clubId: p.clubId } : "none");
   const myClub = p.freeAgent && user ? await clubForUser(user.id) : null;
   const sent = myClub ? await approachesFromClubTo(myClub.club.id, p.id) : [];
   const pin = shorts.findIndex((c) => c.id === x.pinnedClipId);

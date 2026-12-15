@@ -43,8 +43,8 @@ Severity: **S1** blocks the player getting value or breaks a promise, **S2** wro
 
 | ID | Sev | Problem | Evidence | What "fixed" means |
 |----|-----|---------|----------|--------------------|
-| B1 | S1 | **No player-studio page for analysis data.** The numbers built for the player are not reachable from `/player`. | `grep analysis` over `src/app/player`, `player-shell.tsx`, `player-studio.ts`: no matches | A "My game data" page in the studio: ratings per match, training kept apart, trend, evidence sentences |
-| B2 | S1 | **A hidden player, or an under-18 without guardian consent, can never see their own data.** `/players/[id]` returns 404 for them, and B1 means the studio has no page either. | `getPlayerById` → `getLeaderboard` filters; `players/[id]/page.tsx` calls `notFound()` | The studio page works for them, because it is their own data |
+| B1 | S1 | **FIXED (page built at `/player/data`, not yet seen rendered as a player). Was: No player-studio page for analysis data.** The numbers built for the player are not reachable from `/player`. | `grep analysis` over `src/app/player`, `player-shell.tsx`, `player-studio.ts`: no matches | A "My game data" page in the studio: ratings per match, training kept apart, trend, evidence sentences |
+| B2 | S1 | **FIXED by the same page, which does not depend on the public profile. Was: A hidden player, or an under-18 without guardian consent, can never see their own data.** `/players/[id]` returns 404 for them, and B1 means the studio has no page either. | `getPlayerById` → `getLeaderboard` filters; `players/[id]/page.tsx` calls `notFound()` | The studio page works for them, because it is their own data |
 | B3 | S1 | **Nothing tells the player when new analysis lands.** `notifyUser` has no analysis kind and `analysis-sync` never calls it. | `src/lib/notify.ts:10`; no `notify` in `analysis-sync.ts` | Player gets one notification per processed match: "Your numbers from <match> are in", linking to B1 |
 | B4 | S1 | **Clips made in the analysis never reach the player's "My clips".** Analysis tags are a separate table; they are not written to `clips` / `clip_players`. Players only get a token link if the coach presses Send. | `actions/analysis.ts` has no `S.clips` insert; `actions/clips.ts:29-30` is the only writer of `clip_players` | Key passes and tagged moments for a player appear in `/player/clips` and count toward their views |
 | B5 | S1 | **Transfer leaks training.** `getPlayerAnalysis` filters training only by `playerId`, and "club staff" is judged against the player's *current* club. After a transfer the new club's staff can read the old club's training sessions. | `analysis-data.ts` `getPlayerAnalysis`; `mayViewTraining` uses `players.clubId` now | Training rows are scoped to the club that owns the job. A new club sees only its own training; the player always sees their own |
@@ -92,7 +92,7 @@ Each question has the current answer and a box. A box is ticked only when the an
 
 ### E1. Connection: does everything lead somewhere?
 
-- [ ] Can a player reach their own data from the studio in two clicks? **No (B1).**
+- [x] Can a player reach their own data from the studio in two clicks? **Yes, "My game data" in the studio menu (page not yet seen rendered as a player).**
 - [ ] Does every number on a screen link to its evidence (the clip or the frame)? **No. The profile lists evidence as sentences, not clips.**
 - [ ] Does the match card link to each player, and the player to the match? **Yes for the profile and match card.**
 - [ ] Does a new analysis create a notification, a clip, and a profile update, in that order? **Only the profile update (B3, B4).**
@@ -112,7 +112,7 @@ Each question has the current answer and a box. A box is ticked only when the an
 ### E3. Privacy and consent
 
 - [ ] Public pages respect hidden and under-18 rules everywhere. **Yes for the profile and the match card (A4); to confirm for the report and playlist links (C6).**
-- [ ] Training cannot be read by anyone outside the right club. **No: transfer (B5).**
+- [x] Training cannot be read by anyone outside the right club. **Yes, tested (B5).**
 - [ ] The player controls what is public. **No switch exists. A player cannot hide their own analysis block.**
 - [ ] The player can export or delete their data. **Not found (C5).**
 - [ ] Consent withdrawal revokes already-sent links. **No (C6).**

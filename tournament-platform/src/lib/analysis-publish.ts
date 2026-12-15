@@ -37,11 +37,15 @@ export function buildPublication(input: {
   return { rows, us: side(own), them: side(1 - own) };
 }
 
+/** Who may read training rows: nobody, the player themself (all their own), or one club's staff (only that club's sessions). */
+export type TrainingAccess = "none" | { all: true } | { clubId: string };
+
 /**
  * Whether a stored row may be shown. A match row is public unless the result is disputed. A training row (no match)
- * is for the player's own club only, so it is shown only when the caller says it is the club.
+ * is private: the player sees all of their own, a club sees only the sessions it recorded itself, so a player who
+ * moves clubs does not carry the old club's training to the new one.
  */
-export function mayShow(row: { matchId: string | null; matchStatus: string | null }, forClub: boolean): boolean {
-  if (row.matchId === null) return forClub;
+export function mayShow(row: { matchId: string | null; matchStatus: string | null; jobClub?: string | null }, training: TrainingAccess): boolean {
+  if (row.matchId === null) return training !== "none" && ("all" in training || training.clubId === row.jobClub);
   return row.matchStatus !== "disputed";
 }

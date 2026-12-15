@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import { and, asc, desc, eq, lt, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { storage } from "@/lib/storage";
-import { mayShow } from "@/lib/analysis-publish";
+import { mayShow, type TrainingAccess } from "@/lib/analysis-publish";
 
 const J = schema.analysisJobs;
 
@@ -161,12 +161,12 @@ export async function getMatchAnalysis(matchId: string) {
  * are left out. Training is included only with `includePrivate`, which only the player's own club may pass: training
  * numbers are for the team and are never shown on a public page.
  */
-export async function getPlayerAnalysis(playerId: string, includePrivate = false) {
+export async function getPlayerAnalysis(playerId: string, training: TrainingAccess = "none") {
   const db = await getDb(), P = schema.analysisPlayerStats, M = schema.matches;
-  const rows = await db.select({ stat: P, playedOn: M.playedOn, opponent: M.opponentName, status: M.status })
-    .from(P).leftJoin(M, eq(M.id, P.matchId)).where(eq(P.playerId, playerId));
+  const rows = await db.select({ stat: P, playedOn: M.playedOn, opponent: M.opponentName, status: M.status, jobClub: schema.analysisJobs.clubId })
+    .from(P).innerJoin(schema.analysisJobs, eq(schema.analysisJobs.id, P.jobId)).leftJoin(M, eq(M.id, P.matchId)).where(eq(P.playerId, playerId));
   const lines = rows
-    .filter((r) => mayShow({ matchId: r.stat.matchId, matchStatus: r.status }, includePrivate))
+    .filter((r) => mayShow({ matchId: r.stat.matchId, matchStatus: r.status, jobClub: r.jobClub }, training))
     .map((r) => ({
       matchId: r.stat.matchId, training: !r.stat.matchId, playedOn: r.playedOn ?? r.stat.playedOn ?? "", opponent: r.opponent ?? r.stat.label ?? "Training",
       metrics: r.stat.metrics as import("@/lib/player-rating").Metrics, rating: r.stat.rating, parts: (r.stat.ratingParts as import("@/lib/player-rating").Part[] | null) ?? [], reason: r.stat.ratingReason,
@@ -205,8 +205,8 @@ export type SquadRatingRow = {
  */
 export async function getSquadRatings(clubId: string, teamIds: string[] | null): Promise<SquadRatingRow[]> {
   const db = await getDb(), P = schema.analysisPlayerStats, M = schema.matches, PL = schema.players;
-  const rows = await db.select({ stat: P, status: M.status, name: PL.name, position: PL.position, shirt: PL.shirtNumber })
-    .from(P).innerJoin(PL, eq(PL.id, P.playerId)).leftJoin(M, eq(M.id, P.matchId)).where(eq(PL.clubId, clubId));
+  const rows = await db.select({ stat: P, status: M.status, name: PL.name, position: PL.position, shirt: PL.shirtNumber, jobClub: schema.analysisJobs.clubId })
+    .from(P).innerJoin(PL, eq(PL.id, P.playerId)).innerJoin(schema.analysisJobs, eq(schema.analysisJobs.id, P.jobId)).leftJoin(M, eq(M.id, P.matchId)).where(eq(PL.clubId, clubId));
   let allowed: Set<string> | null = null;
   if (teamIds) {
     const regs = teamIds.length ? await db.select({ id: schema.playerRegistrations.playerId }).from(schema.playerRegistrations)
@@ -218,6 +218,7 @@ export async function getSquadRatings(clubId: string, teamIds: string[] | null):
   for (const r of rows) {
     if (allowed && !allowed.has(r.stat.playerId)) continue;
     if (r.stat.matchId && r.status === "disputed") continue;
+    if (!r.stat.matchId && r.jobClub !== clubId) continue; // training a player did at an earlier club is not this club's to see
     by.set(r.stat.playerId, [...(by.get(r.stat.playerId) ?? []), r]);
   }
   const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);

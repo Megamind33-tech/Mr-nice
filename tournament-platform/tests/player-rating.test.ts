@@ -89,9 +89,12 @@ test("only our linked players are sent, once each, with the team numbers from ou
   assert.equal(pub.us.possession, 60);
   assert.equal(buildPublication({ doc: pubDoc(), ownTeam: 1, halftimeSec: null, dismissed: [], mapping: { 3: "p2" }, squad })!.us.possession, 40);
 });
-test("training numbers are never shown publicly; disputed matches are hidden; the club sees its own training", () => {
-  assert.equal(mayShow({ matchId: null, matchStatus: null }, false), false);
-  assert.equal(mayShow({ matchId: null, matchStatus: null }, true), true);
-  assert.equal(mayShow({ matchId: "m", matchStatus: "unverified" }, false), true, "friendlies and exhibitions are shared");
-  assert.equal(mayShow({ matchId: "m", matchStatus: "disputed" }, false), false);
+test("training stays private: public sees none, the player sees all of theirs, a club only its own sessions", () => {
+  const t = { matchId: null, matchStatus: null, jobClub: "old" };
+  assert.equal(mayShow(t, "none"), false);
+  assert.equal(mayShow(t, { all: true }), true, "the player sees their own training from any club");
+  assert.equal(mayShow(t, { clubId: "old" }), true);
+  assert.equal(mayShow(t, { clubId: "new" }), false, "after a transfer the new club cannot read the old club's training");
+  assert.equal(mayShow({ matchId: "m", matchStatus: "unverified" }, "none"), true, "friendlies and exhibitions are shared");
+  assert.equal(mayShow({ matchId: "m", matchStatus: "disputed" }, { all: true }), false);
 });
