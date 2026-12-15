@@ -34,3 +34,9 @@ test("a player has one measured row per video, the rating stays in range, and it
   await pg.query(`delete from matches where id = $1`, [match]);
   assert.equal(Number((await one(`select count(*)::int c from analysis_player_stats`)).c), 0, "removing the match removes its numbers");
 });
+
+test("training numbers need a day instead of a match, and a row needs one or the other", async () => {
+  const job3 = (await one(`insert into analysis_jobs (club_id,title,video_key,video_mime,size_bytes) values ($1,'Drill','k3','video/mp4',10) returning id`, [club])).id;
+  await pg.query(`insert into analysis_player_stats (job_id,player_id,track_id,metrics,played_on,label) values ($1,$2,5,'{}','2026-05-02','Drill')`, [job3, player]);
+  await assert.rejects(pg.query(`insert into analysis_player_stats (job_id,player_id,track_id,metrics) values ($1,$2,6,'{}')`, [job3, club]), "neither a match nor a day");
+});

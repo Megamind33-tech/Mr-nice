@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ClipboardList, PenTool, Download, Share2, Flame, Gauge, Hexagon, LayoutGrid, Lock, Pause, Play, Repeat2, Route, Scan, Tag, Target, Users, Zap, type LucideIcon } from "lucide-react";
-import { addTag, deleteTag, mapTrack, publishAnalysis, saveDismissedEvents, saveDrawings, setOwnTeam, unpublishAnalysis, sharePlaylist, shareTag, unsharePlaylist, unshareTag } from "@/app/actions/analysis";
+import { addTag, deleteTag, mapTrack, saveDismissedEvents, saveDrawings, setOwnTeam, sharePlaylist, shareTag, unsharePlaylist, unshareTag } from "@/app/actions/analysis";
 import { TAG_PRESETS, frameAt, fmtClock } from "@/lib/analysis";
 import { NEUTRAL, TEAM_COLOR, attackDirection, controlGrid, pressers, speedColor, teamShape, trail, type AnalysisDoc } from "@/lib/analysis-lenses";
 import { Calibrate } from "./calibrate";
@@ -16,7 +16,7 @@ import { drawPitch } from "./pitch-draw";
 
 type Tag = { id: string; startSec: number; endSec: number; label: string; note: string; trackId: number | null; shareToken: string | null; playlistToken?: string | null };
 type Squad = { id: string; name: string; shirt: number | null };
-type Job = { id: string; title: string; ownTeam: number | null; halftimeSec: number | null; drawings: Draw[]; dismissedEvents: string[]; reportToken?: string | null; matchId?: string | null; published?: boolean; mapping: Record<string, string>; calibration: { keyframes: { frame: number; points: { v: number; x: number; y: number }[] }[] } | null; status: string };
+type Job = { id: string; title: string; ownTeam: number | null; halftimeSec: number | null; drawings: Draw[]; dismissedEvents: string[]; reportToken?: string | null; matchId?: string | null; mapping: Record<string, string>; calibration: { keyframes: { frame: number; points: { v: number; x: number; y: number }[] }[] } | null; status: string };
 
 const LENSES: { id: string; label: string; icon: LucideIcon; metres: boolean; hint: string }[] = [
   { id: "players", label: "Players", icon: Users, metres: false, hint: "A ring under every player, in team colours" },
@@ -422,15 +422,6 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     say(copied ? `Link copied. It plays ${ids.length} clip${ids.length === 1 ? "" : "s"} in a row.` : "Link made. Copy it from the Clips tab.");
   }, [job.id, tags]);
   const playlists = useMemo(() => { const m = new Map<string, number>(); for (const g of tags) if (g.playlistToken) m.set(g.playlistToken, (m.get(g.playlistToken) ?? 0) + 1); return [...m]; }, [tags]);
-  const [published, setPublished] = useState(!!job.published);
-  const [sending, setSending] = useState(false);
-  const sendToMatch = async () => {
-    setSending(true);
-    const r = await publishAnalysis(job.id);
-    setSending(false);
-    if (r.ok) { setPublished(true); say(`Sent to the match card and ${r.players} player profile${r.players === 1 ? "" : "s"} (${r.rated} rated)`); } else say(r.error ?? "Could not send");
-  };
-  const takeBack = async () => { const r = await unpublishAnalysis(job.id); if (r.ok) { setPublished(false); say("Taken off the match card and profiles"); } };
   const seekLoop = useCallback((a: number, b: number) => { setLoop({ a, b }); seek(a); void videoRef.current?.play(); }, [seek]);
   const clipsFrom = useCallback(async (label: string, at: number[], note: string) => {
     let n = 0; for (const t of at) if (await addClip(label, t - 3, t + 7, note)) n++;
@@ -536,7 +527,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
               </div>
               <button type="button" onClick={toggleDraw} aria-pressed={drawMode} className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] px-3 text-[13px] font-bold transition focus-visible:outline-2 focus-visible:outline-[#c9f53b] ${drawMode ? "bg-white text-black" : "bg-white/10 text-white hover:bg-white/20"}`}><PenTool className="size-4" />Draw</button>
               <button type="button" onClick={() => setReport(true)} disabled={!metres} title={metres ? "Halftime report" : "Set up the pitch first"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] bg-[#c9f53b] px-3 text-[13px] font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white"><ClipboardList className="size-4" />Halftime</button>
-              {job.matchId && <button type="button" onClick={published ? takeBack : sendToMatch} disabled={sending || !metres} title={published ? "Numbers are on the match card and player profiles. Click to take them off." : "Send measured numbers and data ratings to the match card and the linked players' profiles"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] bg-white/10 px-3 text-[13px] font-semibold text-white transition hover:bg-white/20 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#c9f53b]">{sending ? "Sending..." : published ? "On match card" : "Send to match card"}</button>}
+              <span className="hidden shrink-0 text-[12px] text-white/55 xl:inline" title={job.matchId ? "Numbers go to the match card and the linked players' profiles by themselves, and stay up to date as you change things here." : "Not tied to a match, so this is training. Its numbers stay inside your club and never appear on a public page."}>{!job.matchId ? "Training: club only" : own === null ? "Pick your team to share the numbers" : "Shared automatically"}</span>
               <button type="button" onClick={exportVideo} disabled={!doc || !!exp} title={loop ? "Export the looped clip with the overlays" : "Export the whole video with the overlays"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] bg-white/10 px-3 text-[13px] font-semibold text-white transition hover:bg-white/20 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#c9f53b]"><Download className="size-4" />{exp ? `${Math.round(exp.pct * 100)}%` : "Export"}</button>
               <select aria-label="Playback speed" className="h-9 rounded-[2px] border !bg-[#10141b] !text-white !border-white/15 px-2 text-sm font-semibold text-white [color-scheme:dark]" defaultValue="1" onChange={(e) => { if (videoRef.current) videoRef.current.playbackRate = Number(e.target.value); }}>{[0.25, 0.5, 1, 2].map((s) => <option key={s} value={s} className="text-black">{s}x</option>)}</select>
             </div>

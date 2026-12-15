@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import { and, asc, desc, eq, lt, inArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { storage } from "@/lib/storage";
+import { mayShow } from "@/lib/analysis-publish";
 
 const J = schema.analysisJobs;
 
@@ -155,17 +156,28 @@ export async function getMatchAnalysis(matchId: string) {
   return { summary: job.summary as MatchSummary, publishedAt: job.publishedAt, players };
 }
 
-/** A player's measured matches, newest last, with how the club's tracked players average for comparison. Disputed results are left out. */
-export async function getPlayerAnalysis(playerId: string) {
+/**
+ * A player's measured matches, oldest first, with how the club's tracked players average for comparison. Disputed results
+ * are left out. Training is included only with `includePrivate`, which only the player's own club may pass: training
+ * numbers are for the team and are never shown on a public page.
+ */
+export async function getPlayerAnalysis(playerId: string, includePrivate = false) {
   const db = await getDb(), P = schema.analysisPlayerStats, M = schema.matches;
-  const rows = await db.select({ stat: P, playedOn: M.playedOn, opponent: M.opponentName, clubId: M.clubId, opponentClubId: M.opponentClubId })
-    .from(P).innerJoin(M, eq(M.id, P.matchId)).where(and(eq(P.playerId, playerId), sql`${M.status} <> 'disputed'`)).orderBy(M.playedOn);
-  if (!rows.length) return null;
-  const lines = rows.map((r) => ({ matchId: r.stat.matchId, playedOn: r.playedOn, opponent: r.opponent, metrics: r.stat.metrics as import("@/lib/player-rating").Metrics, rating: r.stat.rating, parts: (r.stat.ratingParts as import("@/lib/player-rating").Part[] | null) ?? [], reason: r.stat.ratingReason }));
+  const rows = await db.select({ stat: P, playedOn: M.playedOn, opponent: M.opponentName, status: M.status })
+    .from(P).leftJoin(M, eq(M.id, P.matchId)).where(eq(P.playerId, playerId));
+  const lines = rows
+    .filter((r) => mayShow({ matchId: r.stat.matchId, matchStatus: r.status }, includePrivate))
+    .map((r) => ({
+      matchId: r.stat.matchId, training: !r.stat.matchId, playedOn: r.playedOn ?? r.stat.playedOn ?? "", opponent: r.opponent ?? r.stat.label ?? "Training",
+      metrics: r.stat.metrics as import("@/lib/player-rating").Metrics, rating: r.stat.rating, parts: (r.stat.ratingParts as import("@/lib/player-rating").Part[] | null) ?? [], reason: r.stat.ratingReason,
+    }))
+    .sort((a, b) => a.playedOn.localeCompare(b.playedOn));
+  if (!lines.length) return null;
   const [mate] = await db.select({ clubId: schema.players.clubId }).from(schema.players).where(eq(schema.players.id, playerId));
   let squadMPerMin: number | null = null;
   if (mate?.clubId) {
-    const all = await db.select({ m: P.metrics }).from(P).innerJoin(schema.players, eq(schema.players.id, P.playerId)).where(eq(schema.players.clubId, mate.clubId));
+    // The comparison is made from matches only, so a public sentence never leans on training numbers.
+    const all = await db.select({ m: P.metrics }).from(P).innerJoin(schema.players, eq(schema.players.id, P.playerId)).where(and(eq(schema.players.clubId, mate.clubId), sql`${P.matchId} is not null`));
     const vals = all.map((a) => a.m as import("@/lib/player-rating").Metrics).filter((m) => m.seconds >= 300).map((m) => m.distanceM / (m.seconds / 60));
     if (vals.length >= 5) squadMPerMin = vals.reduce((a, b) => a + b, 0) / vals.length;
   }

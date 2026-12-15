@@ -47,11 +47,12 @@ export function AnalysisUpload({ matches }: { matches: { id: string; label: stri
       </div>
       <div className="flex flex-col gap-3">
         <label className="text-[11px] font-bold uppercase tracking-[.14em] text-white/60">Name<input className={`${field} mt-1.5`} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Lions v Rovers, second half" maxLength={120} /></label>
-        <label className="text-[11px] font-bold uppercase tracking-[.14em] text-white/60">Match (optional)
+        <label className="text-[11px] font-bold uppercase tracking-[.14em] text-white/60">Which match is this? (leave empty for training)
           <select className={`${field} mt-1.5`} value={matchId} onChange={(e) => setMatchId(e.target.value)}>
-            <option value="">Not linked to a match</option>
+            <option value="">Training (stays inside your club)</option>
             {matches.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
+          <span className="mt-1.5 block text-[12px] font-normal normal-case tracking-normal text-white/50">Official matches, friendlies and exhibitions share their numbers with the match card and the players&apos; profiles by themselves. Training never does.</span>
         </label>
         <div className="mt-auto flex items-center gap-3">
           <button type="button" onClick={send} disabled={pct !== null} className="inline-flex h-11 items-center justify-center gap-2 rounded-[2px] bg-[#c9f53b] px-5 text-sm font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-60">{pct === null ? "Upload and analyse" : `Uploading ${pct}%`}</button>

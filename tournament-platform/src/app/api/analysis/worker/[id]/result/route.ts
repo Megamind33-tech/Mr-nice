@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
+import { after } from "next/server";
 import { workerAuthorised } from "@/lib/analysis-data";
+import { syncAnalysis } from "@/lib/analysis-sync";
 import { storage } from "@/lib/storage";
 
 const MAX_BYTES = 400 * 1024 * 1024;
@@ -40,6 +42,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/analysis/wo
     ? { trackingKey: key, status: job.calibration ? "project_queued" : "tracked", progress: 1, message: null, error: null, updatedAt: new Date() }
     : { analysisKey: key, status: "ready", progress: 1, message: null, error: null, updatedAt: new Date() };
   await db.update(J).set(patch).where(and(eq(J.id, id), eq(J.status, job.status)));
+  if (stage === "project") after(() => syncAnalysis(id)); // a re-measured video refreshes its numbers by itself
   if (old) await storage.remove(old).catch(() => {});
   return Response.json({ ok: true });
 }

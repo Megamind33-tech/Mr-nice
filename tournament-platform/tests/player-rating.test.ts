@@ -47,10 +47,10 @@ test("a player's profile compares matches and words the evidence", () => {
 });
 test("metrics are read from an analysis, skipping referees", () => {
   const doc = {
-    schema: 1, video: { fps: 25, width: 1, height: 1, frames: 1, stride: 25 },
+    schema: 1, video: { fps: 1, width: 1, height: 1, frames: 5, stride: 1 },
     tracks: { 1: { role: "player", team: 0, frames: 1 }, 2: { role: "referee", team: null, frames: 1 }, 3: { role: "goalkeeper", team: 1, frames: 1 } },
-    frames: [{ f: 0, t: 0, tracks: [], ball: null }],
-    pitch: { length: 120, width: 70, grid: [24, 14], teams: { 1: 0, 3: 1 }, frames: [{ p: [], b: null, c: null, pr: 0, sp: null }], events: [], possession: [0.5, 0.5], keyframes: 1,
+    frames: [0, 1, 2, 3, 4].map((i) => ({ f: i, t: i, tracks: [], ball: null })),
+    pitch: { length: 120, width: 70, grid: [24, 14], teams: { 1: 0, 3: 1 }, frames: [0, 1, 2, 3, 4].map((i) => ({ p: [], b: null, c: i < 3 ? 1 : 3, pr: 0, sp: null })), events: [], possession: [0.5, 0.5], keyframes: 1,
       stats: { 1: { distance_m: 3000, top_speed_kmh: 29.3, sprints: 5, seconds: 1800, avg: [50, 35], heat: [] }, 2: { distance_m: 100, top_speed_kmh: 10, sprints: 0, seconds: 100, avg: [0, 0], heat: [] }, 3: { distance_m: 800, top_speed_kmh: 15, sprints: 0, seconds: 1800, avg: [0, 0], heat: [] } },
       physical: { players: { 1: { bands_m: {}, high_intensity_m: 210.4, accelerations: 12, decelerations: 11, avg_power_wkg: 9.84 } }, teams: {} } },
   } as never;
@@ -61,4 +61,28 @@ test("metrics are read from an analysis, skipping referees", () => {
   assert.equal(p.metrics.topKmh, 29.3);
   assert.equal(p.metrics.highIntensityM, 210);
   assert.equal(out.find((o) => o.track === 3)!.goalkeeper, true);
+});
+
+import { buildPublication, mayShow } from "../src/lib/analysis-publish.ts";
+const pubDoc = () => ({
+  schema: 1, video: { fps: 1, width: 1, height: 1, frames: 5, stride: 1 },
+  tracks: { 1: { role: "player", team: 0, frames: 1 }, 2: { role: "player", team: 0, frames: 1 }, 3: { role: "player", team: 1, frames: 1 }, 4: { role: "goalkeeper", team: 0, frames: 1 } },
+  frames: [0, 1, 2, 3, 4].map((i) => ({ f: i, t: i, tracks: [], ball: null })),
+  pitch: { length: 120, width: 70, grid: [24, 14], teams: { 1: 0, 2: 0, 3: 1, 4: 0 }, frames: [0, 1, 2, 3, 4].map((i) => ({ p: [], b: null, c: i < 3 ? 1 : 3, pr: 0, sp: null })), events: [], possession: [0.6, 0.4], keyframes: 1,
+    stats: Object.fromEntries([1, 2, 3, 4].map((i) => [i, { distance_m: 4000 + i * 300, top_speed_kmh: 27 + i, sprints: i, seconds: 1800, avg: [50, 35], heat: [] }])) },
+}) as never;
+
+test("only our linked players are sent, once each, with the team numbers from our side", () => {
+  const squad = [{ id: "p1", position: "Midfielder" }, { id: "p2", position: "Defender" }, { id: "gk", position: "Goalkeeper" }];
+  const pub = buildPublication({ doc: pubDoc(), ownTeam: 0, halftimeSec: null, dismissed: [], mapping: { 1: "p1", 2: "p1", 3: "p2", 4: "gk" }, squad })!;
+  assert.deepEqual(pub.rows.map((r) => r.playerId).sort(), ["gk", "p1"], "figure 3 is the opponent, figure 2 repeats p1");
+  assert.equal(pub.rows.find((r) => r.playerId === "gk")!.rating, null, "goalkeepers are not rated from running");
+  assert.equal(pub.us.possession, 60);
+  assert.equal(buildPublication({ doc: pubDoc(), ownTeam: 1, halftimeSec: null, dismissed: [], mapping: { 3: "p2" }, squad })!.us.possession, 40);
+});
+test("training numbers are never shown publicly; disputed matches are hidden; the club sees its own training", () => {
+  assert.equal(mayShow({ matchId: null, matchStatus: null }, false), false);
+  assert.equal(mayShow({ matchId: null, matchStatus: null }, true), true);
+  assert.equal(mayShow({ matchId: "m", matchStatus: "unverified" }, false), true, "friendlies and exhibitions are shared");
+  assert.equal(mayShow({ matchId: "m", matchStatus: "disputed" }, false), false);
 });

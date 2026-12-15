@@ -2823,7 +2823,11 @@ export const analysisJobs = pgTable("analysis_jobs", {
 export const analysisPlayerStats = pgTable("analysis_player_stats", {
   id: uuid("id").primaryKey().defaultRandom(),
   jobId: uuid("job_id").notNull().references(() => analysisJobs.id, { onDelete: "cascade" }),
-  matchId: uuid("match_id").notNull().references(() => matches.id, { onDelete: "cascade" }),
+  /** Null for training: those numbers stay inside the club and never reach a public page. */
+  matchId: uuid("match_id").references(() => matches.id, { onDelete: "cascade" }),
+  /** The day a training video was recorded. Set only when there is no match. */
+  playedOn: date("played_on"),
+  label: text("label"),
   playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
   trackId: integer("track_id").notNull(),
   /** See Metrics in lib/player-rating.ts. */
@@ -2839,6 +2843,7 @@ export const analysisPlayerStats = pgTable("analysis_player_stats", {
   index("analysis_player_stats_player_idx").on(t.playerId),
   index("analysis_player_stats_match_idx").on(t.matchId),
   check("analysis_player_stats_rating_chk", sql`${t.rating} is null or ${t.rating} between 10 and 100`),
+  check("analysis_player_stats_where_chk", sql`${t.matchId} is not null or ${t.playedOn} is not null`),
 ]);
 
 export const analysisTags = pgTable("analysis_tags", {

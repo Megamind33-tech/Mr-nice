@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { playerProfile, type Metrics, type Part } from "@/lib/player-rating";
 
-type Line = { matchId: string; playedOn: string; opponent: string; metrics: Metrics; rating: number | null; parts: Part[]; reason: string | null };
+type Line = { matchId: string | null; training: boolean; playedOn: string; opponent: string; metrics: Metrics; rating: number | null; parts: Part[]; reason: string | null };
 const rate = (r: number | null) => (r === null ? "–" : (r / 10).toFixed(1));
 const arrow = (n: number | null) => (n === null ? null : n > 0 ? `+${n}%` : `${n}%`);
 
 /** A player's measured profile across matches: averages, how they are changing, each match's numbers and the evidence in plain words. */
-export function PlayerDataProfile({ lines, squadMPerMin, firstName }: { lines: Line[]; squadMPerMin: number | null; firstName: string }) {
-  const profile = playerProfile(lines.map((l) => ({ matchId: l.matchId, playedOn: l.playedOn, opponent: l.opponent, metrics: l.metrics, rating: l.rating })), squadMPerMin);
+export function PlayerDataProfile({ lines, squadMPerMin, firstName, clubView = false }: { lines: Line[]; squadMPerMin: number | null; firstName: string; clubView?: boolean }) {
+  const profile = playerProfile(lines.map((l) => ({ matchId: l.matchId ?? `training-${l.playedOn}`, playedOn: l.playedOn, opponent: l.opponent, metrics: l.metrics, rating: l.rating })), squadMPerMin);
   if (!profile) return null;
   const tiles: [string, string, string | null][] = [
     ["Average rating", rate(profile.avg.rating), arrow(profile.trend.rating)], ["Distance a match", `${profile.avg.distanceKm} km`, null], ["Work rate", `${profile.avg.mPerMin} m/min`, arrow(profile.trend.mPerMin)],
@@ -16,7 +16,8 @@ export function PlayerDataProfile({ lines, squadMPerMin, firstName }: { lines: L
   return (
     <section aria-label="Measured profile" className="mx-auto max-w-6xl px-5 pt-12">
       <h2 className="mk-h text-4xl">{firstName}&apos;s measured profile</h2>
-      <p className="mt-1 text-sm text-black/60">From {profile.matches} match{profile.matches === 1 ? "" : "es"} on video ({profile.minutes} minutes seen). Measured by tracking, so treat it as strong evidence rather than a verdict.</p>
+      <p className="mt-1 text-sm text-black/60">From {profile.matches} {clubView ? "session" : "match"}{profile.matches === 1 ? "" : clubView ? "s" : "es"} on video ({profile.minutes} minutes seen). Measured by tracking, so treat it as strong evidence rather than a verdict.</p>
+      {clubView && lines.some((l) => l.training) && <p className="mt-2 border-l-4 border-black bg-black/5 px-3 py-2 text-sm">Training sessions are included here because you are viewing as the club. They never appear on the public profile.</p>}
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {tiles.map(([k, v, t]) => (
           <div key={k} className="border border-black/10 bg-[#f4f5ef] p-3"><p className="text-[11px] font-semibold uppercase tracking-wider text-black/55">{k}</p><p className="mk-h text-3xl tabular-nums">{v}</p>{t && <p className={`text-xs font-semibold ${t.startsWith("-") ? "text-red-700" : "text-emerald-800"}`}>{t} lately</p>}</div>
@@ -26,7 +27,7 @@ export function PlayerDataProfile({ lines, squadMPerMin, firstName }: { lines: L
       <div className="mt-5 overflow-x-auto"><table className="w-full min-w-[34rem] border border-black/10 text-left text-sm">
         <thead className="bg-[#f4f5ef] text-xs uppercase tracking-wider text-black/55"><tr><th className="p-2">Match</th><th className="p-2 text-right">Rating</th><th className="p-2 text-right">Distance</th><th className="p-2 text-right">Avg speed</th><th className="p-2 text-right">Top speed</th><th className="p-2 text-right">Sprints</th></tr></thead>
         <tbody>{[...lines].reverse().map((l) => (
-          <tr key={l.matchId} className="border-t border-black/10"><td className="p-2"><Link href={`/matches/${l.matchId}`} className="underline">{l.playedOn} v {l.opponent}</Link></td>
+          <tr key={l.matchId ?? `t-${l.playedOn}-${l.opponent}`} className="border-t border-black/10"><td className="p-2">{l.matchId ? <Link href={`/matches/${l.matchId}`} className="underline">{l.playedOn} v {l.opponent}</Link> : <span>{l.playedOn} · {l.opponent} <b className="ml-1 text-xs uppercase tracking-wider text-black/55">Training, club only</b></span>}</td>
             <td className="p-2 text-right font-bold tabular-nums">{rate(l.rating)}</td><td className="p-2 text-right tabular-nums">{(l.metrics.distanceM / 1000).toFixed(2)} km</td><td className="p-2 text-right tabular-nums">{l.metrics.avgKmh} km/h</td><td className="p-2 text-right tabular-nums">{l.metrics.topKmh} km/h</td><td className="p-2 text-right tabular-nums">{l.metrics.sprints}</td></tr>))}</tbody></table></div>
     </section>
   );

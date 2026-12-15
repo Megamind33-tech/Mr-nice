@@ -1,0 +1,47 @@
+/**
+ * Turns one finished analysis into what the match card and the player profiles show: each linked player's numbers
+ * and data rating, and the team numbers. Pure, so it is tested here; the database part is in analysis-sync.ts.
+ */
+import { buildReport } from "./analysis-report.ts";
+import { readGame } from "./analysis-insights.ts";
+import { extractMetrics, rateMatch, type Metrics, type Part } from "./player-rating.ts";
+import type { AnalysisDoc } from "./analysis-lenses.ts";
+
+export type TeamNumbers = { possession: number | null; goals: number; shots: number; keyPasses: number; won: number; passes: number; distanceKm: number; sprints: number };
+export type PlayerRow = { playerId: string; trackId: number; metrics: Metrics; rating: number | null; parts: Part[]; reason: string | null; basis: "team" | "benchmark" | null };
+export type Publication = { rows: PlayerRow[]; us: TeamNumbers; them: TeamNumbers };
+
+export function buildPublication(input: {
+  doc: AnalysisDoc; ownTeam: 0 | 1; halftimeSec: number | null; dismissed: readonly string[];
+  mapping: Record<string, string>; squad: { id: string; position: string }[];
+}): Publication | null {
+  const { doc, ownTeam: own, dismissed, mapping, squad } = input;
+  if (!doc.pitch) return null;
+  const ours = extractMetrics(doc, dismissed).filter((e) => e.team === own);
+  const outfield = ours.filter((e) => !e.goalkeeper).map((e) => e.metrics);
+  const hasBall = doc.pitch.possession[0] + doc.pitch.possession[1] > 0 && ours.some((e) => e.metrics.passes > 0);
+  const rows: PlayerRow[] = [], seen = new Set<string>();
+  for (const e of ours) {
+    const p = squad.find((s) => s.id === mapping[String(e.track)]);
+    if (!p || seen.has(p.id)) continue; // one row per player: the first linked figure wins
+    seen.add(p.id);
+    const r = rateMatch(e.metrics, outfield.filter((m) => m !== e.metrics), e.goalkeeper ? "Goalkeeper" : p.position, hasBall);
+    rows.push({ playerId: p.id, trackId: e.track, metrics: e.metrics, rating: r.rating, parts: r.parts, reason: r.reason, basis: r.basis });
+  }
+  const report = buildReport(doc, input.halftimeSec, dismissed);
+  const w = report?.whole ?? report?.first, g = readGame(doc, 0, Infinity, dismissed);
+  const side = (tm: number): TeamNumbers => ({
+    possession: w?.possession ? Math.round(w.possession[tm] * 100) : null, goals: w?.goals[tm] ?? 0, shots: w?.shots[tm] ?? 0, keyPasses: w?.keyPasses[tm] ?? 0,
+    won: w?.won[tm] ?? 0, passes: g?.teams[tm].passes ?? 0, distanceKm: g ? Math.round(g.teams[tm].distanceKm * 10) / 10 : 0, sprints: g?.teams[tm].sprints ?? 0,
+  });
+  return { rows, us: side(own), them: side(1 - own) };
+}
+
+/**
+ * Whether a stored row may be shown. A match row is public unless the result is disputed. A training row (no match)
+ * is for the player's own club only, so it is shown only when the caller says it is the club.
+ */
+export function mayShow(row: { matchId: string | null; matchStatus: string | null }, forClub: boolean): boolean {
+  if (row.matchId === null) return forClub;
+  return row.matchStatus !== "disputed";
+}
