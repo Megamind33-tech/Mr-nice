@@ -1,6 +1,7 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ClipboardList, Download, Share2, Flame, Gauge, Hexagon, LayoutGrid, Lock, Pause, Play, Repeat2, Route, Scan, Tag, Target, Users, Zap, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ClipboardList, Download, Share2, Flame, Gauge, Hexagon, LayoutGrid, Lock, Pause, Play, Repeat2, Route, Scan, Tag, Target, Users, Zap, type LucideIcon } from "lucide-react";
 import { addTag, deleteTag, mapTrack, setOwnTeam, shareTag, unshareTag } from "@/app/actions/analysis";
 import { TAG_PRESETS, frameAt, fmtClock } from "@/lib/analysis";
 import { NEUTRAL, TEAM_COLOR, attackDirection, controlGrid, pressers, speedColor, teamShape, trail, type AnalysisDoc } from "@/lib/analysis-lenses";
@@ -34,22 +35,22 @@ const SCENES: { id: string; q: string; sub: string; lenses: string[]; metres: bo
 ];
 const LIME = "#c9f53b";
 const num = "font-[family-name:var(--font-display)] tabular-nums";
-const card = "rounded-2xl border border-white/[.08] bg-white/[.04]";
-const ghost = "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[.06] px-3.5 text-sm font-semibold text-white/90 transition hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#c9f53b]";
-const lime = "inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#c9f53b] px-4 text-sm font-bold text-black transition hover:bg-[#d8ff55] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50";
+const card = "border border-white/[.08] bg-[#0a0e14] shadow-[inset_0_2px_0_rgba(201,245,59,.5)] [clip-path:polygon(0_0,calc(100%-18px)_0,100%_18px,100%_100%,0_100%)]";
+const ghost = "inline-flex h-9 items-center justify-center gap-1.5 rounded-[2px] border border-white/15 bg-white/[.06] px-3.5 text-sm font-semibold text-white/90 transition hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#c9f53b]";
+const lime = "inline-flex h-10 items-center justify-center gap-1.5 rounded-[2px] bg-[#c9f53b] px-4 text-sm font-bold text-black transition hover:bg-[#d8ff55] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50";
 
 function Tab({ id, label, n, cur, set }: { id: string; label: string; n?: number; cur: string; set: (id: never) => void }) {
   return (
     <button type="button" onClick={() => set(id as never)} aria-pressed={cur === id} className={`relative flex-1 px-3 py-3 text-[13px] font-semibold uppercase tracking-wider transition ${cur === id ? "text-white" : "text-white/45 hover:text-white/80"}`}>
-      {label}{n !== undefined && <span className="ml-1.5 rounded-full bg-white/10 px-1.5 text-[11px] text-white/70">{n}</span>}
+      {label}{n !== undefined && <span className="ml-1.5 rounded-[2px] bg-white/10 px-1.5 text-[11px] text-white/70">{n}</span>}
       {cur === id && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#c9f53b]" />}
     </button>
   );
 }
 function Kpi({ label, value, unit, col }: { label: string; value: React.ReactNode; unit?: string; col?: string }) {
   return (
-    <div className={`${card} px-3 py-2.5`}><p className="text-[10.5px] font-semibold uppercase tracking-[.12em] text-white/45">{label}</p>
-      <p className={`${num} mt-0.5 text-[34px] font-bold leading-none`} style={col ? { color: col } : undefined}>{value}{unit && <span className="ml-1 text-sm font-semibold text-white/50">{unit}</span>}</p></div>
+    <div className={`${card} px-3 py-2.5`}><p className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[.16em] text-white/50"><span className="h-2.5 w-[3px] bg-[#c9f53b]" />{label}</p>
+      <p className={`${num} mt-1 text-[46px] font-bold leading-none`} style={col ? { color: col } : undefined}>{value}{unit && <span className="ml-1 text-sm font-semibold text-white/50">{unit}</span>}</p></div>
   );
 }
 
@@ -231,7 +232,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [doc, lenses, sel, times, nameOf, mapped, loop]);
+  }, [doc, lenses, sel, times, nameOf, mapped, loop, job.title]);
 
   // ---- controls ----------------------------------------------------------------------------------------------
   const seek = useCallback((s: number) => { const v = videoRef.current; if (v) { v.currentTime = Math.max(0, Math.min(v.duration || s, s)); setT(v.currentTime); } }, []);
@@ -334,22 +335,33 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
   }
   const pct = (s: number) => `${(s / (duration || 1)) * 100}%`;
   return (
-    <div className="-mx-1 rounded-[22px] bg-[#07090d] p-3 text-white shadow-2xl ring-1 ring-white/10 sm:p-4 lg:p-5" style={{ backgroundImage: "radial-gradient(1200px 500px at 20% -10%, rgba(201,245,59,.07), transparent 60%), radial-gradient(900px 500px at 100% 0%, rgba(56,189,248,.07), transparent 55%)" }}>
+    <div className="fixed inset-0 z-40 overflow-auto bg-[#04060a] text-white" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px), radial-gradient(1400px 600px at 15% -15%, rgba(201,245,59,.10), transparent 60%)", backgroundSize: "48px 48px, 48px 48px, auto" }}>
+      <header className="sticky top-0 z-30 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-white/10 bg-[#04060a]/90 px-4 py-3 backdrop-blur lg:px-6">
+        <Link href="/dashboard/analysis" className="inline-flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-[.16em] text-white/55 hover:text-white"><ArrowLeft className="size-4" />Exit</Link>
+        <span className="h-6 w-px bg-white/15" />
+        <span className="inline-block -skew-x-12 bg-[#c9f53b] px-3 py-1 font-[family-name:var(--font-display)] text-sm font-extrabold uppercase tracking-[.14em] text-black">Match analysis</span>
+        <h1 className="min-w-0 flex-1 truncate font-[family-name:var(--font-display)] text-[28px] font-bold uppercase leading-none tracking-wide sm:text-[34px]">{job.title}</h1>
+        <div className="flex items-center gap-4 text-[11px] font-bold uppercase tracking-[.16em]">
+          <span className="flex items-center gap-1.5 text-white/60"><span className={`size-2 rounded-full ${metres ? "bg-[#c9f53b] shadow-[0_0_10px_#c9f53b]" : "bg-amber-400"}`} />{metres ? "Pitch locked" : "Pitch not set"}</span>
+          {doc && <span className="hidden text-white/40 sm:inline">{doc.frames.length} frames · {Object.keys(doc.tracks).length} figures</span>}
+        </div>
+      </header>
+    <div className="mx-auto w-full max-w-[1760px] p-3 sm:p-4 lg:p-6">
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
         <div className="min-w-0 space-y-3">
           {doc && !metres && (
-            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#c9f53b]/30 bg-[#c9f53b]/[.08] p-3.5">
+            <div className="flex flex-wrap items-center gap-3 rounded-none border border-[#c9f53b]/30 bg-[#c9f53b]/[.08] p-3.5">
               <div className="min-w-0 flex-1"><p className="text-[15px] font-bold text-[#c9f53b]">One quick step to unlock speed, space and pressing</p>
                 <p className="text-[13px] text-white/70">Show the system where the pitch is by tapping a few known spots on the video. It takes about two minutes and you only do it once.</p></div>
               <button type="button" className={lime} onClick={() => setCalibrating(true)}>Show the pitch</button>
             </div>
           )}
-          <div ref={wrap} onClick={pickOnVideo} className="group relative w-full cursor-pointer overflow-hidden rounded-2xl bg-black shadow-[0_20px_60px_-20px_rgba(0,0,0,.9)] ring-1 ring-white/10" style={{ aspectRatio: doc ? `${doc.video.width} / ${doc.video.height}` : "16 / 9" }}>
+          <div ref={wrap} onClick={pickOnVideo} className="group relative w-full cursor-pointer overflow-hidden rounded-none bg-black shadow-[0_20px_60px_-20px_rgba(0,0,0,.9)] ring-1 ring-white/10" style={{ aspectRatio: doc ? `${doc.video.width} / ${doc.video.height}` : "16 / 9" }}>
             <video ref={videoRef} src={`/api/analysis/${job.id}/video`} preload="auto" playsInline className="absolute inset-0 size-full"
               onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)} onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)} />
             <canvas ref={overlay} className="pointer-events-none absolute inset-0 size-full" />
             {!playing && doc && <span className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid size-20 place-items-center rounded-full bg-black/55 ring-1 ring-white/25 backdrop-blur-sm"><Play className="size-8 translate-x-0.5 fill-white text-white" /></span></span>}
-            {sel !== null && <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-[#c9f53b] px-3 py-1 text-xs font-bold text-black">Following {nameOf(sel)}</span>}
+            {sel !== null && <span className="pointer-events-none absolute right-3 top-3 rounded-[2px] bg-[#c9f53b] px-3 py-1 text-xs font-bold text-black">Following {nameOf(sel)}</span>}
             {!doc && <p className="absolute inset-0 grid place-items-center text-sm text-white/70">{loadError || "Loading analysis…"}</p>}
           </div>
 
@@ -364,9 +376,9 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
                 {events.filter((e) => e.kind === "press").map((e, i) => <span key={i} className="absolute top-[48px] h-4 w-1.5 -translate-x-1/2 rounded bg-rose-400" style={{ left: pct(e.t) }} />)}
                 <span className="absolute inset-y-0 w-px bg-white" style={{ left: pct(t) }}><span className="absolute -top-1 left-1/2 size-2.5 -translate-x-1/2 rounded-full bg-white" /></span>
               </div>
-              <button type="button" onClick={() => setReport(true)} disabled={!metres} title={metres ? "Halftime report" : "Set up the pitch first"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#c9f53b] px-3 text-[13px] font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white"><ClipboardList className="size-4" />Halftime</button>
-              <button type="button" onClick={exportVideo} disabled={!doc || !!exp} title={loop ? "Export the looped clip with the overlays" : "Export the whole video with the overlays"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-white/10 px-3 text-[13px] font-semibold text-white transition hover:bg-white/20 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#c9f53b]"><Download className="size-4" />{exp ? `${Math.round(exp.pct * 100)}%` : "Export"}</button>
-              <select aria-label="Playback speed" className="h-9 rounded-lg border !bg-[#10141b] !text-white !border-white/15 px-2 text-sm font-semibold text-white [color-scheme:dark]" defaultValue="1" onChange={(e) => { if (videoRef.current) videoRef.current.playbackRate = Number(e.target.value); }}>{[0.25, 0.5, 1, 2].map((s) => <option key={s} value={s} className="text-black">{s}x</option>)}</select>
+              <button type="button" onClick={() => setReport(true)} disabled={!metres} title={metres ? "Halftime report" : "Set up the pitch first"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] bg-[#c9f53b] px-3 text-[13px] font-bold text-black transition hover:bg-[#d8ff55] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white"><ClipboardList className="size-4" />Halftime</button>
+              <button type="button" onClick={exportVideo} disabled={!doc || !!exp} title={loop ? "Export the looped clip with the overlays" : "Export the whole video with the overlays"} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[2px] bg-white/10 px-3 text-[13px] font-semibold text-white transition hover:bg-white/20 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#c9f53b]"><Download className="size-4" />{exp ? `${Math.round(exp.pct * 100)}%` : "Export"}</button>
+              <select aria-label="Playback speed" className="h-9 rounded-[2px] border !bg-[#10141b] !text-white !border-white/15 px-2 text-sm font-semibold text-white [color-scheme:dark]" defaultValue="1" onChange={(e) => { if (videoRef.current) videoRef.current.playbackRate = Number(e.target.value); }}>{[0.25, 0.5, 1, 2].map((s) => <option key={s} value={s} className="text-black">{s}x</option>)}</select>
             </div>
           </div>
 
@@ -375,7 +387,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{SCENES.map((sc) => {
               const off = sc.metres && !metres, on = sc.lenses.length === lenses.size && sc.lenses.every((x) => lenses.has(x));
               return <button key={sc.id} type="button" aria-pressed={on} onClick={() => (off ? setCalibrating(true) : setLenses(new Set(sc.lenses)))}
-                className={`rounded-xl p-3 text-left transition focus-visible:outline-2 focus-visible:outline-[#c9f53b] ${on ? "bg-[#c9f53b] text-black shadow-[0_0_24px_-6px_#c9f53b]" : "bg-white/[.06] text-white hover:bg-white/[.11]"}`}>
+                className={`rounded-none p-3 text-left transition focus-visible:outline-2 focus-visible:outline-[#c9f53b] ${on ? "bg-[#c9f53b] text-black shadow-[0_0_24px_-6px_#c9f53b]" : "bg-white/[.06] text-white hover:bg-white/[.11]"}`}>
                 <span className="flex items-center gap-1.5 text-[15px] font-bold">{off && <Lock className="size-3.5" />}{sc.q}</span>
                 <span className={`mt-0.5 block text-[12.5px] ${on ? "text-black/65" : "text-white/55"}`}>{off ? "Tap to set up the pitch first" : sc.sub}</span>
               </button>;
@@ -385,7 +397,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
               <div className="mt-2.5 flex flex-wrap gap-2">{LENSES.map((l) => {
                 const off = l.metres && !metres, on = lenses.has(l.id); const Icon = l.icon;
                 return <button key={l.id} type="button" disabled={off} title={off ? "Set up the pitch first to unlock this" : l.hint} aria-pressed={on} onClick={() => toggle(l.id)}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition focus-visible:outline-2 focus-visible:outline-[#c9f53b] ${on ? "bg-[#c9f53b] text-black" : "bg-white/[.07] text-white/85 hover:bg-white/[.12] disabled:opacity-40"}`}>
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-[2px] px-3.5 text-[13px] font-semibold transition focus-visible:outline-2 focus-visible:outline-[#c9f53b] ${on ? "bg-[#c9f53b] text-black" : "bg-white/[.07] text-white/85 hover:bg-white/[.12] disabled:opacity-40"}`}>
                   {off ? <Lock className="size-3.5" /> : <Icon className="size-4" />}{l.label}</button>;
               })}</div>
               <p className="mt-2 min-h-5 px-1 text-[13px] text-white/55">{LENSES.filter((l) => lenses.has(l.id)).map((l) => l.hint).join("  ·  ")}</p>
@@ -404,10 +416,10 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
           <div className={`${card} overflow-hidden`}>
             <div className="flex items-center justify-between px-4 pt-3">
               <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-white/50">Tactical view</p>
-              <div className="flex items-center gap-1" role="group" aria-label="Our side">{[0, 1].map((tm) => <button key={tm} type="button" aria-pressed={own === tm || (own === null && tm === 0)} onClick={async () => { setOwn(tm); await setOwnTeam(job.id, tm as 0 | 1); }} className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold text-white/60 ring-1 ring-white/10 aria-pressed:bg-white/12 aria-pressed:text-white aria-pressed:ring-white/30"><span className="size-2.5 rounded-full" style={{ background: TEAM_COLOR[tm] }} />{tm === 0 ? "Blue" : "Orange"}{(own === tm || (own === null && tm === 0)) && <span className="text-[10px] text-white/50">us</span>}</button>)}</div>
+              <div className="flex items-center gap-1" role="group" aria-label="Our side">{[0, 1].map((tm) => <button key={tm} type="button" aria-pressed={own === tm || (own === null && tm === 0)} onClick={async () => { setOwn(tm); await setOwnTeam(job.id, tm as 0 | 1); }} className="flex items-center gap-1.5 rounded-[2px] px-2.5 py-1 text-xs font-semibold text-white/60 ring-1 ring-white/10 aria-pressed:bg-white/12 aria-pressed:text-white aria-pressed:ring-white/30"><span className="size-2.5 rounded-full" style={{ background: TEAM_COLOR[tm] }} />{tm === 0 ? "Blue" : "Orange"}{(own === tm || (own === null && tm === 0)) && <span className="text-[10px] text-white/50">us</span>}</button>)}</div>
             </div>
             {metres ? (
-              <div className="p-3 pt-2"><canvas ref={radar} className="block w-full rounded-xl" aria-label="Pitch radar" />
+              <div className="p-3 pt-2"><canvas ref={radar} className="block w-full rounded-none" aria-label="Pitch radar" />
                 <div className="mt-3 flex items-center gap-3"><span className={`${num} w-10 text-right text-lg font-bold`} style={{ color: TEAM_COLOR[0] }}>{pos0}</span>
                   <div className="flex h-2 flex-1 overflow-hidden rounded-full bg-white/10"><span style={{ width: `${pos0}%`, background: TEAM_COLOR[0] }} /><span className="flex-1" style={{ background: TEAM_COLOR[1] }} /></div>
                   <span className={`${num} w-10 text-lg font-bold`} style={{ color: TEAM_COLOR[1] }}>{100 - pos0}</span></div>
@@ -415,7 +427,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
               </div>
             ) : (
               <div className="p-4 pt-3 text-center">
-                <div className="mx-auto grid aspect-[12/7] w-full place-items-center rounded-xl border border-dashed border-white/20 bg-white/[.03]"><div><p className="font-semibold">Measure in metres</p><p className="mx-auto mt-1 max-w-[260px] text-[13px] text-white/55">Click a few pitch landmarks on one frame. This unlocks speed, distance, space, pressing, shape and the radar.</p></div></div>
+                <div className="mx-auto grid aspect-[12/7] w-full place-items-center rounded-none border border-dashed border-white/20 bg-white/[.03]"><div><p className="font-semibold">Measure in metres</p><p className="mx-auto mt-1 max-w-[260px] text-[13px] text-white/55">Click a few pitch landmarks on one frame. This unlocks speed, distance, space, pressing, shape and the radar.</p></div></div>
                 <button type="button" className={`${lime} mt-3 w-full`} onClick={() => setCalibrating(true)} disabled={!doc}>Show the pitch</button>
               </div>
             )}
@@ -439,8 +451,8 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
                 <div className="space-y-3">
                   {!metres ? <p className="text-sm text-white/55">Ball recoveries and pressing spells appear here once the pitch is marked.</p> : (
                     <ul className="max-h-[300px] space-y-1 overflow-auto">{events.length === 0 && <li className="text-sm text-white/50">No moments found in this video.</li>}{events.map((e, i) => (
-                      <li key={i}><button type="button" onClick={() => seek(Math.max(0, e.t - 2))} className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/10">
-                        <span className={`grid size-8 place-items-center rounded-lg ${e.kind === "recovery" ? "bg-emerald-400/15 text-emerald-300" : "bg-rose-400/15 text-rose-300"}`}>{e.kind === "recovery" ? <Repeat2 className="size-4" /> : <Zap className="size-4" />}</span>
+                      <li key={i}><button type="button" onClick={() => seek(Math.max(0, e.t - 2))} className="flex w-full items-center gap-3 rounded-none px-2.5 py-2 text-left transition hover:bg-white/10">
+                        <span className={`grid size-8 place-items-center rounded-[2px] ${e.kind === "recovery" ? "bg-emerald-400/15 text-emerald-300" : "bg-rose-400/15 text-rose-300"}`}>{e.kind === "recovery" ? <Repeat2 className="size-4" /> : <Zap className="size-4" />}</span>
                         <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{e.kind === "recovery" ? "Ball won" : `Pressed by ${e.n}`}</span><span className="block truncate text-xs text-white/50">{nameOf(e.track)} · {e.team === ownTeam ? "us" : "them"}</span></span>
                         <span className={`${num} text-lg text-white/60`}>{fmtClock(e.t)}</span></button></li>))}</ul>)}
                   {metres && <button type="button" className={ghost} onClick={() => setCalibrating(true)}>Redo the pitch marks</button>}
@@ -449,7 +461,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
               {tab === "players" && (
                 <div className="space-y-3">
                   <ul className="max-h-[360px] space-y-1 overflow-auto">{roster.slice(0, 40).map((r) => (
-                    <li key={r.id}><button type="button" onClick={() => setSel(r.id)} className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition ${sel === r.id ? "bg-[#c9f53b]/15 ring-1 ring-[#c9f53b]/60" : "hover:bg-white/10"}`}>
+                    <li key={r.id}><button type="button" onClick={() => setSel(r.id)} className={`flex w-full items-center gap-3 rounded-none px-2.5 py-2 text-left transition ${sel === r.id ? "bg-[#c9f53b]/15 ring-1 ring-[#c9f53b]/60" : "hover:bg-white/10"}`}>
                       <span className={`${num} grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold text-black`} style={{ background: r.team === null ? NEUTRAL : TEAM_COLOR[r.team] }}>{squad.find((s) => s.id === mapping[String(r.id)])?.shirt ?? r.id}</span>
                       <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{nameOf(r.id)}</span>
                         <span className="mt-1 block h-1 overflow-hidden rounded-full bg-white/10"><span className="block h-full rounded-full" style={{ width: `${r.st ? (r.st.distance_m / maxDist) * 100 : 0}%`, background: r.team === null ? NEUTRAL : TEAM_COLOR[r.team] }} /></span></span>
@@ -457,7 +469,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
                         <span className="text-[11px] text-white/45">top {r.st ? r.st.top_speed_kmh.toFixed(0) : "-"} · {r.st?.sprints ?? "-"} sprints</span></span></button></li>))}</ul>
                   {sel !== null && (
                     <label className="block text-[13px] font-semibold text-white/70">Who is {nameOf(sel)}?
-                      <select className="mt-1.5 h-10 w-full rounded-lg border !bg-[#10141b] !text-white !border-white/15 px-2 text-sm text-white [color-scheme:dark]" value={mapping[String(sel)] ?? ""} onChange={async (e) => {
+                      <select className="mt-1.5 h-10 w-full rounded-[2px] border !bg-[#10141b] !text-white !border-white/15 px-2 text-sm text-white [color-scheme:dark]" value={mapping[String(sel)] ?? ""} onChange={async (e) => {
                         const v = e.target.value || null; const next = { ...mapping };
                         for (const k of Object.keys(next)) if (next[k] === v) delete next[k];
                         if (v) next[String(sel)] = v; else delete next[String(sel)];
@@ -468,10 +480,10 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
               )}
               {tab === "clips" && (
                 <div className="space-y-3">
-                  <div className="space-y-2.5 rounded-xl bg-white/[.04] p-3 ring-1 ring-white/[.07]">
-                    <div className="flex flex-wrap gap-1.5">{TAG_PRESETS.map((p) => <button key={p} type="button" onClick={() => setForm((f) => ({ ...f, label: p }))} aria-pressed={form.label === p} className="rounded-full px-3 py-1 text-xs font-semibold text-white/75 ring-1 ring-white/15 transition hover:bg-white/10 aria-pressed:bg-[#c9f53b] aria-pressed:text-black aria-pressed:ring-[#c9f53b]">{p}</button>)}</div>
-                    <input className="h-10 w-full rounded-lg border !bg-[#10141b] !text-white !border-white/15 px-3 text-sm text-white placeholder:text-white/35" placeholder="Label" value={form.label} maxLength={60} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
-                    <textarea className="w-full rounded-lg border !bg-[#10141b] !text-white !border-white/15 p-3 text-sm text-white placeholder:text-white/35" rows={2} placeholder="Coaching note (optional)" value={form.note} maxLength={600} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
+                  <div className="space-y-2.5 rounded-none bg-white/[.04] p-3 ring-1 ring-white/[.07]">
+                    <div className="flex flex-wrap gap-1.5">{TAG_PRESETS.map((p) => <button key={p} type="button" onClick={() => setForm((f) => ({ ...f, label: p }))} aria-pressed={form.label === p} className="rounded-[2px] px-3 py-1 text-xs font-semibold text-white/75 ring-1 ring-white/15 transition hover:bg-white/10 aria-pressed:bg-[#c9f53b] aria-pressed:text-black aria-pressed:ring-[#c9f53b]">{p}</button>)}</div>
+                    <input className="h-10 w-full rounded-[2px] border !bg-[#10141b] !text-white !border-white/15 px-3 text-sm text-white placeholder:text-white/35" placeholder="Label" value={form.label} maxLength={60} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
+                    <textarea className="w-full rounded-[2px] border !bg-[#10141b] !text-white !border-white/15 p-3 text-sm text-white placeholder:text-white/35" rows={2} placeholder="Coaching note (optional)" value={form.note} maxLength={600} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} />
                     <div className="flex flex-wrap items-center gap-2">
                       <button type="button" className={ghost} onClick={() => setForm((f) => ({ ...f, a: Math.max(0, t - 5), b: t + 5 }))}>±5 s</button>
                       <button type="button" className={ghost} onClick={() => setForm((f) => ({ ...f, a: t, b: Math.max(t, f.b) }))}>Start here</button>
@@ -482,7 +494,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
                     <button type="button" className={`${lime} w-full`} onClick={saveTag}>Save clip</button>
                   </div>
                   <ul className="space-y-2">{tags.length === 0 && <li className="text-sm text-white/50">No clips yet. Tag a moment to build a teaching playlist.</li>}{tags.map((g) => (
-                    <li key={g.id} className="rounded-xl bg-white/[.04] p-3 ring-1 ring-white/[.07]">
+                    <li key={g.id} className="rounded-none bg-white/[.04] p-3 ring-1 ring-white/[.07]">
                       <div className="flex items-center justify-between gap-2"><button type="button" className="flex items-center gap-2 text-left font-semibold hover:text-[#c9f53b]" onClick={() => { setLoop({ a: g.startSec, b: g.endSec }); seek(g.startSec); void videoRef.current?.play(); }}><span className="grid size-7 place-items-center rounded-full bg-sky-400/20 text-sky-300"><Play className="size-3.5 translate-x-px fill-current" /></span>{g.label}</button>
                         <span className={`${num} text-base text-white/55`}>{fmtClock(g.startSec)} – {fmtClock(g.endSec)}</span></div>
                       {g.note && <p className="mt-1.5 text-sm text-white/70">{g.note}</p>}
@@ -503,6 +515,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
       </div>
       {report && doc && <HalftimeReport jobId={job.id} doc={doc} own={ownTeam} name={nameOf} split={job.halftimeSec} now={t} onClose={() => setReport(false)} />}
       {calibrating && doc && <Calibrate jobId={job.id} getVideo={getVideo} fps={doc.video.fps} size={{ width: doc.video.width, height: doc.video.height }} initial={job.calibration?.keyframes ?? []} onClose={() => setCalibrating(false)} />}
+    </div>
     </div>
   );
 }
