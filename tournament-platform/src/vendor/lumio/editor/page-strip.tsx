@@ -16,8 +16,8 @@ export function PageStrip({ onFit, onManualZoom }: { onFit: () => void; onManual
     engine.setZoom(next ?? z);
   };
   return (
-    <div className="flex h-24 shrink-0 items-center gap-3 border-t border-ink-200 bg-white px-3">
-      <ol className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-2" aria-label="Pages">
+    <div className="flex h-14 shrink-0 items-center gap-3 md:h-24 border-t border-ink-200 bg-white px-3">
+      <ol className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1 md:py-2" aria-label="Pages">
         {state.pages.map((p, i) => {
           const active = i === state.activePage;
           return (
@@ -27,9 +27,9 @@ export function PageStrip({ onFit, onManualZoom }: { onFit: () => void; onManual
                 onClick={() => engine.gotoPage(i)}
                 aria-current={active ? "page" : undefined}
                 aria-label={`Page ${i + 1}${p.name ? `: ${p.name}` : ""}`}
-                className={`block h-14 overflow-hidden rounded-md ring-2 ${active ? "ring-brand-600" : "ring-transparent hover:ring-ink-300"}`}
+                className={`block h-9 overflow-hidden md:h-14 rounded-md ring-2 ${active ? "ring-brand-600" : "ring-transparent hover:ring-ink-300"}`}
               >
-                <DesignPreview page={p.data} width={state.width} height={state.height} alt="" className="h-14" />
+                <DesignPreview page={p.data} width={state.width} height={state.height} alt="" className="h-9 md:h-14" />
               </button>
               <span className="absolute -top-1 left-1 rounded bg-white/90 px-1 text-[10px] font-medium text-ink-700 shadow-sm">{i + 1}</span>
               {active && (
@@ -55,7 +55,7 @@ export function PageStrip({ onFit, onManualZoom }: { onFit: () => void; onManual
           <button
             type="button"
             onClick={() => engine.addPage()}
-            className="flex h-14 w-14 items-center justify-center rounded-md border-2 border-dashed border-ink-300 text-ink-500 hover:border-brand-500 hover:text-brand-600"
+            className="flex h-9 w-9 items-center justify-center rounded-md border-2 border-dashed md:h-14 md:w-14 border-ink-300 text-ink-500 hover:border-brand-500 hover:text-brand-600"
             aria-label="Add page"
             title="Add page"
           >

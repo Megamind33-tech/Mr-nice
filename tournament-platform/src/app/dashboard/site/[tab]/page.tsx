@@ -75,7 +75,7 @@ export default async function SiteSection({ params }: PageProps<"/dashboard/site
 
         {tab === "news" && <div className="grid gap-6 xl:grid-cols-2"><Panel title="Publish a story"><ActionForm action={addPost} submit="Publish">
           <Field label="Headline" name="title" required /><Field label="Tag" name="category" defaultValue="News" hint="News, Match report, Club, Interview..." /><ImagePicker name="imageKey" label="Cover photo" /><Area name="body" label="Story" rows={8} /></ActionForm></Panel>
-          <Panel title="Published">{(await getPosts(club.id)).map((p) => <div key={p.id} className="flex items-center justify-between gap-3 border-b border-black/5 py-2.5 text-sm last:border-0"><span>{p.title}</span><Del kind="posts" id={p.id} /></div>)}</Panel></div>}
+          <Panel title="Published">{(await getPosts(club.id, 24, { all: true })).map((p) => <div key={p.id} className="flex items-center justify-between gap-3 border-b border-black/5 py-2.5 text-sm last:border-0"><span>{p.title}</span><Del kind="posts" id={p.id} /></div>)}</Panel></div>}
 
         {tab === "shop" && <div className="grid gap-6 xl:grid-cols-2"><Panel title="Add a product"><ActionForm action={addProduct} submit="Add to shop">
           <Field label="Product name" name="name" placeholder="2026/27 Home jersey" required /><div className="grid gap-4 md:grid-cols-2"><Field label={`Price (${cur})`} name="price" required placeholder="45" /><Field label="Sizes" name="sizes" placeholder="S,M,L,XL" hint="Leave empty for one size" /></div><ImagePicker name="imageKey" label="Product photo" /><Area name="description" label="Description" rows={3} /><PlayerPick clubId={club.id} /></ActionForm></Panel>

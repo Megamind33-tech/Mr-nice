@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { getClubMatches, getClubNames, getPublicSquad } from "@/lib/data";
 import { getCampaigns, getPosts, getProducts, getSponsors, getTicketEvents } from "@/lib/site-data";
 import { loadSiteClub } from "@/lib/site-club";
+import { SiteSections } from "@/components/club-site/sections";
+import { loadSiteData } from "@/lib/site/data";
 import { BroadcastHome, CleanHome, PitchHome, StadiumHome, type HomeData } from "@/components/club-site/home";
 
 export async function loadResults(club: { id: string }) {
@@ -20,6 +22,10 @@ export default async function ClubHome({ params }: PageProps<"/clubs/[slug]">) {
   const { slug } = await params;
   const club = await loadSiteClub(slug);
   if (!club) notFound();
+  if (club.doc) {
+    const page = club.doc.pages.find((p) => p.slug === "home")!;
+    return <><title>{page.seoTitle || club.name}</title>{page.seoDescription && <meta name="description" content={page.seoDescription} />}<SiteSections page={page} club={club} theme={club.doc.theme} data={await loadSiteData(club.id)} /></>;
+  }
   const [posts, events, results, products, squad, sponsors, campaigns] = await Promise.all([
     getPosts(club.id, 8), getTicketEvents(club.id), loadResults(club), getProducts(club.id), getPublicSquad(club.id), getSponsors(club.id), getCampaigns(club.id),
   ]);

@@ -11,14 +11,18 @@ export function clubNav(club: Club, c: Awaited<ReturnType<typeof studioCounts>>)
     { items: [{ href: d, label: "Overview", icon: "dashboard", exact: true }] },
     { label: "Team", items: [
       { href: `${d}/squad`, label: "Squad", icon: "users", badge: c.needConsent },
+      { href: `${d}/recruitment`, label: "Recruitment", icon: "scout" },
       { href: `${d}/development`, label: "Player development", icon: "growth" },
+      { href: `${d}/analysis`, label: "Match analysis", icon: "scout" },
       { href: `${d}/results`, label: "Results", icon: "trophy" },
       { href: `${d}/competitions`, label: "Leagues and cups", icon: "calendar" },
       { href: `${s}/live`, label: "Match day live", icon: "radio" },
     ] },
     { label: "Media", items: [
       { href: `${d}/videos`, label: "Videos and clips", icon: "video" },
+      { href: `${s}/builder`, label: "Website builder", icon: "globe" },
       { href: `${s}/news`, label: "News", icon: "news" },
+      { href: `${s}/events`, label: "Events", icon: "calendar" },
       { href: `${d}/graphics`, label: "Graphics studio", icon: "layers" },
     ] },
     { label: "Money", items: [

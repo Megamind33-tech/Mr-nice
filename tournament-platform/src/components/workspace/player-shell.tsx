@@ -11,10 +11,20 @@ export async function playerNav(playerId: string): Promise<NavGroup[]> {
     .where(and(eq(S.experienceBookings.playerId, playerId), sql`${S.experienceBookings.status} in ('requested','paid')`));
   return [
     { items: [{ href: "/player", label: "Overview", icon: "dashboard", exact: true }] },
+    { label: "Find a team", items: [
+      { href: "/player/find-team", label: "Find a team", icon: "compass" },
+      { href: "/player/movement", label: "Player movement", icon: "transfer" },
+      { href: "/player/applications", label: "My applications", icon: "inbox" },
+      { href: "/player/portfolio", label: "Portfolio and invites", icon: "external" },
+      { href: "/player/connections", label: "My connections", icon: "users" },
+    ] },
     { label: "My channel", items: [
-      { href: "/player/channel", label: "Profile and links", icon: "user" },
+      { href: "/player/profile", label: "My football profile", icon: "user" },
+      { href: "/player/channel", label: "Channel and links", icon: "user" },
       { href: "/player/clips", label: "Clips and stats", icon: "video" },
       { href: "/player/fans", label: "Fans", icon: "heart" },
+      { href: "/player/data", label: "My game data", icon: "report" },
+      { href: "/player/footage", label: "My footage", icon: "video" },
       { href: "/player/growth", label: "My growth", icon: "growth" },
       { href: "/player/agents", label: "My agent", icon: "scout" },
       { href: "/player/team", label: "My team", icon: "users" },

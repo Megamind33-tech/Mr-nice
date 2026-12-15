@@ -1,0 +1,15 @@
+# Analysis worker. Every dependency is permissively licensed (Apache-2.0 / MIT / BSD).
+# Deliberately NOT used: Ultralytics/YOLO (AGPL), BoxMOT (AGPL), sn-gamestate (GPL), PnLCalib (GPL).
+torch
+torchvision
+rfdetr            # Apache-2.0 - detector
+supervision       # MIT        - detections, NMS
+trackers          # Apache-2.0 - ByteTrack (BoT-SORT / OC-SORT with camera-motion compensation also available)
+opencv-python-headless
+scikit-learn
+umap-learn
+transformers      # Apache-2.0 - SigLIP embeddings for team split
+tqdm
+# roboflow/sports (MIT): team classifier, pitch config, view transformer, radar
+# install from a checkout:  pip install -e /path/to/sports
+floodlight         # MIT        - kinematics, metabolic power, team geometry (floodlight-sports)

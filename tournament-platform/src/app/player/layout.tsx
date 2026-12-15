@@ -16,6 +16,6 @@ async function Studio({ children }: { children: React.ReactNode }) {
   const user = await getUser();
   if (!user) redirect("/login?next=/player");
   const me = await myPlayer(user.id);
-  if (!me) redirect("/me"); // not a player (yet): the fan page explains how to claim a profile
+  if (!me) redirect("/join/player"); // not a player yet: anyone can create a profile, no invite needed
   return <PlayerShell player={{ id: me.p.id, name: me.p.name }}>{children}</PlayerShell>;
 }

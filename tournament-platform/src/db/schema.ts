@@ -56,6 +56,12 @@ export const clubs = pgTable("clubs", {
   domainVerified: boolean("domain_verified").notNull().default(false),
   /** An example club made by GSN to show what a club looks like. Labelled everywhere it appears and left out of live counts. */
   isExample: boolean("is_example").notNull().default(false),
+  /** club | academy | community | amateur | university | independent. A team can exist alone; parentClubId links it to a club later. */
+  kind: text("kind").notNull().default("club"),
+  parentClubId: uuid("parent_club_id").references((): AnyPgColumn => clubs.id, { onDelete: "set null" }),
+  /** Set by a GSN moderator after checking the team is real. Unverified teams cannot recruit under-18s. */
+  verifiedAt: timestamp("verified_at"),
+  verifiedBy: uuid("verified_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -87,6 +93,47 @@ export const players = pgTable("players", {
   claimExpiresAt: timestamp("claim_expires_at"),
   /** Hidden by a platform admin after a report. */
   hidden: boolean("hidden").notNull().default(false),
+  /** The player (or guardian) can turn off the public video-numbers block on their profile. Default on; the club still sees the numbers. */
+  analysisPublic: boolean("analysis_public").notNull().default(true),
+  /** When the player or guardian accepted the written data-use statement at claim time. */
+  dataTermsAt: timestamp("data_terms_at"),
+  /** Short public player ID ("GSN-7K3Q9M") for the share link and the football CV. Unique. */
+  publicCode: text("public_code").unique(),
+  /** The player whose invite link this person joined through. */
+  referredBy: uuid("referred_by"),
+  /** Created by the player themselves, with no club invite. */
+  selfRegistered: boolean("self_registered").notNull().default(false),
+  /** men | women | other: only where it matters for competition eligibility. */
+  gender: text("gender"),
+  nationality: text("nationality"),
+  locationCity: text("location_city"),
+  locationCountry: text("location_country"),
+  /** Comma-separated alternative positions. */
+  altPositions: text("alt_positions"),
+  preferredFoot: text("preferred_foot"), // left | right | both
+  heightCm: integer("height_cm"),
+  /** unattached | community | academy | amateur | semi_pro | professional: what the player is today. */
+  playingStatus: text("playing_status"),
+  /** community | amateur | semi_pro | professional | academy: the level they play or want to play at. */
+  playingLevel: text("playing_level"),
+  /** A team the player says they play for. Self-declared, shown as unverified. */
+  currentTeamName: text("current_team_name"),
+  /** [{ name, from, to }]: self-declared career history. */
+  previousTeams: jsonb("previous_teams"),
+  experienceYears: integer("experience_years"),
+  achievements: text("achievements"),
+  aspirations: text("aspirations"),
+  /** { inApp, email }: how recruiters may contact the player. Never includes a phone or address. */
+  contactPrefs: jsonb("contact_prefs"),
+  /** looking | trials | transfer | higher_level | free_agent | academy | unavailable */
+  availability: text("availability").notNull().default("unavailable"),
+  /** public | verified | private: who can see the availability. */
+  availabilityVisibility: text("availability_visibility").notNull().default("private"),
+  /** Under-18s registered without a club: the guardian, who must confirm by link before anything is public. */
+  guardianName: text("guardian_name"),
+  guardianEmail: text("guardian_email"),
+  guardianTokenHash: text("guardian_token_hash"),
+  guardianConfirmedAt: timestamp("guardian_confirmed_at"),
   /**
    * Identity document (0054). Only a keyed hash (HMAC-SHA256 of country + the number, letters and digits only) and the
    * last 4 characters are kept, never the number itself. One player per document: the unique index stops duplicates.
@@ -247,6 +294,12 @@ export const posts = pgTable("posts", {
   body: text("body").notNull(),
   imageKey: text("image_key"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  /** Rich story: a list of blocks (heading, paragraph, photo, quote, video, list). body keeps a plain-text copy for cards and notifications. */
+  blocks: jsonb("blocks"),
+  excerpt: text("excerpt"),
+  /** draft | published. A published post with a future publishAt is scheduled and not shown until then. */
+  status: text("status").notNull().default("published"),
+  publishAt: timestamp("publish_at"),
 });
 
 export const products = pgTable("products", {
@@ -295,6 +348,44 @@ export const ticketDesigns = pgTable("ticket_designs", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("ticket_designs_club_idx").on(t.clubId)]);
+
+/** The club's website document (see lib/site/spec.ts): what the builder edits (draft) and what fans see (published). */
+export const clubSites = pgTable("club_sites", {
+  clubId: uuid("club_id").primaryKey().references(() => clubs.id, { onDelete: "cascade" }),
+  draft: jsonb("draft").notNull(),
+  published: jsonb("published"),
+  publishedAt: timestamp("published_at"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+/** A club event people can come to: training, trials, fan days, socials. Free to RSVP; tickets for matches stay in ticketEvents. */
+export const clubEvents = pgTable("club_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  kind: text("kind").notNull().default("event"),
+  description: text("description").notNull().default(""),
+  startsAt: timestamp("starts_at").notNull(),
+  endsAt: timestamp("ends_at"),
+  venue: text("venue"),
+  imageKey: text("image_key"),
+  capacity: integer("capacity"),
+  rsvpOpen: boolean("rsvp_open").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("club_events_club_idx").on(t.clubId, t.startsAt)]);
+
+/** Someone coming to a club event. code is shown to them and typed or scanned at the door; checkedInAt is set once. */
+export const clubEventRsvps = pgTable("club_event_rsvps", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").notNull().references(() => clubEvents.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  phone: text("phone"),
+  guests: integer("guests").notNull().default(1),
+  code: text("code").notNull(),
+  checkedInAt: timestamp("checked_in_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("club_event_rsvps_code").on(t.code), uniqueIndex("club_event_rsvps_email").on(t.eventId, sql`lower(${t.email})`)]);
 
 /** A club's graphic from the graphics studio: the spec the server composites into a picture (see lib/graphics/spec.ts). */
 export const graphics = pgTable("graphics", {
@@ -2733,3 +2824,277 @@ export const awardVotes = pgTable("award_votes", {
   finalistId: uuid("finalist_id").notNull().references(() => awardFinalists.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [primaryKey({ name: "award_votes_pk", columns: [t.categoryId, t.userId] })]);
+
+/**
+ * A match video sent for analysis (see analysis-worker/). The worker tracks it, then, once the coach has marked pitch
+ * landmarks (calibration), projects it to metres. Status: queued > tracking > tracked > project_queued > projecting > ready, or failed.
+ */
+export const analysisJobs = pgTable("analysis_jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** A club's video, or a player's own footage (then clubId is null and ownerPlayerId is set): exactly one of the two. */
+  clubId: uuid("club_id").references(() => clubs.id, { onDelete: "cascade" }),
+  ownerPlayerId: uuid("owner_player_id").references(() => players.id, { onDelete: "cascade" }),
+  matchId: uuid("match_id").references(() => matches.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  videoKey: text("video_key").notNull(),
+  videoMime: text("video_mime").notNull(),
+  sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+  status: text("status").notNull().default("queued"),
+  progress: real("progress").notNull().default(0),
+  message: text("message"),
+  error: text("error"),
+  /** Worker output: tracking only, then with pitch metres once calibrated. */
+  trackingKey: text("tracking_key"),
+  analysisKey: text("analysis_key"),
+  /** { keyframes: [{ frame, points: [{ v, x, y }] }] } see lib/analysis.ts */
+  calibration: jsonb("calibration"),
+  /** Track id (string) to squad player id, set by the coach. */
+  mapping: jsonb("mapping"),
+  /** Which side of the split is the club's own: 0 or 1. */
+  ownTeam: integer("own_team"),
+  /** Video second where the second half starts, set by the coach. Null means not split. */
+  halftimeSec: real("halftime_sec"),
+  /** Drawings on the video (arrows, rings, zones...): a JSON list, see lib/analysis-draw.ts. */
+  drawings: jsonb("drawings"),
+  dismissedEvents: jsonb("dismissed_events"),
+  /** Unguessable token for a public page showing the full-time report. Null means not shared. */
+  reportToken: text("report_token").unique(),
+  /** When the coach sent this video's numbers to the match card and the player profiles. Null means not sent. */
+  publishedAt: timestamp("published_at"),
+  /** The team numbers sent to the match card, from the club's side: { clubId, us, them }. */
+  summary: jsonb("summary"),
+  /** Whether the numbers will reach the players, and who is left out (see lib/analysis-readiness.ts). Set by the sync. */
+  readiness: jsonb("readiness"),
+  /** How the last sync went: { at, ok, error? }. A failed sync must be visible to the coach. */
+  sync: jsonb("sync"),
+  /** The club confirmed at upload that it has the right to film and analyse this match. */
+  rightsConfirmedAt: timestamp("rights_confirmed_at"),
+  /** Compute accounting: when the worker took the current stage, and the total worker time spent on this video. */
+  stageStartedAt: timestamp("stage_started_at"),
+  computeMs: integer("compute_ms").notNull().default(0),
+  /** Length of the filmed match in seconds, read from the analysis. */
+  videoSeconds: real("video_seconds"),
+  /** Retention: the stored video was deleted on this date (the numbers stay). Warned once before that. */
+  videoRemovedAt: timestamp("video_removed_at"),
+  retentionWarnedAt: timestamp("retention_warned_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [index("analysis_jobs_club_idx").on(t.clubId, t.createdAt)]);
+
+/** A moment the coach marked on the video, shown on the timeline and shareable as a clip. */
+/** One player's measured numbers for one match, worked out from a video analysis. The coach's own rating stays on match_players. */
+export const analysisPlayerStats = pgTable("analysis_player_stats", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  jobId: uuid("job_id").notNull().references(() => analysisJobs.id, { onDelete: "cascade" }),
+  /** Null for training: those numbers stay inside the club and never reach a public page. */
+  matchId: uuid("match_id").references(() => matches.id, { onDelete: "cascade" }),
+  /** The day a training video was recorded. Set only when there is no match. */
+  playedOn: date("played_on"),
+  label: text("label"),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  trackId: integer("track_id").notNull(),
+  /** See Metrics in lib/player-rating.ts. */
+  metrics: jsonb("metrics").notNull(),
+  /** Data rating in tenths (10 = 1.0 ... 100 = 10.0), or null with a reason. */
+  rating: integer("rating"),
+  ratingParts: jsonb("rating_parts"),
+  ratingReason: text("rating_reason"),
+  ratingBasis: text("rating_basis"),
+  /** Numbers that look wrong (tracking slipped, or the figure is linked to the wrong person). Kept for the club, never published. */
+  needsReview: boolean("needs_review").notNull().default(false),
+  reviewNote: text("review_note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("analysis_player_stats_job_player_unique").on(t.jobId, t.playerId),
+  index("analysis_player_stats_player_idx").on(t.playerId),
+  index("analysis_player_stats_match_idx").on(t.matchId),
+  check("analysis_player_stats_rating_chk", sql`${t.rating} is null or ${t.rating} between 10 and 100`),
+  check("analysis_player_stats_where_chk", sql`${t.matchId} is not null or ${t.playedOn} is not null`),
+]);
+
+/** Moments the system found for a player (goals, shots, assists, key passes), rebuilt whenever the video's numbers are. Private to the player and their club. */
+export const analysisMoments = pgTable("analysis_moments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  jobId: uuid("job_id").notNull().references(() => analysisJobs.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  trackId: integer("track_id").notNull(),
+  kind: text("kind").notNull(), // goal | shot | assist | key_pass
+  label: text("label").notNull(),
+  note: text("note").notNull().default(""),
+  startSec: real("start_sec").notNull(),
+  endSec: real("end_sec").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("analysis_moments_player_idx").on(t.playerId),
+  index("analysis_moments_job_idx").on(t.jobId),
+  check("analysis_moments_len_chk", sql`${t.endSec} > ${t.startSec}`),
+]);
+
+/** A player questioning one of their video numbers. The coach answers; one open question per row of numbers. */
+export const analysisChallenges = pgTable("analysis_challenges", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  statId: uuid("stat_id").notNull().references(() => analysisPlayerStats.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  note: text("note").notNull(),
+  status: text("status").notNull().default("open"), // open | answered
+  reply: text("reply"),
+  answeredBy: uuid("answered_by").references(() => users.id, { onDelete: "set null" }),
+  answeredAt: timestamp("answered_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("analysis_challenges_one_open_idx").on(t.statId).where(sql`${t.status} = 'open'`),
+  index("analysis_challenges_player_idx").on(t.playerId),
+  check("analysis_challenges_status_chk", sql`${t.status} in ('open','answered')`),
+  check("analysis_challenges_note_chk", sql`char_length(${t.note}) between 3 and 300`),
+]);
+
+export const analysisTags = pgTable("analysis_tags", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  jobId: uuid("job_id").notNull().references(() => analysisJobs.id, { onDelete: "cascade" }),
+  startSec: real("start_sec").notNull(),
+  endSec: real("end_sec").notNull(),
+  label: text("label").notNull(),
+  note: text("note").notNull().default(""),
+  /** The track the moment is about, if any. */
+  trackId: integer("track_id"),
+  /** Unguessable token for a public player link to just this clip. Null means not shared. */
+  shareToken: text("share_token").unique(),
+  /** Unguessable token for a player link that plays several clips in a row. Clips with the same token form one playlist. */
+  playlistToken: text("playlist_token"),
+  /** The player the coach sent the link to, shown at the top of the link page. */
+  forPlayer: text("for_player"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("analysis_tags_job_idx").on(t.jobId, t.startSec), index("analysis_tags_playlist_idx").on(t.playlistToken)]);
+
+/** A coach's own rating of a player's match, kept next to the system's rating so the weights can be tuned against coach opinion. */
+export const analysisCoachRatings = pgTable("analysis_coach_ratings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  statId: uuid("stat_id").notNull().references(() => analysisPlayerStats.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** Tenths: 10 = 1.0 ... 100 = 10.0, the same scale as the system rating. */
+  rating: integer("rating").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("analysis_coach_ratings_stat_user_unique").on(t.statId, t.userId),
+  check("analysis_coach_ratings_range_chk", sql`${t.rating} between 10 and 100`),
+]);
+
+/** A vacancy, trial, academy intake, talent-identification day or development programme a team publishes for players. */
+export const opportunities = pgTable("opportunities", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  kind: text("kind").notNull(), // vacancy | trial | academy | talent_id | development
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  /** Comma-separated positions wanted; empty means any. */
+  positions: text("positions").notNull().default(""),
+  ageMin: integer("age_min"),
+  ageMax: integer("age_max"),
+  gender: text("gender").notNull().default("mixed"), // men | women | mixed
+  level: text("level").notNull(), // community | amateur | academy | semi_pro | professional
+  city: text("city"),
+  country: text("country"),
+  /** The day of a trial or event. Null for an open vacancy. */
+  eventDate: date("event_date"),
+  deadline: date("deadline"),
+  requirements: text("requirements").notNull().default(""),
+  /** open | closed | filled | removed | flagged: flagged is held for a moderator and not shown. */
+  status: text("status").notNull().default("open"),
+  flagReason: text("flag_reason"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  index("opportunities_club_idx").on(t.clubId, t.status),
+  index("opportunities_status_idx").on(t.status, t.kind),
+  check("opportunities_kind_chk", sql`${t.kind} in ('vacancy','trial','academy','talent_id','development')`),
+  check("opportunities_status_chk", sql`${t.status} in ('open','closed','filled','removed','flagged')`),
+  check("opportunities_gender_chk", sql`${t.gender} in ('men','women','mixed')`),
+]);
+
+/** A player's interest or application for an opportunity, and how far it has got. One per player per opportunity. */
+export const opportunityApplications = pgTable("opportunity_applications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  opportunityId: uuid("opportunity_id").notNull().references(() => opportunities.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  /** interest | submitted | viewed | shortlisted | trial_invited | trial_confirmed | discussion | agreed | registered | declined | rejected | withdrawn */
+  status: text("status").notNull().default("submitted"),
+  message: text("message"),
+  /** Clips or analysed matches the player attached. */
+  attachments: jsonb("attachments"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (t) => [
+  unique("opportunity_applications_unique").on(t.opportunityId, t.playerId),
+  index("opportunity_applications_player_idx").on(t.playerId, t.status),
+  index("opportunity_applications_opp_idx").on(t.opportunityId, t.status),
+]);
+
+/** The conversation between a player and the team about one application. Both sides can read it. */
+export const applicationMessages = pgTable("application_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  applicationId: uuid("application_id").notNull().references(() => opportunityApplications.id, { onDelete: "cascade" }),
+  senderUserId: uuid("sender_user_id").references(() => users.id, { onDelete: "set null" }),
+  side: text("side").notNull(), // player | team
+  body: text("body").notNull(),
+  /** A status change recorded in the thread, e.g. "trial_invited". Null for a plain message. */
+  statusChange: text("status_change"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("application_messages_app_idx").on(t.applicationId, t.createdAt), check("application_messages_side_chk", sql`${t.side} in ('player','team')`)]);
+
+/** Two players connecting. Either side starts it; it only counts once accepted. */
+export const playerConnections = pgTable("player_connections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  fromPlayerId: uuid("from_player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  toPlayerId: uuid("to_player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("requested"), // requested | accepted | declined
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  answeredAt: timestamp("answered_at"),
+}, (t) => [
+  index("player_connections_to_idx").on(t.toPlayerId, t.status),
+  check("player_connections_status_chk", sql`${t.status} in ('requested','accepted','declined')`),
+]);
+
+/** A team asking GSN to verify it. Until approved, it can recruit only adults. */
+export const teamVerificationRequests = pgTable("team_verification_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  note: text("note").notNull(),
+  status: text("status").notNull().default("pending"), // pending | approved | declined
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at"),
+  decisionNote: text("decision_note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("team_verification_one_pending_idx").on(t.clubId).where(sql`${t.status} = 'pending'`),
+  check("team_verification_status_chk", sql`${t.status} in ('pending','approved','declined')`),
+]);
+
+/** A player blocks a team, or a team blocks a player. Either side's block stops applications and messages between them. */
+export const recruitmentBlocks = pgTable("recruitment_blocks", {
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  bySide: text("by_side").notNull(), // player | club
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: "recruitment_blocks_pk", columns: [t.playerId, t.clubId, t.bySide] }),
+  check("recruitment_blocks_side_chk", sql`${t.bySide} in ('player','club')`),
+]);
+
+/**
+ * Where players come from and how far they get. Attribution (campaign, source) is stored only when the visitor accepted cookies;
+ * without consent a row records just that the step happened. Nothing here is personal data beyond an optional user id.
+ */
+export const acquisitionEvents = pgTable("acquisition_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  event: text("event").notNull(), // landing_view | cta_click | player_registered | profile_completed | team_application
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  source: text("source"),
+  medium: text("medium"),
+  campaign: text("campaign"),
+  content: text("content"),
+  consented: boolean("consented").notNull().default(false),
+  sentToMeta: boolean("sent_to_meta").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [index("acquisition_events_idx").on(t.event, t.createdAt), index("acquisition_events_campaign_idx").on(t.campaign, t.createdAt)]);

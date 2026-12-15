@@ -6,7 +6,8 @@ export const DOORS = [
   { who: "I run a club", get: "A free website with a shop, tickets, memberships, live streams and payouts. Live today.", href: "/register", cta: "Register your club", icon: Building2 },
   { who: "I run a league", get: "Seasons, leagues and cups in any sport, with fixtures, officials and official results.", href: "/organisers/register", cta: "Register as an organiser", icon: Trophy },
   { who: "I'm a fan", get: "Join your club's Stand, vote in the GSN Awards, watch clips and back players.", href: "/signup?next=/me", cta: "Join as a fan", icon: Heart },
-  { who: "I play", get: "Claim your profile, build a channel with video proof and get seen by clubs.", href: "/signup?next=/player", cta: "Join as a player", icon: UserRound },
+  { who: "I play", get: "No club needed. Build your football profile, find a team and get seen.", href: "/join/player", cta: "Create my player profile", icon: UserRound },
+  { who: "I run a community or amateur team", get: "Free for community, amateur, university and academy teams. Publish trials and find players.", href: "/join/team", cta: "Register your team", icon: Building2 },
   { who: "I'm a brand", get: "Sponsor clubs, players and competitions, with proof of what your money did.", href: "/brands/register", cta: "Register your brand", icon: Megaphone },
 ] as const;
 

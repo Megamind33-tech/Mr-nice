@@ -80,6 +80,25 @@ await step("publish", async () => {
   check("no page errors in the studio", !errors.length, errors.slice(0, 2).join(" | "));
 });
 
+await step("the studio fits a 390px phone: Publish, tools and panel bar are all reachable", async () => {
+  const m = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: await club.context().storageState() })).newPage();
+  at = "open"; await m.goto(`${B}/dashboard/tickets/${eventId}/design`); await m.locator(".lumio-editor canvas").first().waitFor({ timeout: 30000 }); await m.waitForTimeout(1500);
+  const inView = async (loc) => { const b = await loc.boundingBox(); return !!b && b.x >= 0 && b.x + b.width <= 390 && b.y >= 0 && b.y + b.height <= 844; };
+  check("the Publish button is fully on screen", await inView(m.getByRole("button", { name: /Publish|Take off sale/ }).first()));
+  const nav = m.getByRole("navigation", { name: "Editor panels" }).getByRole("button");
+  const ok = []; for (let i = 0; i < await nav.count(); i++) ok.push(await inView(nav.nth(i)));
+  check("every panel button is on screen", ok.length >= 6 && ok.every(Boolean), `${ok.filter(Boolean).length}/${ok.length}`);
+  await m.getByRole("navigation", { name: "Editor panels" }).getByRole("button", { name: "Elements", exact: true }).evaluate((b) => b.click()); // the dev-only Next badge floats over this bar
+  const ch = await m.evaluate(() => { const c = document.querySelector(".lumio-editor canvas"); const r = c.getBoundingClientRect(); return r.width; });
+  check("the ticket stays a readable size with a panel open", ch > 250, `${Math.round(ch)}px wide`);
+  await m.mouse.click(90, 275); await m.waitForTimeout(700);
+  const tb = m.getByRole("toolbar", { name: "Selection tools" }); const tbb = await tb.boundingBox();
+  const clipped = await tb.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+  check("the text toolbar is fully visible", !!tbb && tbb.x >= 0 && tbb.x + tbb.width <= 390 && !clipped);
+  check("no sideways scroll", !(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
+  await shot(m, "09-studio-phone"); await m.context().close();
+});
+
 await step("the club website and the marketplace show the ticket art", async () => {
   const fan = await desktop();
   at = "club site"; await fan.goto(`${B}/clubs/${slug}/tickets`); await settle(fan);

@@ -26,6 +26,7 @@ test("every studio page is placed in an area, and unknown pages are management p
   assert.equal(areaForPath("/dashboard/"), "overview");
   assert.equal(areaForPath("/dashboard/squad"), "squad");
   assert.equal(areaForPath("/dashboard/development/abc"), "squad");
+  assert.equal(areaForPath("/dashboard/analysis/abc"), "squad");
   assert.equal(areaForPath("/dashboard/results"), "matches");
   assert.equal(areaForPath("/dashboard/site/live"), "matches");
   assert.equal(areaForPath("/dashboard/site/news"), "media");

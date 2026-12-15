@@ -6,7 +6,7 @@ import type { NextRequest } from "next/server";
  * The platform's own host (and localhost) is untouched.
  */
 const ROOT = (process.env.ROOT_DOMAIN ?? "rondo.com").toLowerCase();
-const PASS = ["/clubs/", "/media/", "/live/", "/api/", "/tournaments", "/players", "/login", "/register"];
+const PASS = ["/clubs/", "/media/", "/live/", "/clip/", "/report/", "/api/", "/tournaments", "/players", "/login", "/register"];
 const cache = new Map<string, { slug: string | null; at: number }>();
 
 async function slugFor(host: string, origin: string): Promise<string | null> {

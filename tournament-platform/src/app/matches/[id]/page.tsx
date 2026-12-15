@@ -20,6 +20,8 @@ import { getDb, schema as S } from "@/db";
 import { eq } from "drizzle-orm";
 import { getSquad } from "@/lib/data";
 import { ageOn } from "@/lib/slug";
+import { getMatchAnalysis } from "@/lib/analysis-data";
+import { MatchAnalysis } from "@/components/analysis/match-analysis";
 import { BRAND } from "@/lib/brand";
 
 type Props = { params: Promise<{ id: string }> };
@@ -72,6 +74,7 @@ async function Match({ params }: Props) {
   const canWatch = videoIsPublic(match) || isOwner;
   const chapterSets = isOwner ? await Promise.all(videos.map(async (v) => [v.id, (await getPlayback(v.id)).chapters] as const)) : [];
   const chaptersOf = new Map(chapterSets);
+  const found = await getMatchAnalysis(match.id);
   const visibleScorers = scorers.filter((s) => ageOn(s.dateOfBirth) >= 18 || s.guardianConsent);
 
   return (
@@ -144,6 +147,8 @@ async function Match({ params }: Props) {
           <div className="mt-6 max-w-lg"><h3 className="mk-h mb-3 text-2xl">Add video evidence</h3><VideoUploader matchId={match.id} /></div>
         )}
       </section>
+
+      {found && <MatchAnalysis summary={found.summary} players={found.players} homeIsOurs={found.summary.clubId === match.clubId} homeName={home?.name ?? "Home"} awayName={opp?.name ?? match.opponentName} />}
 
       {visibleScorers.length > 0 && (
         <section className="mt-10">
