@@ -122,8 +122,8 @@ function PlayerHeat({ heat, colour }: { heat: number[][]; colour: string }) {
 }
 
 type Tab = "dashboard" | "insights" | "moments" | "players" | "board";
-export function AnalystPanel({ dismissed, onDismiss, onRestore, onShare, doc, own, period, name, mapped, nameOf, onSeek, onClip, onTag, tagCounts, lead, setLead }: {
-  dismissed: string[]; onDismiss: (id: string) => void; onRestore: (id: string) => void; onShare: (label: string, a: number, b: number, note: string) => void; doc: AnalysisDoc; own: number; period: [number, number]; name: (id: number) => string; mapped: (id: number) => boolean; nameOf: (id: number) => string;
+export function AnalystPanel({ dismissed, onDismiss, onRestore, onShare, onSharePlaylist, doc, own, period, name, mapped, nameOf, onSeek, onClip, onTag, tagCounts, lead, setLead }: {
+  dismissed: string[]; onDismiss: (id: string) => void; onRestore: (id: string) => void; onShare: (label: string, a: number, b: number, note: string) => void; onSharePlaylist: (items: { label: string; a: number; b: number; note: string }[]) => void; doc: AnalysisDoc; own: number; period: [number, number]; name: (id: number) => string; mapped: (id: number) => boolean; nameOf: (id: number) => string;
   onSeek: (a: number, b: number) => void; onClip: (label: string, at: number[], note: string) => void; onTag: (item: TagBoardItem) => void; tagCounts: Record<string, number>; lead: number; setLead: (n: number) => void;
 }) {
   const [tab, setTab] = useState<Tab>("dashboard");
@@ -261,7 +261,8 @@ export function AnalystPanel({ dismissed, onDismiss, onRestore, onShare, doc, ow
                     <div key={k} className="border border-white/[.08] bg-white/[.03] px-2.5 py-2"><p className="text-[10px] font-bold uppercase tracking-[.14em] text-white/45">{k}</p><p className={`${num} text-[28px] font-bold leading-none`}>{v}<span className="ml-1 text-xs font-semibold text-white/45">{u}</span></p></div>))}
                 </div>
                 {setUp.length > 0 && (
-                  <div className="mt-4"><p className={label}>Key passes by {nameOf(sel.id)}</p>
+                  <div className="mt-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className={label}>Key passes by {nameOf(sel.id)}</p>
+                      <button type="button" className={`${ghost} !h-7 text-[#c9f53b]`} title={`One link that plays all of ${nameOf(sel.id)}'s key passes in a row`} onClick={() => onSharePlaylist(setUp.map((e) => { const p = setUpPass(e, ins.passes); return { label: isGoal(e) ? "Assist" : "Key pass", a: (p?.t ?? e.t) - 3, b: e.t + 5, note: `${nameOf(sel.id)} found ${nameOf(e.by as number)}, who ${isGoal(e) ? "scored" : "took a shot"} soon after.` }; }))}><Send className="size-3.5" />Send all ({setUp.length})</button></div>
                     <ul className="mt-2 flex flex-wrap gap-2">{setUp.map((e) => { const p = setUpPass(e, ins.passes); return (
                       <li key={e.id} className="flex gap-1"><button type="button" onClick={() => onSeek((p?.t ?? e.t) - 3, e.t + 5)} title={`${EVENT_LABEL[e.kind]} for ${nameOf(e.by as number)}. Watch it`} className={`${ghost} !h-8 gap-2`}>
                         <span className="tabular-nums">{fmtClock(p?.t ?? e.t)}</span><span className="px-1.5 text-[11px] font-extrabold uppercase text-black" style={{ background: isGoal(e) ? "#c9f53b" : TEAM_COLOR[own] }}>{isGoal(e) ? "Assist" : "Key pass"}</span></button>

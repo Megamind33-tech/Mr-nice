@@ -91,3 +91,11 @@ export async function getSharedClip(token: string) {
   const [row] = await db.select({ tag: schema.analysisTags, job: J }).from(schema.analysisTags).innerJoin(J, eq(J.id, schema.analysisTags.jobId)).where(eq(schema.analysisTags.shareToken, token));
   return row ?? null;
 }
+
+/** The clips behind a playlist token, in match order, with their video. Null for an unknown token. */
+export async function getSharedPlaylist(token: string) {
+  if (!/^[\w-]{20,40}$/.test(token)) return null;
+  const db = await getDb();
+  const rows = await db.select({ tag: schema.analysisTags, job: J }).from(schema.analysisTags).innerJoin(J, eq(J.id, schema.analysisTags.jobId)).where(eq(schema.analysisTags.playlistToken, token)).orderBy(schema.analysisTags.startSec);
+  return rows.length ? { job: rows[0].job, tags: rows.map((r) => r.tag) } : null;
+}

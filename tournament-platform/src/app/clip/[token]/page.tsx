@@ -7,6 +7,8 @@ import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = { title: `Match clip | ${BRAND.name}`, robots: { index: false, follow: false } };
 
+const KIND: Record<string, string> = { "Key pass": "The pass that set up a shot.", Assist: "The pass that set up a goal." };
+
 /** What a player sees when the coach sends a clip: just that moment, looping, with the coach's note. */
 export default async function SharedClip({ params }: PageProps<"/clip/[token]">) {
   await connection();
@@ -19,6 +21,7 @@ export default async function SharedClip({ params }: PageProps<"/clip/[token]">)
         <p className="text-[11px] font-semibold uppercase tracking-[.16em] text-[#c9f53b]">A clip from your coach</p>
         <h1 className="mt-1 font-[family-name:var(--font-display)] text-4xl font-bold uppercase leading-none tracking-wide">{tag.label}</h1>
         <p className="mt-1 text-sm text-white/55">{job.title} · {fmtClock(tag.startSec)} to {fmtClock(tag.endSec)}</p>
+        {KIND[tag.label] && <p className="mt-3 inline-block border-l-[3px] border-[#c9f53b] bg-white/[.05] px-3 py-1.5 text-sm text-white/80">{KIND[tag.label]}</p>}
         <div className="mt-5 overflow-hidden rounded-2xl bg-black ring-1 ring-white/10">
           <video src={`/api/analysis/clip/${(await params).token}/video#t=${tag.startSec},${tag.endSec}`} controls playsInline loop autoPlay muted className="aspect-video w-full" />
         </div>

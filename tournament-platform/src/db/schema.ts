@@ -2824,5 +2824,7 @@ export const analysisTags = pgTable("analysis_tags", {
   trackId: integer("track_id"),
   /** Unguessable token for a public player link to just this clip. Null means not shared. */
   shareToken: text("share_token").unique(),
+  /** Unguessable token for a player link that plays several clips in a row. Clips with the same token form one playlist. */
+  playlistToken: text("playlist_token"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-}, (t) => [index("analysis_tags_job_idx").on(t.jobId, t.startSec)]);
+}, (t) => [index("analysis_tags_job_idx").on(t.jobId, t.startSec), index("analysis_tags_playlist_idx").on(t.playlistToken)]);

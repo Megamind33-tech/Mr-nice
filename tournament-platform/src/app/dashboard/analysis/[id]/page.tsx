@@ -51,7 +51,7 @@ export default async function AnalysisView({ params }: PageProps<"/dashboard/ana
       <PageHead title={job.title} crumbs={[["Match analysis", "/dashboard/analysis"]]} sub={sub} />
         <AnalysisViewer
           job={{ id: job.id, title: job.title, ownTeam: job.ownTeam, halftimeSec: job.halftimeSec, drawings: (job.drawings as never) ?? [], dismissedEvents: (job.dismissedEvents as string[] | null) ?? [], mapping: (job.mapping as Record<string, string> | null) ?? {}, calibration: job.calibration as never, status }}
-          tags={tags.map((t) => ({ id: t.id, startSec: t.startSec, endSec: t.endSec, label: t.label, note: t.note, trackId: t.trackId, shareToken: t.shareToken }))}
+          tags={tags.map((t) => ({ id: t.id, startSec: t.startSec, endSec: t.endSec, label: t.label, note: t.note, trackId: t.trackId, shareToken: t.shareToken, playlistToken: t.playlistToken }))}
           squad={squad.map((p) => ({ id: p.id, name: p.name, shirt: p.shirtNumber }))}
         />
     </>

@@ -1,6 +1,6 @@
 "use server";
 import { randomBytes } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getDb, schema } from "@/db";
 import { requireSeat } from "@/lib/guard";
@@ -110,6 +110,29 @@ export async function unshareTag(jobId: string, tagId: string): Promise<Result> 
   if (!(await mine(jobId))) return fail("Video not found.");
   const T = schema.analysisTags;
   await (await getDb()).update(T).set({ shareToken: null }).where(and(eq(T.id, tagId), eq(T.jobId, jobId)));
+  revalidatePath(`/dashboard/analysis/${jobId}`);
+  return { ok: true };
+}
+
+/** Makes one player link that plays several of a video's clips in a row. Returns the token. */
+export async function sharePlaylist(jobId: string, tagIds: unknown): Promise<Result & { token?: string }> {
+  if (!(await mine(jobId))) return fail("Video not found.");
+  const ids = z.array(z.string().uuid()).min(1).max(50).safeParse(tagIds);
+  if (!ids.success) return fail("Pick between 1 and 50 clips.");
+  const db = await getDb(), T = schema.analysisTags;
+  const own = await db.select({ id: T.id }).from(T).where(and(eq(T.jobId, jobId), inArray(T.id, ids.data)));
+  if (own.length !== new Set(ids.data).size) return fail("Some clips were not found.");
+  const token = randomBytes(18).toString("base64url");
+  await db.update(T).set({ playlistToken: token }).where(and(eq(T.jobId, jobId), inArray(T.id, ids.data)));
+  revalidatePath(`/dashboard/analysis/${jobId}`);
+  return { ok: true, token };
+}
+
+/** Stops a playlist link. The clips stay in Clips. */
+export async function unsharePlaylist(jobId: string, token: string): Promise<Result> {
+  if (!(await mine(jobId))) return fail("Video not found.");
+  const T = schema.analysisTags;
+  await (await getDb()).update(T).set({ playlistToken: null }).where(and(eq(T.jobId, jobId), eq(T.playlistToken, token)));
   revalidatePath(`/dashboard/analysis/${jobId}`);
   return { ok: true };
 }

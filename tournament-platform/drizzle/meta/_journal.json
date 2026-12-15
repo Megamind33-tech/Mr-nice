@@ -491,6 +491,13 @@
       "when": 1797600000007,
       "tag": "0069_analysis_dismissed_events",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1797600000008,
+      "tag": "0070_analysis_playlist",
+      "breakpoints": true
     }
   ]
 }

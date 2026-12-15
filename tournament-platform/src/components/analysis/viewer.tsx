@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ClipboardList, PenTool, Download, Share2, Flame, Gauge, Hexagon, LayoutGrid, Lock, Pause, Play, Repeat2, Route, Scan, Tag, Target, Users, Zap, type LucideIcon } from "lucide-react";
-import { addTag, deleteTag, mapTrack, saveDismissedEvents, saveDrawings, setOwnTeam, shareTag, unshareTag } from "@/app/actions/analysis";
+import { addTag, deleteTag, mapTrack, saveDismissedEvents, saveDrawings, setOwnTeam, sharePlaylist, shareTag, unsharePlaylist, unshareTag } from "@/app/actions/analysis";
 import { TAG_PRESETS, frameAt, fmtClock } from "@/lib/analysis";
 import { NEUTRAL, TEAM_COLOR, attackDirection, controlGrid, pressers, speedColor, teamShape, trail, type AnalysisDoc } from "@/lib/analysis-lenses";
 import { Calibrate } from "./calibrate";
@@ -14,7 +14,7 @@ import { COLORS, autoMoment, drawAll, playerAt, suggest, type Draw, type Suggest
 import { DrawBar, type Tool } from "./draw-bar";
 import { drawPitch } from "./pitch-draw";
 
-type Tag = { id: string; startSec: number; endSec: number; label: string; note: string; trackId: number | null; shareToken: string | null };
+type Tag = { id: string; startSec: number; endSec: number; label: string; note: string; trackId: number | null; shareToken: string | null; playlistToken?: string | null };
 type Squad = { id: string; name: string; shirt: number | null };
 type Job = { id: string; title: string; ownTeam: number | null; halftimeSec: number | null; drawings: Draw[]; dismissedEvents: string[]; mapping: Record<string, string>; calibration: { keyframes: { frame: number; points: { v: number; x: number; y: number }[] }[] } | null; status: string };
 
@@ -369,7 +369,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
   const all = useMemo(() => (doc ? readGame(doc, 0, Infinity, dismissed) : null), [doc, dismissed]);
   const found = useMemo(() => (doc ? detectEvents(doc).filter((e) => !dismissed.includes(e.id)) : []), [doc, dismissed]);
   const moments = useMemo(() => found.filter((e) => e.kind === "shot" || e.kind === "goal"), [found]);
-  const keyPasses = useMemo(() => (all ? found.filter((e) => e.kind === "shot").flatMap((e) => { const p = setUpPass(e, all.passes); return p ? [{ id: e.id, t: p.t, shotT: e.t, team: p.team, goal: found.some((g) => g.kind === "goal" && g.t === e.t && g.team === e.team) }] : []; }) : []), [found, all]);
+  const keyPasses = useMemo(() => (all ? found.filter((e) => e.kind === "shot").flatMap((e) => { const p = setUpPass(e, all.passes); return p ? [{ id: e.id, by: p.by, to: p.rcv, t: p.t, shotT: e.t, team: p.team, goal: found.some((g) => g.kind === "goal" && g.t === e.t && g.team === e.team) }] : []; }) : []), [found, all]);
   const setPieces = useMemo(() => found.filter((e) => e.kind !== "shot" && e.kind !== "goal"), [found]);
   const tagCounts = useMemo(() => tags.reduce<Record<string, number>>((m, g) => { m[g.label] = (m[g.label] ?? 0) + 1; return m; }, {}), [tags]);
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 2500); };
@@ -404,6 +404,24 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
     }
     say(n ? `${n} clip${n === 1 ? "" : "s"} added to Clips` : "They are all in Clips already");
   }, [addClip, tags]);
+  /** Saves a player's clips (reusing any already saved) and makes one link that plays them in a row. */
+  const sharePlayerClips = useCallback(async (items: { label: string; a: number; b: number; note: string }[]) => {
+    const ids: string[] = [], made: Tag[] = [];
+    for (const it of items) {
+      const start = Math.max(0, it.a), have = tags.find((g) => g.label === it.label && Math.abs(g.startSec - start) < 0.5);
+      if (have) { ids.push(have.id); continue; }
+      const res = await addTag(job.id, { startSec: start, endSec: it.b, label: it.label, note: it.note, trackId: null });
+      if (!res.ok || !res.id) { say("Could not save the clips"); return; }
+      ids.push(res.id); made.push({ id: res.id, startSec: start, endSec: it.b, label: it.label, note: it.note, trackId: null, shareToken: null });
+    }
+    const pl = await sharePlaylist(job.id, ids);
+    if (!pl.ok || !pl.token) { say("Could not make the link"); return; }
+    const token = pl.token;
+    setTags((l) => [...l, ...made].map((g) => (ids.includes(g.id) ? { ...g, playlistToken: token } : g)).sort((x, y) => x.startSec - y.startSec));
+    const copied = await navigator.clipboard.writeText(`${location.origin}/clip/p/${token}`).then(() => true, () => false);
+    say(copied ? `Link copied. It plays ${ids.length} clip${ids.length === 1 ? "" : "s"} in a row.` : "Link made. Copy it from the Clips tab.");
+  }, [job.id, tags]);
+  const playlists = useMemo(() => { const m = new Map<string, number>(); for (const g of tags) if (g.playlistToken) m.set(g.playlistToken, (m.get(g.playlistToken) ?? 0) + 1); return [...m]; }, [tags]);
   const seekLoop = useCallback((a: number, b: number) => { setLoop({ a, b }); seek(a); void videoRef.current?.play(); }, [seek]);
   const clipsFrom = useCallback(async (label: string, at: number[], note: string) => {
     let n = 0; for (const t of at) if (await addClip(label, t - 3, t + 7, note)) n++;
@@ -612,7 +630,11 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
               )}
               {tab === "clips" && (
                 <div className="space-y-3">
-                  {keyPasses.length > 0 && <button type="button" className={`${ghost} w-full !text-[#c9f53b]`} onClick={() => saveKeyPasses(keyPasses.map((k) => ({ t: k.t, shotT: k.shotT, goal: k.goal, note: "The pass that set up a shot." })))}>Add all key passes ({keyPasses.length}) to Clips</button>}
+                  {playlists.length > 0 && <div className="space-y-1.5 rounded-none bg-white/[.04] p-3 ring-1 ring-white/[.07]"><p className="text-[11px] font-bold uppercase tracking-[.14em] text-white/50">Player links that play several clips</p>
+                    {playlists.map(([tok, n]) => <div key={tok} className="flex items-center justify-between gap-2 text-sm"><span className="text-white/75">{n} clip{n === 1 ? "" : "s"} in a row</span>
+                      <span className="flex gap-3"><button type="button" className="text-xs font-semibold text-[#c9f53b] hover:underline" onClick={async () => { await navigator.clipboard.writeText(`${location.origin}/clip/p/${tok}`).catch(() => {}); say("Link copied"); }}>Copy link</button>
+                        <button type="button" className="text-xs font-semibold text-white/50 hover:underline" onClick={async () => { setTags((l) => l.map((x) => (x.playlistToken === tok ? { ...x, playlistToken: null } : x))); await unsharePlaylist(job.id, tok); say("Link stopped"); }}>Stop sharing</button></span></div>)}</div>}
+                  {keyPasses.length > 0 && <button type="button" className={`${ghost} w-full !text-[#c9f53b]`} onClick={() => saveKeyPasses(keyPasses.map((k) => ({ t: k.t, shotT: k.shotT, goal: k.goal, note: `${nameOf(k.by)} found ${nameOf(k.to)}, who ${k.goal ? "scored" : "took a shot"} soon after.` })))}>Add all key passes ({keyPasses.length}) to Clips</button>}
                   <div className="space-y-2.5 rounded-none bg-white/[.04] p-3 ring-1 ring-white/[.07]">
                     <div className="flex flex-wrap gap-1.5">{TAG_PRESETS.map((p) => <button key={p} type="button" onClick={() => setForm((f) => ({ ...f, label: p }))} aria-pressed={form.label === p} className="rounded-[2px] px-3 py-1 text-xs font-semibold text-white/75 ring-1 ring-white/15 transition hover:bg-white/10 aria-pressed:bg-[#c9f53b] aria-pressed:text-black aria-pressed:ring-[#c9f53b]">{p}</button>)}</div>
                     <input className="h-10 w-full rounded-[2px] border !bg-[#10141b] !text-white !border-white/15 px-3 text-sm text-white placeholder:text-white/35" placeholder="Label" value={form.label} maxLength={60} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} />
@@ -653,7 +675,7 @@ export function AnalysisViewer({ job, tags: initialTags, squad }: { job: Job; ta
             {([["all", "Whole match"], ["first", "1st half"], ["second", "2nd half"]] as const).map(([k, text]) => <button key={k} type="button" aria-pressed={period === k} disabled={k !== "all" && !half} onClick={() => setPeriod(k)} className={`h-8 rounded-[2px] px-3 text-[12px] font-bold uppercase tracking-wider transition disabled:opacity-35 ${period === k ? "bg-[#c9f53b] text-black" : "border border-white/15 bg-white/[.06] text-white/85 hover:bg-white/15"}`}>{text}</button>)}
             {!half && <span className="text-[12px] text-white/40">Mark where the second half starts (Halftime button) to compare halves.</span>}
           </div>
-          <AnalystPanel dismissed={dismissed} onDismiss={dismiss} onRestore={restore} onShare={shareClip} doc={doc} own={ownTeam} period={range} name={nameOf} mapped={mapped} nameOf={nameOf} onSeek={seekLoop} onClip={clipsFrom} onTag={quickTag} tagCounts={tagCounts} lead={lead} setLead={setLead} />
+          <AnalystPanel dismissed={dismissed} onDismiss={dismiss} onRestore={restore} onShare={shareClip} onSharePlaylist={sharePlayerClips} doc={doc} own={ownTeam} period={range} name={nameOf} mapped={mapped} nameOf={nameOf} onSeek={seekLoop} onClip={clipsFrom} onTag={quickTag} tagCounts={tagCounts} lead={lead} setLead={setLead} />
         </>
       )}
       {toast && <div role="status" className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 bg-[#c9f53b] px-4 py-2 text-sm font-bold text-black shadow-xl">{toast}</div>}
