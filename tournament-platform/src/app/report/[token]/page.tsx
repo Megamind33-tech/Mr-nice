@@ -32,6 +32,9 @@ function Half({ h, title, own }: { h: HalfStats; title: string; own: number }) {
   );
 }
 
+/** Reads the database on every request, so the page is not prerendered. */
+export const instant = false;
+
 /** What a coach shares after the match: the full-time report, readable on a phone, with no sign-in. Names follow the public-profile rules. */
 export default async function SharedReport({ params }: PageProps<"/report/[token]">) {
   await connection();

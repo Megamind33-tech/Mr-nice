@@ -2810,11 +2810,37 @@ export const analysisJobs = pgTable("analysis_jobs", {
   dismissedEvents: jsonb("dismissed_events"),
   /** Unguessable token for a public page showing the full-time report. Null means not shared. */
   reportToken: text("report_token").unique(),
+  /** When the coach sent this video's numbers to the match card and the player profiles. Null means not sent. */
+  publishedAt: timestamp("published_at"),
+  /** The team numbers sent to the match card, from the club's side: { clubId, us, them }. */
+  summary: jsonb("summary"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (t) => [index("analysis_jobs_club_idx").on(t.clubId, t.createdAt)]);
 
 /** A moment the coach marked on the video, shown on the timeline and shareable as a clip. */
+/** One player's measured numbers for one match, worked out from a video analysis. The coach's own rating stays on match_players. */
+export const analysisPlayerStats = pgTable("analysis_player_stats", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  jobId: uuid("job_id").notNull().references(() => analysisJobs.id, { onDelete: "cascade" }),
+  matchId: uuid("match_id").notNull().references(() => matches.id, { onDelete: "cascade" }),
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  trackId: integer("track_id").notNull(),
+  /** See Metrics in lib/player-rating.ts. */
+  metrics: jsonb("metrics").notNull(),
+  /** Data rating in tenths (10 = 1.0 ... 100 = 10.0), or null with a reason. */
+  rating: integer("rating"),
+  ratingParts: jsonb("rating_parts"),
+  ratingReason: text("rating_reason"),
+  ratingBasis: text("rating_basis"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  unique("analysis_player_stats_job_player_unique").on(t.jobId, t.playerId),
+  index("analysis_player_stats_player_idx").on(t.playerId),
+  index("analysis_player_stats_match_idx").on(t.matchId),
+  check("analysis_player_stats_rating_chk", sql`${t.rating} is null or ${t.rating} between 10 and 100`),
+]);
+
 export const analysisTags = pgTable("analysis_tags", {
   id: uuid("id").primaryKey().defaultRandom(),
   jobId: uuid("job_id").notNull().references(() => analysisJobs.id, { onDelete: "cascade" }),

@@ -512,6 +512,13 @@
       "when": 1797600000010,
       "tag": "0072_analysis_report_token",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797600000011,
+      "tag": "0073_analysis_player_stats",
+      "breakpoints": true
     }
   ]
 }

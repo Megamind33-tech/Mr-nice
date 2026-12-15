@@ -1,0 +1,64 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { extractMetrics, groupOf, playerProfile, rateMatch, type Line, type Metrics } from "../src/lib/player-rating.ts";
+
+const base: Metrics = { seconds: 3600, distanceM: 6300, avgKmh: 6.3, topKmh: 28, sprints: 8, highIntensityM: 540, accelerations: 30, decelerations: 28, powerWkg: 11, passes: 30, forwardPct: 40, won: 2, lost: 4, lostOwnThird: 0, shots: 0, goals: 0, keyPasses: 0 };
+const peers = (n = 8): Metrics[] => Array.from({ length: n }, (_, i) => ({ ...base, distanceM: 5600 + i * 150, highIntensityM: 400 + i * 30, topKmh: 26 + i * 0.4, passes: 20 + i * 2 }));
+
+test("a player who runs more than the team and creates chances rates above one who does not", () => {
+  const busy = rateMatch({ ...base, distanceM: 7600, highIntensityM: 800, topKmh: 31, goals: 1, shots: 3, keyPasses: 2, won: 4 }, peers(), "Midfielder");
+  const quiet = rateMatch({ ...base, distanceM: 5000, highIntensityM: 250, topKmh: 25, lost: 9, lostOwnThird: 3 }, peers(), "Midfielder");
+  assert.ok(busy.rating! > quiet.rating!, `${busy.rating} vs ${quiet.rating}`);
+  assert.ok(busy.rating! > 60 && quiet.rating! < 60);
+  assert.equal(busy.basis, "team");
+});
+test("every rating can be explained: the parts add up to the rating", () => {
+  const r = rateMatch({ ...base, goals: 1, shots: 2, keyPasses: 1 }, peers(), "Forward");
+  const sum = 6 + r.parts.reduce((a, p) => a + p.points, 0);
+  assert.ok(Math.abs(r.rating! - Math.round(sum * 10)) <= 1);
+  assert.ok(r.parts.every((p) => p.evidence.length > 3));
+});
+test("goalkeepers and short appearances are not rated, with the reason said", () => {
+  assert.equal(rateMatch(base, peers(), "Goalkeeper").rating, null);
+  const short = rateMatch({ ...base, seconds: 120 }, peers(), "Midfielder");
+  assert.equal(short.rating, null);
+  assert.match(short.reason!, /under five minutes/);
+});
+test("with too few teammates it falls back to a general benchmark and says so", () => {
+  assert.equal(rateMatch(base, peers(2), "Midfielder").basis, "benchmark");
+});
+test("defenders are credited more for winning the ball than forwards", () => {
+  const m = { ...base, won: 5 };
+  const d = rateMatch(m, peers(), "Defender").parts.find((p) => p.key === "won")!.points;
+  const f = rateMatch(m, peers(), "Forward").parts.find((p) => p.key === "won")!.points;
+  assert.ok(d > f);
+  assert.equal(groupOf("Centre back"), "defender");
+  assert.equal(groupOf("Striker"), "forward");
+});
+test("a player's profile compares matches and words the evidence", () => {
+  const mk = (i: number, d: number, top: number): Line => ({ matchId: `m${i}`, playedOn: `2026-0${i}-01`, opponent: `Club ${i}`, metrics: { ...base, distanceM: d, topKmh: top }, rating: 60 + i });
+  const p = playerProfile([mk(1, 5400, 27), mk(2, 5500, 27.5), mk(3, 6600, 30), mk(4, 6800, 30.5)], 90)!;
+  assert.equal(p.matches, 4);
+  assert.ok(p.trend.mPerMin! > 5 && p.trend.topKmh! > 4);
+  assert.equal(p.best.topKmh?.matchId, "m4");
+  assert.ok(p.evidence.some((e) => /Work rate is up/.test(e)) && p.evidence.some((e) => /above the club/.test(e)) && p.evidence.some((e) => /Quickest recorded: 30.5 km\/h against Club 4/.test(e)));
+  assert.equal(playerProfile([{ ...mk(1, 100, 10), metrics: { ...base, seconds: 60 } }]), null);
+  assert.equal(playerProfile([mk(1, 5400, 27), mk(2, 5500, 27.5)])!.trend.mPerMin, null, "two matches are too few for a trend");
+});
+test("metrics are read from an analysis, skipping referees", () => {
+  const doc = {
+    schema: 1, video: { fps: 25, width: 1, height: 1, frames: 1, stride: 25 },
+    tracks: { 1: { role: "player", team: 0, frames: 1 }, 2: { role: "referee", team: null, frames: 1 }, 3: { role: "goalkeeper", team: 1, frames: 1 } },
+    frames: [{ f: 0, t: 0, tracks: [], ball: null }],
+    pitch: { length: 120, width: 70, grid: [24, 14], teams: { 1: 0, 3: 1 }, frames: [{ p: [], b: null, c: null, pr: 0, sp: null }], events: [], possession: [0.5, 0.5], keyframes: 1,
+      stats: { 1: { distance_m: 3000, top_speed_kmh: 29.3, sprints: 5, seconds: 1800, avg: [50, 35], heat: [] }, 2: { distance_m: 100, top_speed_kmh: 10, sprints: 0, seconds: 100, avg: [0, 0], heat: [] }, 3: { distance_m: 800, top_speed_kmh: 15, sprints: 0, seconds: 1800, avg: [0, 0], heat: [] } },
+      physical: { players: { 1: { bands_m: {}, high_intensity_m: 210.4, accelerations: 12, decelerations: 11, avg_power_wkg: 9.84 } }, teams: {} } },
+  } as never;
+  const out = extractMetrics(doc);
+  assert.deepEqual(out.map((o) => o.track).sort(), [1, 3]);
+  const p = out.find((o) => o.track === 1)!;
+  assert.equal(p.metrics.avgKmh, 6);
+  assert.equal(p.metrics.topKmh, 29.3);
+  assert.equal(p.metrics.highIntensityM, 210);
+  assert.equal(out.find((o) => o.track === 3)!.goalkeeper, true);
+});

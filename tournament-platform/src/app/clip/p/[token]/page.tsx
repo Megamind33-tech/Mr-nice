@@ -7,6 +7,9 @@ import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = { title: `Match clips | ${BRAND.name}`, robots: { index: false, follow: false } };
 
+/** Reads the database on every request, so the page is not prerendered. */
+export const instant = false;
+
 /** What a player sees when the coach sends several clips at once: they play in order, each with its note. */
 export default async function SharedPlaylist({ params }: PageProps<"/clip/p/[token]">) {
   await connection();

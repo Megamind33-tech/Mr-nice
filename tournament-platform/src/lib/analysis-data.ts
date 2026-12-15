@@ -134,3 +134,40 @@ export async function publicNames(job: typeof J.$inferSelect): Promise<(trackId:
     return p.shirtNumber ? `Player ${p.shirtNumber}` : "A player";
   };
 }
+
+export type TeamNumbers = { possession: number | null; goals: number; shots: number; keyPasses: number; won: number; passes: number; distanceKm: number; sprints: number };
+export type MatchSummary = { clubId: string; us: TeamNumbers; them: TeamNumbers };
+
+/**
+ * What the video analysis found for a match card: the team numbers and each linked player's numbers and data rating.
+ * Players who may not appear publicly (hidden, or under 18 without guardian consent) are left out here, once, for every page.
+ */
+export async function getMatchAnalysis(matchId: string) {
+  const db = await getDb(), P = schema.analysisPlayerStats, pl = schema.players;
+  const jobs = await db.select({ id: J.id, summary: J.summary, publishedAt: J.publishedAt }).from(J).where(and(eq(J.matchId, matchId), sql`${J.publishedAt} is not null`)).orderBy(desc(J.publishedAt)).limit(1);
+  const job = jobs[0];
+  if (!job?.summary) return null;
+  const { ageOn } = await import("@/lib/slug");
+  const rows = await db.select({ stat: P, name: pl.name, position: pl.position, shirt: pl.shirtNumber, dob: pl.dateOfBirth, consent: pl.guardianConsent, hidden: pl.hidden })
+    .from(P).innerJoin(pl, eq(pl.id, P.playerId)).where(eq(P.jobId, job.id));
+  const players = rows.filter((r) => !r.hidden && (ageOn(r.dob) >= 18 || r.consent)).map((r) => ({ playerId: r.stat.playerId, name: r.name, position: r.position, shirt: r.shirt, metrics: r.stat.metrics as import("@/lib/player-rating").Metrics, rating: r.stat.rating, parts: (r.stat.ratingParts as import("@/lib/player-rating").Part[] | null) ?? [], reason: r.stat.ratingReason }))
+    .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+  return { summary: job.summary as MatchSummary, publishedAt: job.publishedAt, players };
+}
+
+/** A player's measured matches, newest last, with how the club's tracked players average for comparison. Disputed results are left out. */
+export async function getPlayerAnalysis(playerId: string) {
+  const db = await getDb(), P = schema.analysisPlayerStats, M = schema.matches;
+  const rows = await db.select({ stat: P, playedOn: M.playedOn, opponent: M.opponentName, clubId: M.clubId, opponentClubId: M.opponentClubId })
+    .from(P).innerJoin(M, eq(M.id, P.matchId)).where(and(eq(P.playerId, playerId), sql`${M.status} <> 'disputed'`)).orderBy(M.playedOn);
+  if (!rows.length) return null;
+  const lines = rows.map((r) => ({ matchId: r.stat.matchId, playedOn: r.playedOn, opponent: r.opponent, metrics: r.stat.metrics as import("@/lib/player-rating").Metrics, rating: r.stat.rating, parts: (r.stat.ratingParts as import("@/lib/player-rating").Part[] | null) ?? [], reason: r.stat.ratingReason }));
+  const [mate] = await db.select({ clubId: schema.players.clubId }).from(schema.players).where(eq(schema.players.id, playerId));
+  let squadMPerMin: number | null = null;
+  if (mate?.clubId) {
+    const all = await db.select({ m: P.metrics }).from(P).innerJoin(schema.players, eq(schema.players.id, P.playerId)).where(eq(schema.players.clubId, mate.clubId));
+    const vals = all.map((a) => a.m as import("@/lib/player-rating").Metrics).filter((m) => m.seconds >= 300).map((m) => m.distanceM / (m.seconds / 60));
+    if (vals.length >= 5) squadMPerMin = vals.reduce((a, b) => a + b, 0) / vals.length;
+  }
+  return { lines, squadMPerMin };
+}

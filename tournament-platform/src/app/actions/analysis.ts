@@ -7,7 +7,12 @@ import { requireSeat } from "@/lib/guard";
 import { checkCalibration, tagSchema } from "@/lib/analysis";
 import { z } from "zod";
 import { drawingsSchema } from "@/lib/analysis-draw";
-import { getJob, publicNames, removeJobFiles } from "@/lib/analysis-data";
+import { getJob, publicNames, readAnalysisDoc, removeJobFiles } from "@/lib/analysis-data";
+import { buildReport } from "@/lib/analysis-report";
+import { readGame } from "@/lib/analysis-insights";
+import { extractMetrics, rateMatch } from "@/lib/player-rating";
+import type { AnalysisDoc } from "@/lib/analysis-lenses";
+import { getSquad } from "@/lib/data";
 
 const J = schema.analysisJobs;
 type Result = { ok: true } | { ok: false; error: string };
@@ -192,6 +197,64 @@ export async function shareReport(jobId: string): Promise<Result & { token?: str
 export async function unshareReport(jobId: string): Promise<Result> {
   if (!(await mine(jobId))) return fail("Video not found.");
   await (await getDb()).update(J).set({ reportToken: null }).where(eq(J.id, jobId));
+  revalidatePath(`/dashboard/analysis/${jobId}`);
+  return { ok: true };
+}
+
+/**
+ * Sends this video's numbers to the match card and to each linked player's profile: running, speed, sprints, ball
+ * work and a data rating with every part listed. Only our own side, only players the coach linked to the squad. The
+ * coach's own rating on the match is never touched. Sending again replaces the earlier numbers for this video.
+ */
+export async function publishAnalysis(jobId: string): Promise<Result & { players?: number; rated?: number }> {
+  if (!(await mine(jobId))) return fail("Video not found.");
+  const db = await getDb();
+  const [job] = await db.select().from(J).where(eq(J.id, jobId));
+  if (!job) return fail("Video not found.");
+  if (!job.matchId) return fail("This video is not tied to a match. Upload it against a match first, so the numbers have somewhere to go.");
+  const doc = (await readAnalysisDoc(job)) as AnalysisDoc | null;
+  if (!doc?.pitch) return fail("Set up the pitch first, so speed and distance are in metres.");
+  const own = job.ownTeam;
+  if (own !== 0 && own !== 1) return fail("Say which team is yours first.");
+  const dismissed = (job.dismissedEvents as string[] | null) ?? [];
+  const mapping = (job.mapping as Record<string, string> | null) ?? {};
+  const squad = await getSquad(job.clubId);
+  const ours = extractMetrics(doc, dismissed).filter((e) => e.team === own);
+  const peers = ours.filter((e) => !e.goalkeeper).map((e) => e.metrics);
+  const hasBall = doc.pitch.possession[0] + doc.pitch.possession[1] > 0 && ours.some((e) => e.metrics.passes > 0);
+  const P = schema.analysisPlayerStats;
+  const rows: (typeof P.$inferInsert)[] = [];
+  const seen = new Set<string>();
+  for (const e of ours) {
+    const playerId = mapping[String(e.track)];
+    const p = squad.find((s) => s.id === playerId);
+    if (!p || seen.has(p.id)) continue; // one row per player: the first linked figure wins
+    seen.add(p.id);
+    const rated = rateMatch(e.metrics, peers.filter((m) => m !== e.metrics), e.goalkeeper ? "Goalkeeper" : p.position, hasBall);
+    rows.push({ jobId, matchId: job.matchId, playerId: p.id, trackId: e.track, metrics: e.metrics, rating: rated.rating, ratingParts: rated.parts, ratingReason: rated.reason, ratingBasis: rated.basis });
+  }
+  const report = buildReport(doc, job.halftimeSec, dismissed);
+  const w = report?.whole ?? report?.first, g = readGame(doc, 0, Infinity, dismissed);
+  const them = 1 - own;
+  const side = (tm: number) => ({
+    possession: w?.possession ? Math.round(w.possession[tm] * 100) : null, goals: w?.goals[tm] ?? 0, shots: w?.shots[tm] ?? 0, keyPasses: w?.keyPasses[tm] ?? 0,
+    won: w?.won[tm] ?? 0, passes: g?.teams[tm].passes ?? 0, distanceKm: g ? Math.round(g.teams[tm].distanceKm * 10) / 10 : 0, sprints: g?.teams[tm].sprints ?? 0,
+  });
+  await db.delete(P).where(eq(P.jobId, jobId));
+  if (rows.length) await db.insert(P).values(rows);
+  await db.update(J).set({ publishedAt: new Date(), summary: { clubId: job.clubId, us: side(own), them: side(them) }, updatedAt: new Date() }).where(eq(J.id, jobId));
+  revalidatePath(`/matches/${job.matchId}`); revalidatePath(`/dashboard/analysis/${jobId}`);
+  return { ok: true, players: rows.length, rated: rows.filter((r) => r.rating !== null).length };
+}
+
+/** Takes this video's numbers off the match card and the player profiles. */
+export async function unpublishAnalysis(jobId: string): Promise<Result> {
+  if (!(await mine(jobId))) return fail("Video not found.");
+  const db = await getDb();
+  const [job] = await db.select().from(J).where(eq(J.id, jobId));
+  await db.delete(schema.analysisPlayerStats).where(eq(schema.analysisPlayerStats.jobId, jobId));
+  await db.update(J).set({ publishedAt: null, summary: null, updatedAt: new Date() }).where(eq(J.id, jobId));
+  if (job?.matchId) revalidatePath(`/matches/${job.matchId}`);
   revalidatePath(`/dashboard/analysis/${jobId}`);
   return { ok: true };
 }
