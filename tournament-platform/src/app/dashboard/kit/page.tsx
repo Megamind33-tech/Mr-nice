@@ -8,7 +8,7 @@ import { Jersey } from "@/components/kit/jersey";
 import { KitStatus } from "@/components/kit/status";
 import { getUser } from "@/lib/auth";
 import { clubForUser } from "@/lib/club-studio";
-import { clubDesigns, clubOrders, crestUrl, toDesign } from "@/lib/kit/server";
+import { clubDesigns, clubOrders, crestUrl, jerseyOf, toDesign } from "@/lib/kit/server";
 import { formatMoney } from "@/lib/billing/rules";
 import { BRAND } from "@/lib/brand";
 import { kitStudioUrl, STUDIO_GARMENTS } from "@/lib/kit/studio-url";
@@ -37,9 +37,9 @@ export default async function Kit() {
       </Panel>
       {designs.length > 0 && <Panel title="Earlier designs" className="mb-6">
         {designs.length ? <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">{designs.map((d) => (
-          <li key={d.id} className="min-w-0"><Link href={d.engine === "studio" ? `/dashboard/kit/studio/${d.id}` : `/dashboard/kit/designs/${d.id}`} className="block rounded-md border border-black/10 bg-gradient-to-b from-white to-[#eef0ea] p-2 hover:border-black/40">
+          <li key={d.id} className="min-w-0"><Link href={d.engine === "jersey" ? `/kit-studio?design=${d.id}` : d.engine === "studio" ? `/dashboard/kit/studio/${d.id}` : `/dashboard/kit/designs/${d.id}`} className="block rounded-md border border-black/10 bg-gradient-to-b from-white to-[#eef0ea] p-2 hover:border-black/40">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {d.engine === "studio" ? (d.previewKey ? <img src={`/media/${d.previewKey}`} alt="" className="aspect-[400/440] w-full object-contain" /> : <span className="grid aspect-[400/440] place-items-center text-xs text-black/45">No preview yet</span>)
+            {d.engine === "jersey" ? (jerseyOf(d)?.preview ? <img src={jerseyOf(d)!.preview!} alt="" className="aspect-[400/440] w-full object-contain" /> : <span className="grid aspect-[400/440] place-items-center text-xs text-black/45">No preview yet</span>) : d.engine === "studio" ? (d.previewKey ? <img src={`/media/${d.previewKey}`} alt="" className="aspect-[400/440] w-full object-contain" /> : <span className="grid aspect-[400/440] place-items-center text-xs text-black/45">No preview yet</span>)
               : <Jersey design={toDesign(d)} crest={crest} label={d.name} className="aspect-[400/440]" />}<span className="mt-1 block truncate text-center text-sm font-semibold">{d.name}</span></Link></li>))}</ul>
           : null}
       </Panel>}

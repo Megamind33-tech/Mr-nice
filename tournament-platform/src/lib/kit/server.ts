@@ -3,6 +3,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getDb, schema as S } from "@/db";
 import { notifyUser } from "@/lib/notify";
 import { appUrl, emailConfigured, sendEmail } from "@/lib/email";
+import type { JerseyDoc } from "./jersey";
 import { canMove, STATUS, type Actor, type Design, type Status } from "./rules";
 
 export const toDesign = (r: typeof S.kitDesigns.$inferSelect): Design => ({
@@ -10,9 +11,16 @@ export const toDesign = (r: typeof S.kitDesigns.$inferSelect): Design => ({
   collar: r.collar as Design["collar"], sponsorText: r.sponsorText, showCrest: r.showCrest,
 });
 export type StudioSnap = { engine: "studio"; studio: { sheet: object; garment: string; neck: string; trim: string }; previewKey: string | null };
-/** What an order freezes when it is sent: a classic design's fields, or a studio design's sheet. */
-export const snapshotOf = (r: typeof S.kitDesigns.$inferSelect): Design | StudioSnap =>
-  r.engine === "studio" && r.studio ? { engine: "studio", studio: r.studio as StudioSnap["studio"], previewKey: r.previewKey } : toDesign(r);
+/** A Jersey Studio design: the cleaned design document plus a small JPEG preview (data URL). */
+export type JerseySnap = { engine: "jersey"; doc: JerseyDoc; preview: string | null };
+export const jerseyOf = (r: typeof S.kitDesigns.$inferSelect): JerseySnap | null => {
+  const s = r.studio as { doc?: JerseyDoc; preview?: string | null } | null;
+  return r.engine === "jersey" && s?.doc ? { engine: "jersey", doc: s.doc, preview: s.preview ?? null } : null;
+};
+/** What an order freezes when it is sent: a classic design's fields, a studio design's sheet, or a Jersey Studio design. */
+export const snapshotOf = (r: typeof S.kitDesigns.$inferSelect): Design | StudioSnap | JerseySnap =>
+  jerseyOf(r) ?? (r.engine === "studio" && r.studio ? { engine: "studio", studio: r.studio as StudioSnap["studio"], previewKey: r.previewKey } : toDesign(r));
+const isJersey = (x: unknown): x is JerseySnap => Boolean(x && typeof x === "object" && (x as JerseySnap).engine === "jersey");
 const isStudio = (x: unknown): x is StudioSnap => Boolean(x && typeof x === "object" && (x as StudioSnap).engine === "studio");
 
 /** The club's crest as a full URL, so print files open anywhere. */
@@ -58,9 +66,9 @@ export async function orderFull(id: string) {
     db.select().from(S.kitOrderEvents).where(eq(S.kitOrderEvents.orderId, id)).orderBy(desc(S.kitOrderEvents.createdAt)),
   ]);
   // A sent order prints from its frozen snapshot; a draft follows the live design.
-  const snap = (row.o.designSnapshot as Design | StudioSnap | null) ?? (row.design ? snapshotOf(row.design) : null);
-  const studio = isStudio(snap) ? snap : null, design = studio ? null : (snap as Design | null);
-  return { ...row, design, studio, designName: row.design?.name ?? "Deleted design", lines, events };
+  const snap = (row.o.designSnapshot as Design | StudioSnap | JerseySnap | null) ?? (row.design ? snapshotOf(row.design) : null);
+  const jersey = isJersey(snap) ? snap : null, studio = isStudio(snap) ? snap : null, design = studio || jersey ? null : (snap as Design | null);
+  return { ...row, design, studio, jersey, designName: row.design?.name ?? "Deleted design", lines, events };
 }
 
 /**

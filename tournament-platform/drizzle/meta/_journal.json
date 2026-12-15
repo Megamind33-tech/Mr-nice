@@ -456,6 +456,13 @@
       "when": 1797600000002,
       "tag": "0064_graphics",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797600000003,
+      "tag": "0065_kit_print_pack",
+      "breakpoints": true
     }
   ]
 }

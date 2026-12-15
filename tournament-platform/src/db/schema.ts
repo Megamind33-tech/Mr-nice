@@ -1500,6 +1500,10 @@ export const kitOrders = pgTable("kit_orders", {
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   status: text("status").notNull().default("draft"),
   designSnapshot: jsonb("design_snapshot"),
+  /** The club's print pack (ZIP of panels for every player), kept in file storage so the printer can download it. */
+  printPackKey: text("print_pack_key"),
+  printPackBytes: integer("print_pack_bytes"),
+  printPackAt: timestamp("print_pack_at"),
   neededBy: date("needed_by"),
   note: text("note"),
   quoteMinor: integer("quote_minor"),
