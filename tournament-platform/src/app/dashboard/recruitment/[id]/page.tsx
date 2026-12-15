@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { PageHead, Panel, btnGhost, btnPrimary } from "@/components/workspace/ui";
 import { ApplicationThread } from "@/components/application-thread";
 import { teamMove } from "@/app/actions/recruitment";
+import { blockApplicant } from "@/app/actions/safeguarding";
 import { getUser } from "@/lib/auth";
 import { BRAND } from "@/lib/brand";
 import { clubForArea } from "@/lib/club-studio";
@@ -29,6 +30,7 @@ export default async function Pipeline({ params, searchParams }: PageProps<"/das
   return (
     <>
       <PageHead title={r.o.title} sub={`${apps.length} ${apps.length === 1 ? "applicant" : "applicants"}`} crumbs={[["Recruitment", "/dashboard/recruitment"]]} />
+      {sp.ok && <p role="status" className="mb-4 rounded-md bg-[#c9f53b]/30 px-3 py-2 text-sm">{String(sp.ok)}</p>}
       {sp.e && <p role="alert" className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{String(sp.e)}</p>}
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <ul className="grid min-w-0 content-start gap-3">
@@ -45,6 +47,7 @@ export default async function Pipeline({ params, searchParams }: PageProps<"/das
               <div className="mt-3 flex flex-wrap gap-2">
                 {nextFor("team", a.status).map((t) => <form key={t} action={teamMove.bind(null, a.id, t)}><button className={`${t === "rejected" ? btnGhost : btnPrimary} h-9`} type="submit">{t === "rejected" ? "Not taking forward" : STATUS_LABEL[t]}</button></form>)}
                 <Link href={`/dashboard/recruitment/${id}?app=${a.id}`} className={`${btnGhost} h-9`}>Messages</Link>
+                <form action={blockApplicant.bind(null, p.id, id)}><button className={`${btnGhost} h-9`} type="submit">Block</button></form>
               </div>
             </li>))}
         </ul>

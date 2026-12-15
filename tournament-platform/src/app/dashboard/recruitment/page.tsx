@@ -4,6 +4,9 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Empty, PageHead, Panel, btnPrimary } from "@/components/workspace/ui";
 import { closeOpportunity, publishOpportunity } from "@/app/actions/recruitment";
+import { requestVerification } from "@/app/actions/safeguarding";
+import { getDb, schema as S } from "@/db";
+import { and, eq } from "drizzle-orm";
 import { getUser } from "@/lib/auth";
 import { BRAND } from "@/lib/brand";
 import { clubForArea } from "@/lib/club-studio";
@@ -21,12 +24,20 @@ export default async function Recruitment({ searchParams }: PageProps<"/dashboar
   if (!club) redirect("/login?next=/dashboard/recruitment");
   const sp = await searchParams;
   const rows = await clubOpportunities(club.id);
+  const db = await getDb();
+  const [pending] = await db.select({ id: S.teamVerificationRequests.id }).from(S.teamVerificationRequests).where(and(eq(S.teamVerificationRequests.clubId, club.id), eq(S.teamVerificationRequests.status, "pending")));
   return (
     <>
       <PageHead title="Recruitment" sub="Publish real vacancies, trials and talent days. Players apply free of charge, and you move each one through shortlist, trial and agreement." />
       {sp.ok && <p role="status" className="mb-4 rounded-md bg-[#c9f53b]/30 px-3 py-2 text-sm">{String(sp.ok)}</p>}
       {sp.e && <p role="alert" className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{String(sp.e)}</p>}
-      {!club.verifiedAt && <p className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm">GSN has not verified your team yet. Until it does, you can only recruit players aged 18 and over, and players see a notice that you are not verified.</p>}
+      {!club.verifiedAt && (
+        <div className="mb-4 rounded-md bg-amber-50 px-3 py-3 text-sm">
+          <p>GSN has not verified your team yet. Until it does, you can only recruit players aged 18 and over, and players see a notice that you are not verified.</p>
+          {pending ? <p className="mt-2 font-semibold">Your verification request is waiting for GSN.</p> : (
+            <form action={requestVerification} className="mt-3 grid gap-2"><label className="grid gap-1">How can GSN check your team is real?<textarea name="note" rows={3} required minLength={20} maxLength={1500} className="w-full min-w-0 rounded-md border border-black/20 bg-white p-2" placeholder="Website or social page, league or federation, and a phone or email to confirm" /></label><button className="h-10 w-fit rounded-md bg-[#14160f] px-4 font-semibold text-white">Ask GSN to verify us</button></form>)}
+        </div>)}
+      <p className="mb-4 text-sm"><Link href="/dashboard/recruitment/players" className="underline">Find players who are open to a move</Link></p>
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <div className="min-w-0">
           {rows.length === 0 ? <Empty title="Nothing published" body="Publish your first opportunity on the right." /> : (

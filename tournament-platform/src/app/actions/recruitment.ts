@@ -10,6 +10,7 @@ import { notifyUser } from "@/lib/notify";
 import { AVAILABILITY, VISIBILITY, ageFrom } from "@/lib/player-onboarding-options";
 import { myPlayer } from "@/lib/player-studio";
 import { tooMany } from "@/lib/rate";
+import { isBlocked } from "@/lib/recruitment-data";
 import { OPP_KINDS, STATUS_LABEL, canMove, eligibility, opportunityProblem, paymentRequest, registrationCheck, type AppStatus } from "@/lib/recruitment";
 
 const UUID = /^[0-9a-f-]{36}$/;
@@ -94,6 +95,7 @@ export async function applyToOpportunity(opportunityId: string, mode: "interest"
   if (minor && !mine.p.guardianConsent) back(to, "e", "Your parent or guardian has to confirm your profile before you can apply.");
   if (minor && !o!.verified) back(to, "e", "This team has not been verified by GSN yet, so players under 18 cannot apply. Ask a parent or guardian to look at it with you.");
   if (mine.p.clubId === o!.o.clubId) back(to, "e", "You already play for this team.");
+  if (await isBlocked(mine.p.id, o!.o.clubId)) back(to, "e", "You cannot apply to this team.");
   const el = eligibility(o!.o, { age, gender: mine.p.gender, position: mine.p.position, altPositions: mine.p.altPositions });
   if (!el.ok) back(to, "e", el.reasons[0]);
   const message = s(fd, "message").slice(0, 1500);
@@ -173,6 +175,7 @@ export async function postApplicationMessage(appId: string, side: "player" | "te
     dest = `/dashboard/recruitment/${r.o.id}?app=${appId}`;
   }
   if (body.length < 2) back(dest, "e", "Write a message first.");
+  if (await isBlocked(r.a.playerId, r.o.clubId)) back(dest, "e", "Messages are switched off between you and this team.");
   if (paymentRequest(body)) back(dest, "e", "Do not ask for or send payments. Nobody should pay to be seen, tried out or signed.");
   if (await tooMany(`appmsg:${user.id}`, 60, 3600_000)) back(dest, "e", "Slow down a little. Try again in a few minutes.");
   const db = await getDb();

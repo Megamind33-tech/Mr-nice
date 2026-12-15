@@ -4,6 +4,8 @@ import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { PageHead, Panel, btnLime, btnGhost } from "@/components/workspace/ui";
 import { applyToOpportunity } from "@/app/actions/recruitment";
+import { blockTeam } from "@/app/actions/safeguarding";
+import { ReportButton } from "@/components/report-button";
 import { getDb, schema as S } from "@/db";
 import { and, eq } from "drizzle-orm";
 import { getUser } from "@/lib/auth";
@@ -52,6 +54,10 @@ export default async function OpportunityPage({ params, searchParams }: PageProp
               <form action={applyToOpportunity.bind(null, id, "interest")} className="mt-3"><button disabled={!el.ok} className={`${btnGhost} h-11 w-full`} type="submit">Just show interest</button></form>
               <p className="mt-2 text-xs text-black/60">Interest is a light hello. It is not an application, an offer or a transfer.</p>
             </>)}
+          <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-black/10 pt-4 text-sm">
+            <ReportButton type="opportunity" id={o.id} />
+            <form action={blockTeam.bind(null, o.clubId, `/player/find-team`)}><button className="underline">Block this team</button></form>
+          </div>
         </Panel>
       </div>
     </>

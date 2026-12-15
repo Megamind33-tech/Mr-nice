@@ -3054,3 +3054,30 @@ export const playerConnections = pgTable("player_connections", {
   index("player_connections_to_idx").on(t.toPlayerId, t.status),
   check("player_connections_status_chk", sql`${t.status} in ('requested','accepted','declined')`),
 ]);
+
+/** A team asking GSN to verify it. Until approved, it can recruit only adults. */
+export const teamVerificationRequests = pgTable("team_verification_requests", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+  note: text("note").notNull(),
+  status: text("status").notNull().default("pending"), // pending | approved | declined
+  decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+  decidedAt: timestamp("decided_at"),
+  decisionNote: text("decision_note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("team_verification_one_pending_idx").on(t.clubId).where(sql`${t.status} = 'pending'`),
+  check("team_verification_status_chk", sql`${t.status} in ('pending','approved','declined')`),
+]);
+
+/** A player blocks a team, or a team blocks a player. Either side's block stops applications and messages between them. */
+export const recruitmentBlocks = pgTable("recruitment_blocks", {
+  playerId: uuid("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  clubId: uuid("club_id").notNull().references(() => clubs.id, { onDelete: "cascade" }),
+  bySide: text("by_side").notNull(), // player | club
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: "recruitment_blocks_pk", columns: [t.playerId, t.clubId, t.bySide] }),
+  check("recruitment_blocks_side_chk", sql`${t.bySide} in ('player','club')`),
+]);

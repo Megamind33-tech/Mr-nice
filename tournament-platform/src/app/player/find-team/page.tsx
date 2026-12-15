@@ -22,7 +22,7 @@ export default async function FindTeam({ searchParams }: PageProps<"/player/find
   const g = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string).slice(0, 80) : "");
   const age = ageFrom(me.p.dateOfBirth);
   const f = { q: g("q"), kind: g("kind"), position: g("position"), level: g("level"), place: g("place"), gender: g("gender"), age: g("fit") ? age : null, minor: age < 18 };
-  const rows = await findOpportunities(f);
+  const rows = await findOpportunities(f, me.p.id);
   return (
     <>
       <PageHead title="Find your next team" sub="Real opportunities published by teams. Free to browse and free to apply: nobody may charge you to be seen, tried out or signed." />
