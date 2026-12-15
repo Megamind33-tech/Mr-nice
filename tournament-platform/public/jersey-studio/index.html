@@ -498,7 +498,7 @@ const cam0=new T.PerspectiveCamera(30,1,.05,50);let az=0,el=.06,dist=3.5,ty=.9;c
 const place=()=>{cam0.position.set(tx+Math.sin(az)*Math.cos(el)*dist,ty+Math.sin(el)*dist,tz+Math.cos(az)*Math.cos(el)*dist);cam0.lookAt(tx,ty,tz)};
 const resize=()=>{const w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight;if(!w||!h)return;r.setPixelRatio(Math.min(2,devicePixelRatio||1));r.setSize(w,h,false);cam0.aspect=w/h;cam0.updateProjectionMatrix();dirty=1};
 addEventListener('resize',resize);
-const MK={scene:'studio',shot:'front',ghost:false,form:false,view:FLAT?'shirt':'kit',hanger:false,fin:'matte',light:'soft'};
+const MK={scene:'studio',shot:'front',ghost:false,form:false,view:FLAT?'shirt':'kit',hanger:false,fin:'matte',light:'soft',fab:'knit'};
 let bgm='dark';const setBg=m=>{bgm=m;MK.scene='plain';g0.visible=!MK.ghost;s.background=new T.Color(m==='dark'?0x45484e:0xcfd2d6);g0.material.color.set(m==='dark'?0x3e4046:0xcfd2d6);dirty=1;vh()};
 (function loop(){if(dirty){place();r.render(s,cam0);dirty=0}requestAnimationFrame(loop)})();
 // ---- state, undo / redo ----
@@ -780,8 +780,21 @@ function setHanger(on){MK.hanger=on;if(hang){s.remove(hang);hang=null}if(on){con
   const bar=new T.CatmullRomCurve3([[-.2,-.075,0],[-.1,-.03,0],[0,-.012,0],[.1,-.03,0],[.2,-.075,0]].map(a=>new T.Vector3(...a)));
   const bm=new T.Mesh(new T.TubeGeometry(bar,40,.008,8),wood);bm.scale.z=2.2;grp.add(bm);
   grp.position.set(ct.x,b.max.y-.045,ct.z);grp.traverse(o=>{if(o.isMesh)o.castShadow=true});s.add(grp);hang=grp}dirty=1}
+// fabric library: each fabric swaps the surface relief and the cloth response (relief only; the printed colours do not change)
+function texOf(F){const t=new T.CanvasTexture(F.normal);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=16;t.repeat.set(1/F.tw,1/F.th);t.flipY=false;return t}
+function piqueFabric(){const W=256,h=new Float32Array(W*W);for(let y=0;y<W;y++)for(let x=0;x<W;x++){const u=(x/W)*8,v=(y/W)*8,a=Math.abs(((u+v)%1)-.5)*2,b=Math.abs(((u-v)%1+1)%1-.5)*2;h[y*W+x]=.5*(1-Math.min(a,b))+R()*.04}return {...toTextures(h,null,W,W,2.2),tw:.0064,th:.0064}}
+function twillFabric(){const W=256,h=new Float32Array(W*W);for(let y=0;y<W;y++)for(let x=0;x<W;x++){h[y*W+x]=.5+.5*Math.sin((x+y)/W*Math.PI*2*28)*.5+R()*.03}return {...toTextures(h,null,W,W,.9),tw:.0064,th:.0064}}
+function weaveFabric(){const W=256,h=new Float32Array(W*W);for(let y=0;y<W;y++)for(let x=0;x<W;x++){const a=Math.sin(x/W*Math.PI*2*32),b=Math.sin(y/W*Math.PI*2*32);h[y*W+x]=.5+.25*a*b+R()*.03}return {...toTextures(h,null,W,W,1.4),tw:.0064,th:.0064}}
+const FABS=[['knit','Performance knit',{r:.82,n:1,sh:.6,shr:.55}],['mesh','Mesh',{r:.9,n:2.4,sh:.35,shr:.7,mk:meshFabric}],['pique','Piqu\u00e9',{r:.88,n:2.0,sh:.5,shr:.6,mk:piqueFabric}],['satin','Satin',{r:.34,n:.3,sh:1.0,shr:.25,mk:twillFabric}],['woven','Woven (bomber)',{r:.7,n:1.8,sh:.3,shr:.5,mk:weaveFabric}]];
+const FABT={};
+function setFabric(k){const f=FABS.find(a=>a[0]===k)||FABS[0],p=f[2];MK.fab=f[0];
+ if(!FABT[k])FABT[k]=p.mk?texOf(p.mk()):knitN;
+ const seen=new Set();g.traverse(o=>{const m=o.isMesh&&o.material;if(!m||!m.isMeshPhysicalMaterial||!m.normalMap||seen.has(m))return;seen.add(m);
+  if(!m.userData.fab0)m.userData.fab0={n:m.normalScale.x};const n0=m.userData.fab0.n;
+  m.normalMap=FABT[k];m.roughness=p.r;m.sheen=p.sh;m.sheenRoughness=p.shr;m.normalScale.set(n0*p.n,n0*p.n);m.userData.f0={r:p.r,n:n0*p.n};m.needsUpdate=true});
+ setFinish(MK.fin);dirty=1}
 const FIN={matte:null,satin:{r:.4,cc:.45,ccr:.3,ns:.3},brushed:{r:1,cc:0,ccr:0,ns:1.15}};
-function setFinish(k){MK.fin=k;g.traverse(o=>{const m=o.isMesh&&o.userData.shell&&o.material;if(!m||!m.isMeshPhysicalMaterial)return;if(!m.userData.f0)m.userData.f0={r:m.roughness,n:m.normalScale.x};const z=m.userData.f0,f=FIN[k];
+function setFinish(k){MK.fin=k;const seen=new Set();g.traverse(o=>{const m=o.isMesh&&o.material;if(m&&(!m.isMeshPhysicalMaterial||!m.normalMap||seen.has(m)))return;if(m)seen.add(m);if(!m||!m.isMeshPhysicalMaterial)return;if(!m)return;if(!m.userData.f0)m.userData.f0={r:m.roughness,n:m.normalScale.x};const z=m.userData.f0,f=FIN[k];
   if(!f){m.roughness=z.r;m.clearcoat=0;m.normalScale.set(z.n,z.n)}else{m.roughness=f.r;m.clearcoat=f.cc;m.clearcoatRoughness=f.ccr;m.normalScale.set(z.n*f.ns,z.n*f.ns)}m.needsUpdate=true});dirty=1}
 function shotPNG(id,w=1600,h=2000){const sv={az,el,dist,ty,tx,sel:DS.sel,bg:s.background};DS.sel=-1;window.SHOWSEL=false;window.PPMX=3000;doRedesign();
  const pr=r.getPixelRatio();r.setPixelRatio(1);r.setSize(w,h,false);cam0.aspect=w/h;cam0.updateProjectionMatrix();
@@ -789,18 +802,19 @@ function shotPNG(id,w=1600,h=2000){const sv={az,el,dist,ty,tx,sel:DS.sel,bg:s.ba
  const c=shotCam(id);az=c.az;el=c.el;dist=c.dist;ty=c.ty;tx=c.tx;place();r.render(s,cam0);const url=cv.toDataURL('image/png');
  if(MK.scene!=='plain'){s.background.dispose();s.background=sv.bg}
  az=sv.az;el=sv.el;dist=sv.dist;ty=sv.ty;tx=sv.tx;DS.sel=sv.sel;r.setPixelRatio(pr);resize();return url}
-function mockPanel(bd){bd.innerHTML='<div class="gs-h">Scene</div><div class="chips" id="mk-sc"></div><div class="gs-h">Shot</div><div class="chips" id="mk-sh"></div><div class="gs-h">Display</div><div class="r"><label><input type="checkbox" id="mk-gh" '+(MK.ghost?'checked':'')+'> Shirt only, no mannequin</label></div><div class="r"><label><input type="checkbox" id="mk-hg" '+(MK.hanger?'checked':'')+'> Hang it on a hanger</label></div><div class="gs-h">Lighting</div><div class="chips" id="mk-lt"></div><div class="gs-h">Fabric finish</div><div class="chips" id="mk-fn"></div><div class="gs-h">Download</div><div class="r"><button class="gs-btn" id="mk-one">This shot</button><button class="gs-btn pri" id="mk-all">All 6 shots</button></div><p class="hint">Pictures are 1600 × 2000 px and rendered from your own design.</p>';
+function mockPanel(bd){bd.innerHTML='<div class="gs-h">Scene</div><div class="chips" id="mk-sc"></div><div class="gs-h">Shot</div><div class="chips" id="mk-sh"></div><div class="gs-h">Display</div><div class="r"><label><input type="checkbox" id="mk-gh" '+(MK.ghost?'checked':'')+'> Shirt only, no mannequin</label></div><div class="r"><label><input type="checkbox" id="mk-hg" '+(MK.hanger?'checked':'')+'> Hang it on a hanger</label></div><div class="gs-h">Fabric</div><div class="chips" id="mk-fb"></div><div class="gs-h">Lighting</div><div class="chips" id="mk-lt"></div><div class="gs-h">Fabric finish</div><div class="chips" id="mk-fn"></div><div class="gs-h">Download</div><div class="r"><button class="gs-btn" id="mk-one">This shot</button><button class="gs-btn pri" id="mk-all">All 6 shots</button></div><p class="hint">Pictures are 1600 × 2000 px and rendered from your own design.</p>';
  const chips=(id,opts,cur,fn)=>{const w=document.getElementById(id);opts.forEach(([v,n])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',cur()===v);b.onclick=()=>{fn(v);[...w.children].forEach(c=>c.setAttribute('aria-pressed',c===b))};w.append(b)})};
  chips('mk-sc',SCENES,()=>MK.scene,v=>{MK.scene=v;applyScene()});
  chips('mk-sh',SHOTS,()=>MK.shot,v=>goShot(v));
  chips('mk-fn',FINS,()=>MK.fin,v=>setFinish(v));
+ chips('mk-fb',FABS.map(a=>[a[0],a[1]]),()=>MK.fab,v=>setFabric(v));
  chips('mk-lt',LIGHTS.map(a=>[a[0],a[1]]),()=>MK.light,v=>setLight(v));
  const gh=document.getElementById('mk-gh'),hg=document.getElementById('mk-hg');
  gh.onchange=()=>{setGhost(gh.checked);if(!gh.checked&&hg.checked){hg.checked=false;setHanger(false)}goShot(MK.shot)};
  hg.onchange=()=>{if(hg.checked&&!gh.checked){gh.checked=true;setGhost(true)}setHanger(hg.checked);goShot(MK.shot)};
  document.getElementById('mk-one').onclick=()=>{dl('mockup-'+MK.shot+'.png',shotPNG(MK.shot));full();toast('Mockup saved')};
  document.getElementById('mk-all').onclick=async()=>{for(const [id] of SHOTS){dl('mockup-'+id+'.png',shotPNG(id));await new Promise(r2=>setTimeout(r2,350))}full();toast('6 mockup pictures saved')}}
-setLight("soft");window.__mockup={setLight,setView3,setForm,MK,applyScene,goShot,setGhost,setHanger,setFinish,shotPNG};
+setLight("soft");window.__mockup={setFabric,setLight,setView3,setForm,MK,applyScene,goShot,setGhost,setHanger,setFinish,shotPNG};
 // ---- viewport header and top bar actions ----
 function vh(){const h=document.getElementById('gs-vh');h.innerHTML='<div class="gs-seg" id="v-seg"></div><span class="gs-sp"></span><div class="gs-seg" id="v-form"></div><span class="gs-sp"></span><div class="gs-seg" id="v-bg"></div><button class="gs-btn gs-ib" id="v-frame" title="Frame the kit" aria-label="Frame the kit">'+ic(ICONS.frame)+'</button>';
  const vs=document.getElementById('v-seg');[['Front',0],['Left',Math.PI/2],['Back',Math.PI],['Right',-Math.PI/2]].forEach(([n,a])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',Math.abs(((az-a+Math.PI*3)%(Math.PI*2))-Math.PI)<.2);b.onclick=()=>{az=a;dirty=1;vh()};vs.append(b)});

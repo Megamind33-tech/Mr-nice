@@ -77,4 +77,8 @@ The studio now opens on a **flat-laid shirt** (Shirt view) instead of a mannequi
 
 ## Stage 7: lighting presets
 - Mockup tab gains Lighting: Soft studio, Dramatic, Catalogue (key, fill, rim, environment and exposure per preset). Default is Soft studio. A fill light and a faint hemisphere light were added to the rig.
-- **Limits:** fabric looks (mesh, jacquard, satin) are still finishes on one weave, not separate fabrics.
+- **Limits:** none for lighting.
+
+## Stage 8: fabric library
+- Mockup tab gains Fabric: Performance knit, Mesh, Piqué, Satin, Woven (bomber). Each swaps the surface relief and the cloth response (roughness, sheen, relief strength). Finish (matte/satin/brushed) still stacks on top.
+- **Limits:** relief only. Mesh shows dimples, not real see-through holes; colours and prints are unchanged. Differences between knit, mesh, piqué and woven are subtle except in close shots; satin is the clearest. Not yet saved in the design document, so a fabric choice is a preview and does not change what is printed.
