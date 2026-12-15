@@ -455,7 +455,7 @@ const rail=mk('div','gs-rail');const lib=mk('div','gs-lib','<div class="gs-ph"><
 const stage=mk('div','gs-stage','<div id="gs-vh"></div><div id="gs-cvw"><div id="gs-drop"></div></div>');
 const insp=mk('div','gs-insp','<div class="gs-ph"><b>Properties</b></div><div id="gs-itabs" role="tablist"></div><div id="gs-ib"></div>');
 const stat=mk('div','gs-st','<b></b><span id="gs-msg">Ready</span><span class="gs-sp"></span><span id="gs-info"></span><button id="gs-save" class="gs-btn pri" style="display:none;margin-right:10px">Save to club</button><span>GSN Jersey Studio</span>');
-const menu=mk('div','gs-menu','<button id="m-mock">Mockup picture (PNG)</button><button id="m-json">Design file (JSON)</button><button id="m-squad">Squad pack (ZIP)</button>');
+const menu=mk('div','gs-menu','<button id="m-mock">Mockup picture (PNG)</button><button id="m-json">Design file (JSON)</button><button id="m-squad">Squad pack (ZIP)</button>'+(Q.get('order')?'<button id="m-send">Send print files to this order</button>':'')+'');
 const cv=r.domElement;cv.className='gl';document.getElementById('gs-cvw').prepend(cv);
 const toast=m=>{document.getElementById('gs-msg').textContent=m;clearTimeout(toast.h);toast.h=setTimeout(()=>document.getElementById('gs-msg').textContent='Ready',3500)};
 // ---- camera, background ----
@@ -690,7 +690,7 @@ const sanit=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^
 const panelNames=()=>{const names=[];g.traverse(o=>{if(o.isMesh&&o.userData.dn&&!names.includes(o.userData.dn))names.push(o.userData.dn)});return names};
 const geoOf=n=>{let geo;g.traverse(o=>{if(o.isMesh&&o.userData.dn===n&&!geo)geo=o.geometry});return geo};
 const png=async(n,k)=>{window.PPMX=6000*k;const t=design(n,geoOf(n));const blob=await new Promise(r2=>t.image.toBlob(r2,'image/png'));t.dispose();return new Uint8Array(await blob.arrayBuffer())};
-async function squadPack(){if(!DS.squad.length){toast('Add or load a squad first');return}
+async function squadPack(upload){if(!DS.squad.length){toast('Add or load a squad first');return}
  const sv=DS.sel,pv=DS.pv;DS.sel=-1;window.SHOWSEL=false;window.PRINTMODE=true;const names=panelNames();const varPanels=new Set(DS.decals.filter(d=>d.var).map(d=>d.dn));const files=[];const man=[['number','name','size','quantity','folder']];
  const sizes=[...new Set(DS.squad.map(p=>p.size))];let done=0;const total=sizes.length*(names.length-varPanels.size)+DS.squad.length*varPanels.size;
  try{for(const size of sizes){const k=SIZEK[size];
@@ -701,13 +701,13 @@ async function squadPack(){if(!DS.squad.length){toast('Add or load a squad first
    man.push([pl.number==null?'':pl.number,pl.name,pl.size,pl.qty||1,folder])}}
  const q=v=>`"${String(v).replace(/"/g,'""')}"`;files.push({name:'manifest.csv',data:new TextEncoder().encode('﻿'+man.map(r=>r.map(q).join(',')).join('\r\n'))});
  files.push({name:'design.json',data:new TextEncoder().encode(JSON.stringify({KIT:{...KIT},DS:{...DS,sel:-1,pv:0},note:'Panels are at 6000 px per metre of the finished size; sizes are graded proportionally from the design size '+DS.size}))});
- const blob=zipStore(files);dl('kit-squad-pack.zip',URL.createObjectURL(blob));toast(`Squad pack ready: ${DS.squad.length} players, ${sizes.length} size${sizes.length>1?'s':''}`)}
+ const blob=zipStore(files);if(upload){toast('Sending '+(blob.size/1048576).toFixed(1)+' MB to the printer\'s order…');const r=await fetch('/api/kit/'+encodeURIComponent(ORDER)+'/pack.zip',{method:'PUT',credentials:'same-origin',headers:{'content-type':'application/zip'},body:blob});if(!r.ok)throw new Error((await r.text())||'upload failed');toast('Print files sent. The printer can download them from the order.')}else{dl('kit-squad-pack.zip',URL.createObjectURL(blob));toast(`Squad pack ready: ${DS.squad.length} players, ${sizes.length} size${sizes.length>1?'s':''}`)}}
  catch(e){toast('Export stopped: '+(e&&e.message||'out of memory. Try fewer sizes at once'))}
  window.PRINTMODE=false;DS.sel=sv;DS.pv=pv;full()}
 const saveJson=()=>{const o={KIT:{...KIT},DS:{...DS,sel:-1},images:Object.fromEntries(Object.entries(IMGS).map(([k,im])=>[k,im.src]))};dl('kit-design.json','data:application/json,'+encodeURIComponent(JSON.stringify(o)))};
 document.getElementById('b-undo').onclick=doUndo;document.getElementById('b-redo').onclick=doRedo;document.getElementById('b-print').onclick=printFiles;
 document.getElementById('b-exp').onclick=e=>{e.stopPropagation();menu.style.display=menu.style.display==='block'?'none':'block'};addEventListener('click',()=>menu.style.display='none');
-document.getElementById('m-squad').onclick=()=>squadPack();document.getElementById('m-mock').onclick=mockup;document.getElementById('m-json').onclick=saveJson;
+document.getElementById('m-squad').onclick=()=>squadPack();{const ms=document.getElementById('m-send');if(ms)ms.onclick=()=>squadPack(true)}document.getElementById('m-mock').onclick=mockup;document.getElementById('m-json').onclick=saveJson;
 window.__studio={apply,pick,doUndo,doRedo,full,fast,partOf,state:()=>JSON.parse(snapState()),setView:(a,e2,d2)=>{az=a;if(e2!=null)el=e2;if(d2)dist=d2;dirty=1;place();r.render(s,cam0)}};
 
 /* ---- Save to the club account (only when opened from GSN: gsn=1) ---- */

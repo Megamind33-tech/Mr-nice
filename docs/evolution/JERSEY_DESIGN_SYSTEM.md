@@ -37,3 +37,10 @@ Studio code: this repository's own, descended from the FashionCraft viewer (MIT,
 - `POST /api/kit/jersey`, `GET`/`PUT /api/kit/jersey/[id]`: same-origin only, club owner or admin only. Passing `order` attaches the design to that club's **draft** order; a sent order keeps its frozen `designSnapshot` (now also a `JerseySnap`).
 - `/kit-studio` forwards `design` and `order` to the studio (`gsn=1` shows **Save to club**). With an order, the squad loads from `lines.json` automatically and the order's design opens.
 - Jerseys page cards for jersey designs show the stored preview and open the studio; the order sheet shows the preview, colours and an "Open in Jersey Studio" link while the order is a draft.
+
+## Print files for the printer (stage 3)
+
+- **Additive migration `0065_kit_print_pack`:** `kit_orders.print_pack_key`, `print_pack_bytes`, `print_pack_at` (nullable).
+- From an order, the studio menu has **Send print files to this order**: it builds the squad pack ZIP in the browser and `PUT`s it to `/api/kit/<order>/pack.zip` (club owner or admin, same-origin, ZIP only, up to 600 MB, allowed until the order is ready; a new upload replaces the old file). The file goes to the app's file storage (disk, or S3-compatible when `S3_BUCKET` is set); `zip` was added to the allowed storage key types and `/media` never serves it.
+- The printer downloads it with `GET /api/kit/<order>/pack.zip?t=<printer link>` (not for draft orders), shown on the order sheet for both sides.
+- Limit: a reverse proxy in front of the app may cap upload size; raise it to at least 600 MB for this route. Panels are large PNGs, so export a few sizes at a time for big squads.

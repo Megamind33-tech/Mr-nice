@@ -50,6 +50,7 @@ check("squad pack is a ZIP with each player's folder", buf.slice(0, 2).toString(
   check("the Save button shows only inside GSN", await p2.locator("#gs-save").isVisible() && !(await p.locator("#gs-save").isVisible()));
   await p2.click("#gs-save"); await p2.waitForFunction(() => /Saved to your club/.test(document.getElementById("gs-msg").textContent), null, { timeout: 15000 });
   check("saving sends a design the server accepts, with the order and a preview", Boolean(saved) && saved.order === OID && cleanJersey(saved.doc).ok && /^data:image\/jpeg;base64,/.test(saved.preview) && saved.preview.length < 120000 && !("squad" in saved.doc.DS), saved ? String(saved.preview?.length) : "nothing sent");
+  check("an order adds a Send print files menu item", (await p2.locator("#m-send").count()) === 1 && (await p.locator("#m-send").count()) === 0);
   check("no page errors on the GSN page", errs2.length === 0, errs2.join(" | ").slice(0, 200));
 }
 check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 200));

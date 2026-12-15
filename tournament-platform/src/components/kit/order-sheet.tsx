@@ -33,8 +33,9 @@ export function OrderSheet({ f, files, q = "", crest, actions }: { f: Full; file
           <dt className="text-black/55">Colours</dt><dd className="flex flex-wrap gap-2">{[f.jersey.doc.KIT.primary, f.jersey.doc.DS.c2, f.jersey.doc.KIT.trim, f.jersey.doc.KIT.bottom].map((c, i) => <span key={i} className="inline-flex items-center gap-1 font-mono text-xs"><span className="size-3.5 rounded-sm border border-black/20" style={{ background: c }} />{c}</span>)}</dd>
           {f.o.status === "draft" && f.o.designId && actions && <><dt className="text-black/55">Edit</dt><dd className="print:hidden"><a href={`/kit-studio?order=${f.o.id}&design=${f.o.designId}`} className="underline">Open in Jersey Studio</a></dd></>}
           <dt className="text-black/55">Print files</dt><dd className="grid gap-2 print:hidden">
+            {f.o.printPackKey && <a href={`${files}/pack.zip${q}`} className="inline-flex items-center gap-1 font-semibold underline" download><Download className="size-3.5" aria-hidden />Print files for every player (ZIP, {((f.o.printPackBytes ?? 0) / 1048576).toFixed(1)} MB)</a>}
             <a href={`${files}/sheet.csv${q}`} className="inline-flex items-center gap-1 underline" download><Download className="size-3.5" aria-hidden />Shirt list (CSV)</a>
-            <span className="text-xs text-black/50">The club exports the print panels for every player from the Jersey Studio and shares them with the printer.</span></dd>
+            <span className="text-xs text-black/50">{f.o.printPackKey ? `Attached by the club ${f.o.printPackAt?.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}. Panels are at 6000 px per metre, graded per size, one folder per player.` : f.o.status === "draft" || actions ? "Open the Jersey Studio from this order, then use Export > Send print files to this order." : "The club has not attached print files yet. Ask them to send them from the Jersey Studio."}</span></dd>
         </dl>
       </div>}
       {f.design && <div className="grid gap-4 sm:grid-cols-[repeat(2,minmax(0,12rem))_1fr]">
