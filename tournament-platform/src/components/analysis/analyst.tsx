@@ -142,6 +142,8 @@ export function AnalystPanel({ doc, own, period, name, mapped, nameOf, onSeek, o
     window.addEventListener("keydown", on); return () => window.removeEventListener("keydown", on);
   }, [tab, onTag]);
   void name; void mapped;
+  const kept = events.filter((e) => !dismissed.includes(e.id));
+  const cm = countEvents(kept, own), co = countEvents(kept, 1 - own);
   if (!ins) return null;
   const me = ins.teams[own], op = ins.teams[1 - own];
   const tabs: [Tab, string, typeof BarChart3][] = [["dashboard", "Dashboard", BarChart3], ["insights", "Read of the game", Lightbulb], ["moments", "Goals & set pieces", Flag], ["players", "Player reports", UserRound], ["board", "Tag board", Tag]];
@@ -169,6 +171,9 @@ export function AnalystPanel({ doc, own, period, name, mapped, nameOf, onSeek, o
           <div>
             <div className="flex items-center justify-between"><span className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wider"><i className="size-2.5" style={{ background: TEAM_COLOR[own] }} />Us{me.formation && <b className="text-white/55"> · {me.formation}</b>}</span>
               <span className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wider">Them{op.formation && <b className="text-white/55"> · {op.formation}</b>}<i className="size-2.5" style={{ background: TEAM_COLOR[1 - own] }} /></span></div>
+            <Bar name="Goals" a={cm.goals} b={co.goals} />
+            <Bar name="Shots (incl. goals)" a={cm.shots + cm.goals} b={co.shots + co.goals} />
+            <Bar name="Corners" a={cm.corners} b={co.corners} />
             <Bar name="Possession %" a={me.possession === null ? null : me.possession * 100} b={op.possession === null ? null : op.possession * 100} />
             <Bar name="Passes" a={me.passes} b={op.passes} />
             <Bar name="Forward passes %" a={pct(me, me.forward)} b={pct(op, op.forward)} />
