@@ -72,4 +72,9 @@ The studio now opens on a **flat-laid shirt** (Shirt view) instead of a mannequi
 
 - **Build:** `flat-untucked[-crew][-long].obj` are made from the simulated kits. The front and back panels are laid out flat in pattern space, with a slight puff; the sleeves are rotated out, widened, flattened and sewn to the armhole. Shorts and socks load from one shared `flat-lower.obj` and are hidden in Shirt view, so print files still cover the whole kit.
 - **Collar:** a flat rib collar follows the front and back necklines.
-- **Preview only:** the waist is straightened so the shirt reads boxy. The printed pattern is still the fitted one from the simulation, and a garment cut from it would be fitted. A boxy pattern needs its own re-simulation and is not built yet.
+- **Boxy pattern (Stage 7):** the printed pattern itself is now boxy. The body panels' UV outline is narrowed at waist and hem to the chest width (factors up to ~1.09, v 0.21-0.30 blend). The flat models are built from those UVs, so the flat 3D equals the pattern. The Full kit and mannequin views still use the fitted 3D simulation with the boxy texture mapped on (up to ~9% stretch at the waist); a true boxy drape needs re-simulating the 8 kits. Decals saved near the waist shift slightly.
+
+
+## Stage 7: lighting presets
+- Mockup tab gains Lighting: Soft studio, Dramatic, Catalogue (key, fill, rim, environment and exposure per preset). Default is Soft studio. A fill light and a faint hemisphere light were added to the rig.
+- **Limits:** fabric looks (mesh, jacquard, satin) are still finishes on one weave, not separate fabrics.

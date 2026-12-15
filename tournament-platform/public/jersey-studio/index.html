@@ -498,7 +498,7 @@ const cam0=new T.PerspectiveCamera(30,1,.05,50);let az=0,el=.06,dist=3.5,ty=.9;c
 const place=()=>{cam0.position.set(tx+Math.sin(az)*Math.cos(el)*dist,ty+Math.sin(el)*dist,tz+Math.cos(az)*Math.cos(el)*dist);cam0.lookAt(tx,ty,tz)};
 const resize=()=>{const w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight;if(!w||!h)return;r.setPixelRatio(Math.min(2,devicePixelRatio||1));r.setSize(w,h,false);cam0.aspect=w/h;cam0.updateProjectionMatrix();dirty=1};
 addEventListener('resize',resize);
-const MK={scene:'studio',shot:'front',ghost:false,form:false,view:FLAT?'shirt':'kit',hanger:false,fin:'matte'};
+const MK={scene:'studio',shot:'front',ghost:false,form:false,view:FLAT?'shirt':'kit',hanger:false,fin:'matte',light:'soft'};
 let bgm='dark';const setBg=m=>{bgm=m;MK.scene='plain';g0.visible=!MK.ghost;s.background=new T.Color(m==='dark'?0x45484e:0xcfd2d6);g0.material.color.set(m==='dark'?0x3e4046:0xcfd2d6);dirty=1;vh()};
 (function loop(){if(dirty){place();r.render(s,cam0);dirty=0}requestAnimationFrame(loop)})();
 // ---- state, undo / redo ----
@@ -716,6 +716,10 @@ function inspector(){window.__itab=itab;const tb=document.getElementById('gs-ita
 // ---- mockup: scenes, shots, shirt-only hanger view, fabric finish, 1600 x 2000 export ----
 const SCENES=[['studio','Studio dark'],['plain','Studio grey'],['silk','Black silk'],['gold','Black and gold'],['cream','Cream drape'],['neon','Blue neon'],['club','Club colour']];
 const SHOTS=[['front','Front'],['three','Three-quarter'],['crest','Crest'],['collar','Collar'],['cuff','Sleeve cuff'],['back','Back neck']];
+const LIGHTS=[['soft','Soft studio',{key:1.0,fill:.5,rim:1.0,env:.62,exp:1.0,kp:[1.6,2.6,2.6],rad:12}],['dramatic','Dramatic',{key:2.0,fill:.06,rim:2.2,env:.22,exp:.95,kp:[2.4,2.8,1.4],rad:5}],['catalog','Catalogue',{key:.75,fill:.85,rim:.45,env:.95,exp:1.08,kp:[0.4,2.8,3.0],rad:16}]];
+const fillL=new T.DirectionalLight(0xdfe6ff,.5);fillL.position.set(-2.4,1.2,2.6);s.add(fillL);
+const hemi=new T.HemisphereLight(0xdfe8ff,0x20222a,.18);s.add(hemi);
+function setLight(k){const L2=LIGHTS.find(a=>a[0]===k)||LIGHTS[0],p=L2[2];MK.light=L2[0];key.intensity=p.key;fillL.intensity=p.fill;rim.intensity=p.rim;s.environmentIntensity=p.env;r.toneMappingExposure=p.exp;key.position.set(...p.kp);key.shadow.radius=p.rad;dirty=1}
 const FINS=[['matte','Matte knit'],['satin','Satin'],['brushed','Brushed']];
 const rndS=seed=>()=>(seed=(seed*16807)%2147483647)/2147483647;
 function sceneTex(kind,aspect){const H=1400,W=Math.max(400,Math.round(H*aspect)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),R=rndS(11);
@@ -785,17 +789,18 @@ function shotPNG(id,w=1600,h=2000){const sv={az,el,dist,ty,tx,sel:DS.sel,bg:s.ba
  const c=shotCam(id);az=c.az;el=c.el;dist=c.dist;ty=c.ty;tx=c.tx;place();r.render(s,cam0);const url=cv.toDataURL('image/png');
  if(MK.scene!=='plain'){s.background.dispose();s.background=sv.bg}
  az=sv.az;el=sv.el;dist=sv.dist;ty=sv.ty;tx=sv.tx;DS.sel=sv.sel;r.setPixelRatio(pr);resize();return url}
-function mockPanel(bd){bd.innerHTML='<div class="gs-h">Scene</div><div class="chips" id="mk-sc"></div><div class="gs-h">Shot</div><div class="chips" id="mk-sh"></div><div class="gs-h">Display</div><div class="r"><label><input type="checkbox" id="mk-gh" '+(MK.ghost?'checked':'')+'> Shirt only, no mannequin</label></div><div class="r"><label><input type="checkbox" id="mk-hg" '+(MK.hanger?'checked':'')+'> Hang it on a hanger</label></div><div class="gs-h">Fabric finish</div><div class="chips" id="mk-fn"></div><div class="gs-h">Download</div><div class="r"><button class="gs-btn" id="mk-one">This shot</button><button class="gs-btn pri" id="mk-all">All 6 shots</button></div><p class="hint">Pictures are 1600 × 2000 px and rendered from your own design.</p>';
+function mockPanel(bd){bd.innerHTML='<div class="gs-h">Scene</div><div class="chips" id="mk-sc"></div><div class="gs-h">Shot</div><div class="chips" id="mk-sh"></div><div class="gs-h">Display</div><div class="r"><label><input type="checkbox" id="mk-gh" '+(MK.ghost?'checked':'')+'> Shirt only, no mannequin</label></div><div class="r"><label><input type="checkbox" id="mk-hg" '+(MK.hanger?'checked':'')+'> Hang it on a hanger</label></div><div class="gs-h">Lighting</div><div class="chips" id="mk-lt"></div><div class="gs-h">Fabric finish</div><div class="chips" id="mk-fn"></div><div class="gs-h">Download</div><div class="r"><button class="gs-btn" id="mk-one">This shot</button><button class="gs-btn pri" id="mk-all">All 6 shots</button></div><p class="hint">Pictures are 1600 × 2000 px and rendered from your own design.</p>';
  const chips=(id,opts,cur,fn)=>{const w=document.getElementById(id);opts.forEach(([v,n])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',cur()===v);b.onclick=()=>{fn(v);[...w.children].forEach(c=>c.setAttribute('aria-pressed',c===b))};w.append(b)})};
  chips('mk-sc',SCENES,()=>MK.scene,v=>{MK.scene=v;applyScene()});
  chips('mk-sh',SHOTS,()=>MK.shot,v=>goShot(v));
  chips('mk-fn',FINS,()=>MK.fin,v=>setFinish(v));
+ chips('mk-lt',LIGHTS.map(a=>[a[0],a[1]]),()=>MK.light,v=>setLight(v));
  const gh=document.getElementById('mk-gh'),hg=document.getElementById('mk-hg');
  gh.onchange=()=>{setGhost(gh.checked);if(!gh.checked&&hg.checked){hg.checked=false;setHanger(false)}goShot(MK.shot)};
  hg.onchange=()=>{if(hg.checked&&!gh.checked){gh.checked=true;setGhost(true)}setHanger(hg.checked);goShot(MK.shot)};
  document.getElementById('mk-one').onclick=()=>{dl('mockup-'+MK.shot+'.png',shotPNG(MK.shot));full();toast('Mockup saved')};
  document.getElementById('mk-all').onclick=async()=>{for(const [id] of SHOTS){dl('mockup-'+id+'.png',shotPNG(id));await new Promise(r2=>setTimeout(r2,350))}full();toast('6 mockup pictures saved')}}
-window.__mockup={setView3,setForm,MK,applyScene,goShot,setGhost,setHanger,setFinish,shotPNG};
+setLight("soft");window.__mockup={setLight,setView3,setForm,MK,applyScene,goShot,setGhost,setHanger,setFinish,shotPNG};
 // ---- viewport header and top bar actions ----
 function vh(){const h=document.getElementById('gs-vh');h.innerHTML='<div class="gs-seg" id="v-seg"></div><span class="gs-sp"></span><div class="gs-seg" id="v-form"></div><span class="gs-sp"></span><div class="gs-seg" id="v-bg"></div><button class="gs-btn gs-ib" id="v-frame" title="Frame the kit" aria-label="Frame the kit">'+ic(ICONS.frame)+'</button>';
  const vs=document.getElementById('v-seg');[['Front',0],['Left',Math.PI/2],['Back',Math.PI],['Right',-Math.PI/2]].forEach(([n,a])=>{const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',Math.abs(((az-a+Math.PI*3)%(Math.PI*2))-Math.PI)<.2);b.onclick=()=>{az=a;dirty=1;vh()};vs.append(b)});
