@@ -41,13 +41,15 @@ export async function registerIndependentPlayer(_p: FormState, fd: FormData): Pr
   const [twin] = await db.select({ id: S.players.id }).from(S.players).where(and(sql`lower(${S.players.name}) = lower(${v.name})`, eq(S.players.dateOfBirth, v.dateOfBirth), isNull(S.players.userId)));
   if (twin) return { error: "A profile with your name and date of birth already exists, added by a club or an agency. Ask them for your claim link so you keep one profile, or contact GSN support.", values: echo(fd) };
 
+  const refCode = s(fd, "ref").toUpperCase();
+  const [referrer] = /^GSN-[A-Z0-9]{6}$/.test(refCode) ? await db.select({ id: S.players.id }).from(S.players).where(eq(S.players.publicCode, refCode)) : [];
   const photoKey = /^[\w./-]{1,200}$/.test(s(fd, "photoKey")) ? s(fd, "photoKey") : null;
   const guardianToken = minor ? randomBytes(24).toString("base64url") : null;
   let id: string | null = null;
   for (let tries = 0; tries < 5 && !id; tries++) {
     try {
       const [row] = await db.insert(S.players).values({
-        clubId: null, userId: user.id, name: v.name, position: v.position, dateOfBirth: v.dateOfBirth, selfRegistered: true, publicCode: newPublicCode(), photoKey,
+        clubId: null, userId: user.id, referredBy: referrer?.id ?? null, name: v.name, position: v.position, dateOfBirth: v.dateOfBirth, selfRegistered: true, publicCode: newPublicCode(), photoKey,
         gender: v.gender ?? null, nationality: v.nationality ?? null, locationCity: v.locationCity, locationCountry: v.locationCountry, altPositions: v.altPositions.join(",") || null,
         preferredFoot: v.preferredFoot, heightCm: v.heightCm ?? null, playingStatus: v.playingStatus, playingLevel: v.playingLevel, currentTeamName: v.currentTeamName ?? null,
         previousTeams: v.previousTeams, experienceYears: v.experienceYears ?? null, achievements: v.achievements ?? null, aspirations: v.aspirations ?? null,

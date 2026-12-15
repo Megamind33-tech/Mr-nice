@@ -99,6 +99,8 @@ export const players = pgTable("players", {
   dataTermsAt: timestamp("data_terms_at"),
   /** Short public player ID ("GSN-7K3Q9M") for the share link and the football CV. Unique. */
   publicCode: text("public_code").unique(),
+  /** The player whose invite link this person joined through. */
+  referredBy: uuid("referred_by"),
   /** Created by the player themselves, with no club invite. */
   selfRegistered: boolean("self_registered").notNull().default(false),
   /** men | women | other: only where it matters for competition eligibility. */
@@ -3037,3 +3039,16 @@ export const applicationMessages = pgTable("application_messages", {
   statusChange: text("status_change"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (t) => [index("application_messages_app_idx").on(t.applicationId, t.createdAt), check("application_messages_side_chk", sql`${t.side} in ('player','team')`)]);
+
+/** Two players connecting. Either side starts it; it only counts once accepted. */
+export const playerConnections = pgTable("player_connections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  fromPlayerId: uuid("from_player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  toPlayerId: uuid("to_player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("requested"), // requested | accepted | declined
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  answeredAt: timestamp("answered_at"),
+}, (t) => [
+  index("player_connections_to_idx").on(t.toPlayerId, t.status),
+  check("player_connections_status_chk", sql`${t.status} in ('requested','accepted','declined')`),
+]);
