@@ -135,7 +135,7 @@ Each question has the current answer and a box. A box is ticked only when the an
 
 ### E6. Tests to add (player side)
 
-- [ ] T1. Browser test: claim, sign in as the player, open the studio, open "My game data".
+- [x] T1. Browser run done (real browser, seeded club): coach viewer readiness chip, claim, studio, My game data, question and answer, public pages, hidden player (B2), claim notification, 390 px mobile. Found and fixed: nested `<main>` on the ratings page, matches and training averaged together on the player page, no reason shown for a missing rating, no notification for players who claim after the sync, and /player/growth overflowing sideways on phones (grid column sizing). Script: `tests/e2e/player-data-seed.mjs`. Not covered: a real ball track, so keeper ratings are untested in the browser.
 - [ ] T2. Access test: player A cannot see player B's training; after a transfer the new club cannot see old training (B5).
 - [ ] T3. Notification test: a processed match with a mapped player creates exactly one notification.
 - [ ] T4. Consent test: revoking guardian consent hides the player's numbers on every public link.

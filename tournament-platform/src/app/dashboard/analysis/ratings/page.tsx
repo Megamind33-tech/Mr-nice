@@ -25,7 +25,7 @@ export default async function SquadRatings() {
         <Link href="/dashboard/analysis" className="inline-flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-[.16em] text-white/55 hover:text-white"><ArrowLeft className="size-4" />Analysis</Link>
         <h1 className="text-sm font-black uppercase tracking-[.18em] text-[#c9f53b]">Squad ratings from video</h1>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6 lg:px-6">
+      <div className="mx-auto max-w-6xl px-4 py-6 lg:px-6">
         <p className="max-w-2xl text-sm text-white/65">Ratings come from tracked movement and ball involvement, never from opinion. Match and training are kept apart: only match numbers reach the public profile and match card. Training stays inside the club{scope.all ? "" : ", and you see the players on your team"}.</p>
         {asked.length > 0 && (
           <section className="mt-6 border border-amber-300/50 bg-amber-300/[.06] p-4">
@@ -55,7 +55,7 @@ export default async function SquadRatings() {
                   <tr key={r.playerId} className="border-t border-white/10">
                     <td className="px-3 py-2"><Link href={`/players/${r.playerId}`} className="font-bold hover:text-[#c9f53b]">{r.shirt ? `${r.shirt} · ` : ""}{r.name}</Link><div className="text-xs text-white/50">{r.position}</div>{r.needCheck > 0 && <div className="mt-0.5 text-xs font-bold text-amber-300">{r.needCheck} appearance{r.needCheck === 1 ? "" : "s"} held back: numbers look wrong, check who is linked to this player</div>}</td>
                     <td className="px-3 py-2 tabular-nums">{r.matches}</td>
-                    <td className="px-3 py-2 font-black tabular-nums text-[#c9f53b]">{rate(r.matchRating)}</td>
+                    <td className="px-3 py-2 font-black tabular-nums text-[#c9f53b]">{rate(r.matchRating)}{r.matchRating === null && r.noRatingWhy && <div className="max-w-[14rem] text-[11px] font-normal leading-snug text-white/55">{r.noRatingWhy}</div>}</td>
                     <td className="px-3 py-2 tabular-nums">{r.sessions}</td>
                     <td className="px-3 py-2 font-black tabular-nums text-sky-300">{rate(r.trainingRating)}</td>
                     <td className="px-3 py-2 tabular-nums">{fmt(r.kmh)}</td><td className="px-3 py-2 tabular-nums">{fmt(r.distanceKm)}</td>
@@ -67,7 +67,7 @@ export default async function SquadRatings() {
           </div>
         )}
         <p className="mt-4 text-xs text-white/45">Goalkeepers are rated on shots faced, goals let in, clean sheets and use of the ball rather than running. Players seen for under five minutes are not rated, and a goalkeeper needs the ball tracked. Running averages use appearances of five minutes or more.</p>
-      </main>
+      </div>
     </div>
   );
 }

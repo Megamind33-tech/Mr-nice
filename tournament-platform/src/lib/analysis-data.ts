@@ -196,6 +196,8 @@ export type SquadRatingRow = {
   matches: number; sessions: number; needCheck: number;
   /** Average data rating in tenths, over matches and over training, or null when none was rated. */
   matchRating: number | null; trainingRating: number | null;
+  /** Why there is no match rating (for example a goalkeeper in a video where the ball was not tracked), or null. */
+  noRatingWhy: string | null;
   kmh: number | null; distanceKm: number | null; topKmh: number | null; sprints: number | null;
 };
 
@@ -237,6 +239,7 @@ export async function getSquadRatings(clubId: string, teamIds: string[] | null):
     out.push({
       playerId, name: names.get(playerId)!.name, position: names.get(playerId)!.position, shirt: names.get(playerId)!.shirt, matches: m.length, sessions: t.length, needCheck: flagged.get(playerId) ?? 0,
       matchRating: mr === null ? null : Math.round(mr), trainingRating: tr === null ? null : Math.round(tr),
+      noRatingWhy: mr === null ? ([...m].reverse().find((r) => r.stat.rating === null && r.stat.ratingReason)?.stat.ratingReason ?? null) : null,
       kmh: mm((x) => x.avgKmh), distanceKm: r1(avg(seen.map((r) => (r.stat.metrics as Met).distanceM / 1000))), topKmh: mm((x) => x.topKmh), sprints: mm((x) => x.sprints),
     });
   }

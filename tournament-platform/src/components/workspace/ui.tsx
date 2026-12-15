@@ -101,9 +101,9 @@ export function ShellSkeleton() {
 export function Bars({ data, label, height = 120 }: { data: { label: string; value: number; title?: string }[]; label: string; height?: number }) {
   const top = Math.max(1, ...data.map((d) => d.value));
   return (
-    <div role="img" aria-label={`${label}: ${data.map((d) => `${d.title ?? d.label} ${d.value}`).join(", ")}`} className="flex items-end gap-1.5" style={{ height: height + 36 }}>
+    <div role="img" aria-label={`${label}: ${data.map((d) => `${d.title ?? d.label} ${d.value}`).join(", ")}`} className="flex w-full min-w-0 items-end gap-1.5" style={{ height: height + 36 }}>
       {data.map((d, i) => (
-        <div key={i} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${d.title ?? d.label}: ${d.value}`}>
+        <div key={i} className="flex min-w-0 flex-1 flex-col overflow-hidden items-center gap-1" title={`${d.title ?? d.label}: ${d.value}`}>
           <span className="text-[11px] tabular-nums text-black/55">{d.value || ""}</span>
           <div className="w-full max-w-10 rounded-t bg-[#14160f]" style={{ height: Math.max(d.value ? 3 : 1, (d.value / top) * height), opacity: d.value ? 1 : 0.12 }} />
           <span className="truncate text-[11px] text-black/50">{d.label}</span>

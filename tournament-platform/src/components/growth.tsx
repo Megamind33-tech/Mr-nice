@@ -30,7 +30,7 @@ export async function SeasonTable({ playerId }: { playerId: string }) {
 export async function AudiencePanel({ playerId }: { playerId: string }) {
   const a = await audienceGrowth(playerId, 12);
   return (
-    <div className="grid gap-6 md:grid-cols-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-3">
       <div><p className="text-sm font-semibold">Followers <span className="font-normal text-black/55">· {a.totals.followers} total</span></p><Bars label="Followers, running total by week" data={a.followers} height={80} /></div>
       <div><p className="text-sm font-semibold">Clip likes <span className="font-normal text-black/55">· {a.totals.likes} total</span></p><Bars label="Clip likes, running total by week" data={a.likes} height={80} /></div>
       <div><p className="text-sm font-semibold">Clip plays per week</p><Bars label="Clip plays per week" data={a.plays} height={80} /></div>
@@ -98,7 +98,7 @@ export async function VideoGrowthPanel({ playerId }: { playerId: string }) {
 
 export function GrowthSections({ playerId, privateData, removeTest, video }: { playerId: string; privateData: boolean; video?: boolean; removeTest?: (id: string) => React.ReactNode }) {
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <Panel title="Match stats by season"><SeasonTable playerId={playerId} /></Panel>
       {video && <Panel title="From your match video"><VideoGrowthPanel playerId={playerId} /></Panel>}
       <Panel title="Audience over the last 12 weeks"><AudiencePanel playerId={playerId} /></Panel>

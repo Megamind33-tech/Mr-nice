@@ -3,12 +3,13 @@ import { hasFeature } from "@/lib/billing/server";
 
 import { channelSchema, SOCIAL_SITES, type SocialSite } from "@/lib/player-rules";
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb, schema as S } from "@/db";
 import { getUser } from "@/lib/auth";
 import { appUrl } from "@/lib/email";
+import { notifyUser } from "@/lib/notify";
 import { requireClub } from "@/lib/guard";
 import { duplicateMessage, idColumns, idFromForm } from "@/lib/player-identity";
 import { teamAccess } from "@/lib/player-team-data";
@@ -43,6 +44,11 @@ export async function claimProfile(token: string) {
   if (done && p.addedByAgencyId && !p.clubId) {
     await db.update(S.representations).set({ status: "active", playerConsentAt: new Date() })
       .where(and(eq(S.representations.playerId, p.id), eq(S.representations.agencyId, p.addedByAgencyId), eq(S.representations.status, "requested")));
+  }
+  // Numbers from videos that were analysed before the player had an account are waiting for them: say so once, now.
+  if (done) {
+    const [waiting] = await db.select({ n: sql<number>`count(*)::int` }).from(S.analysisPlayerStats).where(and(eq(S.analysisPlayerStats.playerId, p.id), eq(S.analysisPlayerStats.needsReview, false)));
+    if (waiting.n > 0) await notifyUser(user.id, { kind: "analysis", title: "Your numbers from video are waiting", body: "See your speed, distance, rating and key moments.", href: "/player/data" });
   }
   revalidatePath(`/players/${p.id}`);
   redirect("/me");
